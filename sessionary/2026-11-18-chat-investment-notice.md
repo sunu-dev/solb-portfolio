@@ -10,10 +10,17 @@
 ## 결정사항
 - 별도 동의 체크박스나 답변마다 반복하는 경고를 추가하지 않고 입력창 공통 안내 사용.
 - 법적 면책이나 규제 충족을 보장하는 문구로 소개하지 않음.
-- 운영반영 없음. AskJoobi.tsx와 인계·기록만 미커밋. 로컬서버검수 후 종료.
+- 초기 로컬 검수 후 사용자 커밋·운영배포 지시로 5bccae2 커밋/push 완료. 로컬서버 종료.
 
 ## 미해결 TODO
-- [ ] 운영반영은 후속 지시 시 진행.
+- 운영반영 완료. 사용자 실제 이용 검수는 별도.
 
 ## 다음 세션 진입점
 - src/components/learning/AskJoobi.tsx composerInfo와 privacyCopy.
+
+## 운영 배포 검증
+- 5bccae2 / dpl_7siHacmeKkJjRbvNw93FHtbV33qn READY, joobi.kr alias 확인.
+- 운영390px 입력창44px/안내38.4px 모두 화면 안, 상세 안내 문구 확인. /private/tmp/joobi-investment-notice-production.png 검수.
+- CI44271110255 타입·게이트·테스트 및 프로덕션 빌드 success.
+- 최근5분 FRED DFEDTARL 캐시 재검증 timeout1건. /api/economic-events 재조회200. 이번 안내 변경과 별도, 반복 시 외부응답 지연 추적.
+- 유료AI호출·DB변경 없음. 제품push완료, 배포결과 문서는 후속로컬커밋만 진행.
