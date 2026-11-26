@@ -1,10 +1,14 @@
 주비 공통 작업 인계 — 최신 상태
 갱신일: 2026-11-27
-담당: Codex — 국내 기술주 운영 배포 후 후속 업종 질문 개선 진행.
+담당: Codex — 국내 기술주 배포 완료. 미국 업종 가격·뉴스 및 복수 업종별 원인 판정 운영 배포 진행.
 브랜치: main
 검증 기준/원격main:5bccae2. CI44271110255 타입·게이트·테스트/프로덕션 빌드 success.
-현재운영:f9c6a59, dpl_2N9uEk3JV3agNJnPQgcGJ7tbgExN READY/joobi.kr HTTP 200. Vercel 직접 배포, 원격 main은 5bccae2. 다음 사용자 push에 f9c6a59 포함 필요. 원격 테스트 3027 통과/26 생략. 실모델 미검수.
+현재운영:13210cd / dpl_Sneiii1jMayX4diFVKFzhzHgGJbm READY / joobi.kr 200. 원격 테스트 3028통과/26생략. 직접 배포, push 없음.
 운영주소: https://joobi.kr
+
+11/27 복수 업종: 업종별 ETF 등락과 기사 ID를 연결하고 한 업종 근거가 비면 보완 검색. 반대 방향·시세 누락·검색 범위 검사, verify 통과. sessionary/2026-11-27-us-sector.md.
+
+11/27 후속: 미국 반도체·기술주 질문에서 ETF를 먼저 표시하고 업종 뉴스 검색. 반대방향 모의시세로 이전 실패/수정 통과, verify 통과. 실모델 검수 후속. sessionary/2026-11-27-us-sector.md.
 
 11/27 기술주·IT 업종 질문에 KODEX IT ETF와 업종 기사 연결. verify 3030통과/23생략/도구4, 최종 기사 분류 및 신규 검사 후 해당 21통과. 실제 모델 검수 후속. sessionary/2026-11-27-tech-sector.md.
 

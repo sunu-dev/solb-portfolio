@@ -16,9 +16,17 @@ export const KR_INDUSTRY_BENCHMARKS: Record<AssistantIndustry, [string, string]>
   technology: ['266370.KS', 'KODEX IT ETF'],
 };
 export const INDUSTRY_TOPICS = {
-  semiconductors: { name: '반도체', reporting: /반도체|semiconductor|chip stocks/i },
-  technology: { name: '기술주', reporting: /기술주|기술\s*업종|정보기술|\bIT\s*(?:주|업종|기업)|tech(?:nology)? (?:stocks|sector)/i },
+  semiconductors: { name: '반도체', englishName: 'semiconductor stocks', reporting: /반도체|semiconductor|chip (?:stocks|shares|sector)/i },
+  technology: { name: '기술주', englishName: 'technology stocks', reporting: /기술주|기술\s*업종|정보기술|\bIT\s*(?:주|업종|기업)|tech(?:nology)? (?:stocks|shares|sector)/i },
 };
+export function industryQuotes(packet: AssistantEvidencePacket) {
+  const benchmarks = packet.symbol === '^KS11' ? KR_INDUSTRY_BENCHMARKS : ASSISTANT_INDUSTRY_BENCHMARKS;
+  const quotes = [packet.price, ...packet.comparisons];
+  return (packet.industryFocus ?? []).map(industry => {
+    const [symbol] = benchmarks[industry];
+    return { industry, symbol, price: quotes.find(quote => quote?.symbol === symbol) };
+  });
+}
 export const ASSISTANT_PERIOD_LABELS: Record<AssistantPeriod, string> = { '1d': '최근 거래일', '5d': '최근 5거래일', '1m': '최근 20거래일' };
 export interface AssistantEvidence {
   id: string; scope?: 'company' | 'industry' | 'market'; timing?: 'before-price' | 'after-price'; kind: 'price' | 'headline' | 'publication' | 'reference' | 'article'; title: string; text: string;

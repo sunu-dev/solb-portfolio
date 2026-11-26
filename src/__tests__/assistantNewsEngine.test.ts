@@ -206,3 +206,30 @@ it('does not deny an intraday decline merely because price remains above the pri
  expect(assistantPriceClaimIssue({currentStatus:'현재 내리고 있지 않아요.'},p)).toBe('unsupported_intraday_denial');
  expect(assistantPriceClaimIssue({currentStatus:'어제 종가보다 높지만 오늘 고점보다 낮아요.'},p)).toBeUndefined();
 });
+
+it('attributes opposite sector moves to each ETF and only its own reporting', () => {
+  const semiconductor = { ...base.price!, symbol: 'SOXX', changePercent: -3 };
+  const technology = { ...base.price!, symbol: 'XLK', changePercent: 2 };
+  const techNews = source({ scope: 'industry', title: 'Technology stocks rise after earnings',
+    text: 'US technology stocks rose after companies reported stronger earnings than analysts expected. '.repeat(2) });
+  const mixed: AssistantEvidencePacket = { ...base, symbol: '^GSPC', industryFocus: ['semiconductors', 'technology'],
+    price: semiconductor, comparisons: [technology], evidence: [techNews] };
+  expect(newsAssessmentPrompt(mixed)).toContain('기술주 (XLK): reported_driver [A1]');
+  expect(newsAssessmentPrompt(mixed)).toContain('반도체 (SOXX): context_only []');
+  expect(assessAssistantNews(mixed).state).not.toBe('reported_driver');
+  expect(newsAssessmentPrompt({ ...mixed, comparisons: [] })).toContain('기술주 (XLK): relevant_event [A1]');
+});
+
+it('searches for the uncovered sector on the second attempt', async () => {
+  const techNews = source({ title: 'Technology stocks rise after earnings', text:
+    'Technology stocks on Nasdaq rose after several companies reported stronger earnings and raised their sales forecasts. '.repeat(3) });
+  m.request.mockResolvedValueOnce(response([techNews])).mockResolvedValueOnce(response([]));
+  const { collectAssistantArticles } = await import('@/lib/assistantArticleSources');
+  await collectAssistantArticles({ ...base, symbol: '^GSPC', industryFocus: ['semiconductors', 'technology'],
+    price: { ...base.price!, symbol: 'SOXX', changePercent: -3 },
+    comparisons: [{ ...base.price!, symbol: 'XLK', changePercent: 2 }] });
+  expect(m.request).toHaveBeenCalledTimes(2);
+  const instruction = m.request.mock.calls[1][0].messages[0].content;
+  expect(instruction).toContain('"US semiconductor stocks 2026-11-16"');
+  expect(instruction).toContain('"symbol":"XLK","direction":"up"');
+});

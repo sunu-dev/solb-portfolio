@@ -11,3 +11,5 @@ ETF 이름을 그대로 표시하고, 코스피 기사만으로 기술주 원인
 
 ## 다음 세션 진입점
 assistantEvidenceSource.test.ts의 반대 방향 시세 사례와 assistantArticleSources.test.ts의 국내 IT 기사 사례. verify 3030통과/23생략/도구4, 최종 기사 변경 후 관련 21통과. 유료 호출 없음.
+
+운영 13210cd 배포 완료. joobi.kr READY/200, 원격 테스트 3028통과/26생략.

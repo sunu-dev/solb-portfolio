@@ -58,18 +58,21 @@ it('does not silently retrieve current evidence when the requested market calend
 it('compares explicit US industries using ETFs while retaining the same dated market overview and distinct cache entries', async () => {
   vi.useFakeTimers(); const now=Date.parse('2026-11-06T16:00:00Z');vi.setSystemTime(now);
   state.companies.mockResolvedValue({cards:[],warnings:[]});state.policies.mockResolvedValue({cards:[],warnings:[]});state.market.mockResolvedValue({events:[],runs:[],servedAt:new Date(now).toISOString()});
-  const fetcher=vi.fn(async()=>Response.json({chart:{result:[{meta:{regularMarketTime:now/1000,currency:'USD',exchangeTimezoneName:'America/New_York'},timestamp:['2026-11-04','2026-11-05','2026-11-06'].map(day=>Date.parse(day+'T14:30:00Z')/1000),indicators:{quote:[{close:[100,90,95]}]}}]}}));vi.stubGlobal('fetch',fetcher);
+  const fetcher=vi.fn(async(url:string)=>Response.json({chart:{result:[{meta:{regularMarketTime:now/1000,currency:'USD',exchangeTimezoneName:'America/New_York'},timestamp:['2026-11-04','2026-11-05','2026-11-06'].map(day=>Date.parse(day+'T14:30:00Z')/1000),indicators:{quote:[{close:[100,url.includes('SOXX') ? 90 : 102,95]}]}}]}}));vi.stubGlobal('fetch',fetcher);
   const market=await collectAssistantEvidence('^GSPC','1d',false,'previous');
   const chips=await collectAssistantEvidence('^GSPC','1d',false,'previous',['semiconductors']);
   const both=await collectAssistantEvidence('^GSPC','1d',false,'previous',['semiconductors','technology']);
   expect(market.comparisons).toEqual([]);
-  expect(chips.price).toMatchObject({symbol:'^GSPC',day:'2026-11-05'});
+  expect(chips.price).toMatchObject({symbol:'SOXX',changePercent:-10,day:'2026-11-05'});
   expect(chips.industryFocus).toEqual(['semiconductors']);
-  expect(chips.comparisons).toMatchObject([{symbol:'SOXX',label:'미국 반도체 기업을 담은 SOXX ETF',day:'2026-11-05',baselineDay:'2026-11-04'}]);
-  expect(both.comparisons.map(price=>price.symbol)).toEqual(['SOXX','XLK']);
+  expect(chips.comparisons).toMatchObject([{symbol:'^GSPC',changePercent:2,day:'2026-11-05',baselineDay:'2026-11-04'}]);
+  expect(both.comparisons.map(price=>price.symbol)).toEqual(['XLK','^GSPC']);
   expect(both.comparisons.every(price=>price.day===both.price?.day&&price.baselineDay===both.price?.baselineDay)).toBe(true);
   expect(await collectAssistantEvidence('^GSPC','1d',false,'previous',['technology','semiconductors'])).toBe(both);
   expect(fetcher.mock.calls.length).toBe(6);
+  const tech = await collectAssistantEvidence('^GSPC','1d',false,'previous',['technology']);
+  expect(tech.price?.symbol).toBe('XLK');
+  expect(market.price?.symbol).toBe('^GSPC');
 });
 
 it('keeps yesterday separate while checking today for a two-date question',async()=>{

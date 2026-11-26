@@ -44,7 +44,7 @@ export function collectAssistantEvidence(symbol: string, period: AssistantPeriod
 export async function collectAssistantQuestionEvidence(question: AssistantQuestion, fund = false): Promise<AssistantEvidencePacket> {
   const symbol = question.symbol ?? (question.market === 'us' ? '^GSPC' : '^KS11');
   const mixed = /어제/.test(question.text) && /오늘/.test(question.text);
-  const addRecentSector = symbol === '^KS11' && question.industryFocus?.length
+  const addRecentSector = !question.symbol && question.industryFocus?.length
     && (question.period ?? '1d') === '1d' && !mixed && !/오늘|어제/.test(question.text);
   const [primary, latest, recent] = await Promise.all([
     collectAssistantEvidence(symbol, question.period ?? '1d', fund, question.sessionReference, question.industryFocus),
@@ -95,10 +95,9 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   const sectorKey = group && ['Semiconductors', 'Semiconductor Equipment & Materials'].includes(group.raw) ? 'semiconductors' : group?.parent;
   const sector = us && (!fund || underlying) && company.status === 'classified' ? SECTOR_BENCHMARKS[sectorKey ?? ''] : undefined;
   const industryBenchmarks = industryFocus.map(industry => (kr ? KR_INDUSTRY_BENCHMARKS : ASSISTANT_INDUSTRY_BENCHMARKS)[industry]);
-  const primarySector = kr ? industryBenchmarks[0] : undefined;
+  const primarySector = industryBenchmarks[0];
   const primarySymbol = primarySector?.[0] ?? canonical;
-  const targets = [...new Map([underlying ? [underlying, STOCK_KR[underlying] || company.name || underlying] : undefined, benchmark, sector,
-    ...industryBenchmarks].filter((v): v is [string, string] => !!v && v[0] !== primarySymbol).map(target => [target[0], target])).values()];
+  const targets = [...new Map([underlying ? [underlying, STOCK_KR[underlying] || company.name || underlying] : undefined, ...industryBenchmarks, benchmark, sector].filter((v): v is [string, string] => !!v && v[0] !== primarySymbol).map(target => [target[0], target])).values()];
   const [price, others, news, publications, marketFeed, policies] = await Promise.all([
     quote(primarySymbol, primarySector ? primarySector[1] : ({ '^KS11': '코스피', '^KQ11': '코스닥', '^GSPC': '미국 대형주 시장(S&P 500)', '^IXIC': '나스닥 종합지수' } as Record<string, string>)[canonical] || STOCK_KR[canonical] || stored.name || canonical, period, now, session?.throughDay),
     Promise.all(targets.map(([ticker, label]) => quote(ticker, label, period, now, session?.throughDay))),
