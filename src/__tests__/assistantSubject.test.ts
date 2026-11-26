@@ -65,7 +65,7 @@ it('selects only explicitly identified US semiconductor and technology groups', 
  expect(resolveAssistantSubject({...base,text:'미국 반도체주 전체는 왜 많이 떨어졌어?'}).question).toMatchObject({symbol:undefined,market:'us',industryFocus:['semiconductors']});
  expect(resolveAssistantSubject({...base,text:'어제 미국 기술주랑 반도체주는 왜 같이 떨어졌어?'}).question).toMatchObject({symbol:undefined,market:'us',industryFocus:['semiconductors','technology'],sessionReference:'previous'});
  expect(resolveAssistantSubject({...base,symbol:'MU',text:'그럼 기술주는 어때?'}).question).toMatchObject({symbol:undefined,market:'us',industryFocus:['technology']});
- expect(resolveAssistantSubject({...base,text:'한국 반도체주 전체는 왜 내려요?'}).question.industryFocus).toEqual([]);
+ expect(resolveAssistantSubject({...base,text:'한국 반도체주 전체는 왜 내려요?'}).question.industryFocus).toEqual(['semiconductors']);
  expect(resolveAssistantSubject({...base,text:'반도체가 뭐예요?'}).question.industryFocus).toEqual([]);
  expect(resolveAssistantSubject({...base,text:'미국 은행주는 왜 내려요?'}).question.industryFocus).toEqual([]);
 });
@@ -76,7 +76,7 @@ it('carries the industry topic through bounded or older history and clears it fo
  expect(resolveAssistantSubject({...base,text:'오늘 시장 전체는 어때?',history}).question.industryFocus).toEqual([]);
  expect(resolveAssistantSubject({...base,text:'미장은 왜 움직여?',history}).question.industryFocus).toEqual([]);
  expect(resolveAssistantSubject({...base,text:'이번엔 테슬라는?',history}).question).toMatchObject({symbol:'TSLA',industryFocus:[]});
- expect(resolveAssistantSubject({...base,text:'한국 반도체주는 어때?',history}).question).toMatchObject({market:'kr',industryFocus:[]});
+ expect(resolveAssistantSubject({...base,text:'한국 반도체주는 어때?',history}).question).toMatchObject({market:'kr',industryFocus:['semiconductors']});
  expect(resolveAssistantSubject({...base,text:'그럼 다음에는?',history:[{question:'미국 반도체주 전체는 왜 내려요?',answer:'이전 설명'}]}).question).toMatchObject({market:'us',industryFocus:['semiconductors']});
  expect(resolveAssistantSubject({...base,text:'그럼 다음에는?',history:[...history,{question:'시장 전체는?',answer:'이전 설명',symbol:'GENERAL',market:'us' as const,industryFocus:[]}]}).question.industryFocus).toEqual([]);
 });

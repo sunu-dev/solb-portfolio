@@ -28,7 +28,7 @@ async function bounded<T>(promise: Promise<T>, fallback: T): Promise<T> {
 const cache = new Map<string, { expires: number; promise: Promise<AssistantEvidencePacket> }>();
 export function collectAssistantEvidence(symbol: string, period: AssistantPeriod, fund = false, sessionReference: AssistantSessionReference = 'latest', industryFocus: AssistantIndustry[] = []): Promise<AssistantEvidencePacket> {
   const now = Date.now(), session = assistantSessionSelection(symbol, sessionReference, now);
-  const requestedIndustries = ['^GSPC', '^IXIC'].includes(symbol) ? ASSISTANT_INDUSTRIES.filter(industry => industryFocus.includes(industry)) : [];
+  const requestedIndustries = symbol === '^KS11' && industryFocus.includes('semiconductors') ? ['semiconductors' as const] : ['^GSPC', '^IXIC'].includes(symbol) ? ASSISTANT_INDUSTRIES.filter(industry => industryFocus.includes(industry)) : [];
   if (sessionReference === 'previous' && !session) return Promise.resolve({ version: 1, symbol, period, checkedAt: new Date(now).toISOString(), sessionUnavailable: true, comparisons: [], evidence: [], gaps: ['요청한 거래일의 거래 일정을 확인하지 못했어요. 최신 장중 자료로 대신하지 않았어요.'] });
   const key = `${symbol}:${period}:${fund}:${sessionReference}:${session?.throughDay ?? ''}:${requestedIndustries.join(',')}`, cached = cache.get(key);
   if (cached && cached.expires > now) return cached.promise;
@@ -44,10 +44,17 @@ export function collectAssistantEvidence(symbol: string, period: AssistantPeriod
 export async function collectAssistantQuestionEvidence(question: AssistantQuestion, fund = false): Promise<AssistantEvidencePacket> {
   const symbol = question.symbol ?? (question.market === 'us' ? '^GSPC' : '^KS11');
   const mixed = /어제/.test(question.text) && /오늘/.test(question.text);
-  const [primary, latest] = await Promise.all([
+  const addRecentSector = symbol === '^KS11' && question.industryFocus?.includes('semiconductors')
+    && (question.period ?? '1d') === '1d' && !mixed && !/오늘|어제/.test(question.text);
+  const [primary, latest, recent] = await Promise.all([
     collectAssistantEvidence(symbol, question.period ?? '1d', fund, question.sessionReference, question.industryFocus),
-    mixed ? collectAssistantEvidence(symbol, '1d', fund, 'latest') : undefined,
+    mixed ? collectAssistantEvidence(symbol, '1d', fund, 'latest', question.industryFocus) : undefined,
+    addRecentSector ? collectAssistantEvidence(symbol, '5d', fund, question.sessionReference, question.industryFocus) : undefined,
   ]);
+  if (recent?.price && recent.price.day === primary.price?.day) {
+    const source = recent.evidence.find(item => item.id === 'P1');
+    if (source) return { ...primary, evidence: [...primary.evidence, { ...source, id: 'P98', title: source.title + ' 최근 5거래일' }] };
+  }
   if (!mixed) return primary;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: /\.(KS|KQ)$/.test(symbol) || ['^KS11','^KQ11'].includes(symbol) ? 'Asia/Seoul' : 'America/New_York', year:'numeric',month:'2-digit',day:'2-digit' }).format(new Date(primary.checkedAt));
   // Yesterday's close returned as "latest" is not evidence of today's move.
@@ -87,10 +94,12 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   const group = industryGroup(company.industryId);
   const sectorKey = group && ['Semiconductors', 'Semiconductor Equipment & Materials'].includes(group.raw) ? 'semiconductors' : group?.parent;
   const sector = us && (!fund || underlying) && company.status === 'classified' ? SECTOR_BENCHMARKS[sectorKey ?? ''] : undefined;
+  const koreanChipSector = canonical === '^KS11' && industryFocus.includes('semiconductors');
+  const primarySymbol = koreanChipSector ? '091160.KS' : canonical;
   const targets = [...new Map([underlying ? [underlying, STOCK_KR[underlying] || company.name || underlying] : undefined, benchmark, sector,
-    ...industryFocus.map(industry => ASSISTANT_INDUSTRY_BENCHMARKS[industry])].filter((v): v is [string, string] => !!v && v[0] !== canonical).map(target => [target[0], target])).values()];
+    ...(kr ? [] : industryFocus.map(industry => ASSISTANT_INDUSTRY_BENCHMARKS[industry]))].filter((v): v is [string, string] => !!v && v[0] !== primarySymbol).map(target => [target[0], target])).values()];
   const [price, others, news, publications, marketFeed, policies] = await Promise.all([
-    quote(canonical, ({ '^KS11': '코스피', '^KQ11': '코스닥', '^GSPC': '미국 대형주 시장(S&P 500)', '^IXIC': '나스닥 종합지수' } as Record<string, string>)[canonical] || STOCK_KR[canonical] || stored.name || canonical, period, now, session?.throughDay),
+    quote(primarySymbol, koreanChipSector ? 'KODEX 반도체 ETF' : ({ '^KS11': '코스피', '^KQ11': '코스닥', '^GSPC': '미국 대형주 시장(S&P 500)', '^IXIC': '나스닥 종합지수' } as Record<string, string>)[canonical] || STOCK_KR[canonical] || stored.name || canonical, period, now, session?.throughDay),
     Promise.all(targets.map(([ticker, label]) => quote(ticker, label, period, now, session?.throughDay))),
     canonical.startsWith('^') ? Promise.resolve({ items: [], unavailable: false }) : companyNews(newsSymbol, company.name, period === '1d' ? 7 : period === '5d' ? 14 : 35),
     // Reuse only the already-published projection; never launch collection or another model.

@@ -1,10 +1,12 @@
 주비 공통 작업 인계 — 최신 상태
-갱신일: 2026-11-18
-담당: Codex — 챗봇 투자 안내 커밋·운영배포 및 공개 모바일 검수 완료. CI 성공 확인.
+갱신일: 2026-11-26
+담당: Codex — 국내 반도체 질문 품질 배포 진행.
 브랜치: main
 검증 기준/원격main:5bccae2. CI44271110255 타입·게이트·테스트/프로덕션 빌드 success.
 현재운영:5bccae2, dpl_7siHacmeKkJjRbvNw93FHtbV33qn READY/joobi.kr alias일치.
 운영주소: https://joobi.kr
+
+11/26 국내 업종 질문: 실제 질문 및 유사 질문을 고정 시세로 재생. 기존 버전 실패 → 수정본 통과. 국내 반도체 ETF를 먼저 표시하고 코스피는 비교로 사용. 시장 개장 기사 범위 제한. verify 3030통과/23생략, 도구4. 마지막 뉴스 판정 변경 후 타입·관련42통과. 유료 모델 검수 미실행. 기록 sessionary/2026-11-26-sector-answer-quality.md.
 
 필수 규칙
 - AGENTS.md → HANDOFF → 관련기록. 제품원칙 docs/JOOBI_EXPLANATION_PRINCIPLES.md.

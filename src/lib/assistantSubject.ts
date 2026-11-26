@@ -35,7 +35,7 @@ export function mentionedAssistantStocks(text: string) {
 }
 function mentionedIndustries(text: string): AssistantIndustry[] {
   const focus: AssistantIndustry[] = [];
-  if (/반도체\s*(?:주|업종|기업|회사)|\b(?:semiconductor|chip)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('semiconductors');
+  if ((/반도체(?:는|가|도|가요)?(?:\s|$)/.test(text) && /떨어|내려|하락|급락|올라|오르|상승|반등|빠지|빠졌/.test(text)) || /반도체\s*(?:주|업종|기업|회사)|\b(?:semiconductor|chip)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('semiconductors');
   if (/기술주|기술\s*업종|\b(?:tech|technology)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('technology');
   return focus;
 }
@@ -63,7 +63,8 @@ export function resolveAssistantSubject(question: AssistantQuestion): { question
   const inheritedMarket = [...(question.history ?? [])].reverse().map(turn => turn.market ?? mentionedMarket(turn.question)).find(Boolean) ?? (question.symbol ? /\.K[SQ]$/.test(question.symbol) ? 'kr' : 'us' : question.market);
   const explicitIndustries = mentionedIndustries(question.text);
   let industryFocus: AssistantIndustry[] = [];
-  if (!matches.length && (market ?? inheritedMarket) === 'us' && !wholeMarket(question.text)) {
+  const focusMarket = market ?? inheritedMarket ?? 'kr';
+  if (!matches.length && !wholeMarket(question.text)) {
     industryFocus = explicitIndustries;
     if (!industryFocus.length && !market) for (const turn of [...(question.history ?? [])].reverse()) {
       if (turn.industryFocus !== undefined) { industryFocus = turn.industryFocus; break; }
@@ -72,8 +73,9 @@ export function resolveAssistantSubject(question: AssistantQuestion): { question
       if (industryFocus.length) break;
     }
   }
-  question = { ...question, industryFocus, ...(industryFocus.length ? { market: 'us' as const } : {}) };
-  if (!matches.length && industryFocus.length && explicitIndustries.length) return { question: { ...question, symbol: undefined, market: market ?? inheritedMarket, period }, candidates: [] };
+  if (focusMarket === 'kr') industryFocus = industryFocus.filter(industry => industry === 'semiconductors');
+  question = { ...question, industryFocus, ...(industryFocus.length ? { market: focusMarket } : {}) };
+  if (!matches.length && industryFocus.length && explicitIndustries.length) return { question: { ...question, symbol: undefined, market: focusMarket, period: period ?? (focusMarket === 'kr' ? '5d' : undefined) }, candidates: [] };
   if (!matches.length && market) return { question: { ...question, symbol: undefined, market, period }, candidates: [] };
   if (!matches.length) {
     // Follow "그럼 왜?" back to the last named subject; previous AI prose is never an identity source.

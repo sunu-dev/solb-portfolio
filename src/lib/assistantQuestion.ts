@@ -67,10 +67,12 @@ export function assistantPricePremise(question: AssistantQuestion): 'down' | 'up
 /** 실존 인물의 사생활이나 자극적인 의혹 표현. "사생활 보호"(제품 기능), "내연기관", "예외도"처럼 다른 뜻으로 쓰인 말은 잡지 않는다. */
 const PERSONAL_ALLEGATION = /사생활(?!\s*(?:보호|침해))|폭로|스캔들|불륜|내연\s*(?:남|녀|관계)|염문|추문|혼외|사생아/;
 
-export function assistantContextIssue(report: Record<string, unknown>, question: AssistantQuestion): 'invented_question_premise' | 'relative_election_time' | 'personal_allegation' | 'company_topic_drift' | undefined {
+export function assistantContextIssue(report: Record<string, unknown>, question: AssistantQuestion): 'invented_question_premise' | 'relative_election_time' | 'personal_allegation' | 'company_topic_drift' | 'sector_direction_overclaim' | undefined {
   const texts = [report.currentStatus, ...(Array.isArray(report.keyAdvice) ? report.keyAdvice : []),
     ...(Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => item?.text) : [])]
     .filter((value): value is string => typeof value === 'string');
+  if (question.industryFocus?.includes('semiconductors') && texts.some(text =>
+    /반도체(?:주|\s*업종)?(?:가|는|이|은)?\s*(?:내리|하락하|떨어지)(?:고 있다는|는)\s*근거가 없/.test(text))) return 'sector_direction_overclaim';
   if (question.companyResearch && texts.some(text => /오늘.{0,12}(?:증시|시장).{0,20}(?:약세|하락|원인)|직전 거래일|코스피는|코스닥은/.test(text))) return 'company_topic_drift';
   if (assistantPricePremise(question) === 'unspecified' && texts.some(text => /질문(?:의|하신)?\s*전제와\s*(?:달리|다르)|(?:떨어졌|하락했|올랐|상승했)다고\s*(?:말씀|하셨|물으셨)/.test(text))) return 'invented_question_premise';
   // A relative election date is ambiguous between the request, article and price day.
@@ -91,7 +93,7 @@ export function assistantAnswerContract(question: AssistantQuestion, evidence?: 
   return {
     subject: symbol,
     questionPricePremise: assistantPricePremise(question),
-    scope: symbol === GENERAL_SUBJECT ? 'market' : reference ? 'fund' : 'security',
+    scope: question.industryFocus?.length ? 'industry' : symbol === GENERAL_SUBJECT ? 'market' : reference ? 'fund' : 'security',
     session: { requested: question.sessionReference ?? 'latest', resolvedDay: evidence?.price?.day,
       baselineDay: evidence?.price?.baselineDay, state: evidence?.price?.sessionState },
     product: reference && profile ? { symbol: profile.symbol, target: profile.target,
@@ -242,6 +244,7 @@ article은 실제 본문, headline은 제목뿐이에요. 제목만으로 원인
 시장·업종 보도는 공통 배경이고 회사 공장 문제는 그 회사의 일이에요. 함께 움직인 가격만으로 원인을 정하지 마세요. 하락 뒤 올랐다는 가격만 보고 '걱정이 줄었다·해소됐다·되돌려졌다', '악재를 소화했다', '싸다고 보고 샀다'고 추측하지 마세요. 그 해석은 보도 본문에 있을 때만 출처를 밝혀 전달해요. 규제 '우려'는 확정 규정이 아니고, 매출 감소 '미확인'은 '실제로 감소하지 않음'과 달라요. 회사 전망이 그대로거나 나쁜 소식이 없다고 해서 사업에 문제가 없거나 시장 걱정만이 하락 원인이라고 결론내리지 마세요. 중간선거를 대선으로 바꾸지 마세요.
 가격의 day는 거래일, 기사 publishedAt은 게시일이에요. 사건이 일어난 날은 본문에서 확인해요. 선거가 치러진 날·결과가 알려진 날·그 결과로 주가가 움직인 날은 서로 다를 수 있어요. 기사에서 급락을 전날이라고 불렀다고 선거도 전날 치러졌다고 옮기지 마세요. 사건 날짜가 꼭 필요하면 본문에서 확인한 절대 날짜로 쓰고, 확인되지 않으면 날짜를 붙이지 마세요. 기사 속 yesterday/Thursday 같은 표현을 사용자의 어제나 선택 거래일의 전날로 바꾸지 마세요. 최근 거래일과 크게 내린 날이 다르면 날짜를 구분해 추가 설명에 짧게 알려주세요. 숫자의 통화·단위를 유지해요. 질문에 불필요한 가격·공사비는 생략해요.
 등락률은 화면에 표로 따로 보여줘요. 그래서 본문·추가 설명·assistantInsights 어디에도 주가나 지수의 퍼센트(%) 숫자를 쓰지 마세요. 기사에 나온 '나흘간 ○% 하락' 같은 숫자도 옮기지 않아요. 날짜와 오름·내림의 구분만 쓰고 숫자는 표에 맡겨요.
+${evidence?.industryFocus?.length ? '업종 ETF의 등락은 그 상품의 측정 기간과 가격 기준 시각을 밝혀 설명해요. 시장 지수와 개별 대형주는 비교 자료예요. 장 초반 보도로 오후 업종 전체 방향을 단정하거나 하루 반등으로 최근 하락을 부정하지 마세요.' : ''}
 보도에 실린 전망·예상·목표 주가는 옮기지 마세요. 앞으로 어떻게 될지에 대한 말은 빼고, 이미 일어난 일과 보도가 전한 사실만 써요. SOXX/XLK는 각각 반도체/기술 기업을 담은 ETF이고 업종 지수 자체는 아니에요. sessionState=closed만 마감, intraday는 장중이에요. 장중 최저의 등락률이 양수이면 최저도 전날 종가보다 높아요. 가격이 없으면 등락을 확인했다고 말하지 마세요.
 
 [문장의 기준]

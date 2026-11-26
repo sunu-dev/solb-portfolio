@@ -95,3 +95,34 @@ it('does not call a stale latest close today',async()=>{
  const p=await collectAssistantQuestionEvidence({text:'어제 올랐는데 오늘 떨어져?',symbol:'340810.KQ',sessionReference:'previous',unclearTerms:[]});
  expect(p.latestPrice).toBeUndefined();expect(p.gaps.join(' ')).toContain('오늘 날짜의 가격 자료를 추가 조회했지만');
 });
+
+it('replays a Korean sector decline against a rising KOSPI at the question time', async () => {
+  const now = Date.parse('2026-11-26T04:20:08Z');
+  vi.useFakeTimers();
+  vi.setSystemTime(now);
+  state.companies.mockResolvedValue({ cards: [] });
+  state.policies.mockResolvedValue({ cards: [] });
+  state.market.mockResolvedValue({ events: [], servedAt: new Date(now).toISOString() });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json({ chart: { result: [{
+    meta: { regularMarketTime: now / 1000, currency: 'KRW', exchangeTimezoneName: 'Asia/Seoul' },
+    timestamp: [19, 20, 23, 24, 25, 26].map(day => Date.UTC(2026, 10, day) / 1000),
+    indicators: { quote: [{ close: [100, 100, 100, 100, 100, url.includes('091160.KS') ? 95 : 101] }] },
+  }] } })));
+  const { resolveAssistantSubject } = await import('@/lib/assistantSubject');
+  const { assistantContextIssue } = await import('@/lib/assistantQuestion');
+  const { collectAssistantQuestionEvidence } = await import('@/lib/assistantEvidenceSource');
+  for (const text of ['반도체는 왜이렇게 떨어지는거야?', '요즘 국내 반도체가 왜 빠지는 거야?']) {
+    const { question } = resolveAssistantSubject({ text, market: 'kr', period: '1d', unclearTerms: [] });
+    const packet = await collectAssistantQuestionEvidence(question);
+    const { assessAssistantNews } = await import('@/lib/assistantNewsAssessment');
+    const openingWrap = { id: 'A1', kind: 'article' as const, scope: 'market' as const, title: '코스피, 저가 매수세에 장 초반 반등',
+      text: '장 초반 코스피가 반등했고 삼성전자와 SK하이닉스 등 반도체 대형주도 올랐다. '.repeat(4),
+      publishedAt: '2026-11-26T00:15:00Z', checkedAt: packet.checkedAt, url: 'https://example.com/open', publisher: '검사 자료' };
+    expect(assessAssistantNews({ ...packet, evidence: [openingWrap] }).state).toBe('context_only');
+    if (question.period === '1d') expect(packet.evidence.find(item => item.id === 'P98')?.title).toContain('5거래일');
+    expect(packet.price).toMatchObject({ label: 'KODEX 반도체 ETF', changePercent: -5 });
+    expect(packet.comparisons).toMatchObject([{ symbol: '^KS11', changePercent: 1 }]);
+    expect(assistantContextIssue({ currentStatus: '오늘 장중에는 반도체가 내리고 있다는 근거가 없어요.' }, question)).toBe('sector_direction_overclaim');
+    expect(assistantContextIssue({ currentStatus: '최근 5거래일간 KODEX 반도체 ETF는 5% 내렸어요. 장 초반 보도만으로 이번 하락 원인은 확인하기 어려워요.' }, question)).toBeUndefined();
+  }
+});

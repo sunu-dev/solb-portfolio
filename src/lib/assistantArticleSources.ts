@@ -313,7 +313,8 @@ async function retrieve(packet: AssistantEvidencePacket, costs: AiCostEntry[], b
     symbol: underlying || packet.symbol, company: underlying ? packet.comparisons.find(p => p.symbol === underlying)?.label ?? packet.subjectName : packet.price?.label ?? packet.subjectName,
     industryFocus: packet.industryFocus, comparisons: packet.comparisons.map(p => p.label), from: packet.period === '1d' ? window.to : window.from, to: window.to,
     companyAliases: companyNewsIdentity(underlying || packet.symbol, packet.subjectName || packet.price?.label).queries, period: packet.period, priceDirection: priceDirection(packet), sessionState: packet.price?.sessionState };
-  const query = `${target.company} ${window.to} ${focus === 'company' ? '뉴스' : ''}`.trim();
+  const searchSubject = target.market === 'Korea' && packet.industryFocus?.includes('semiconductors') ? '국내 반도체 업종' : target.company;
+  const query = `${searchSubject} ${window.to} ${focus === 'company' ? '뉴스' : ''}`.trim();
   const task = focus === 'company'
     ? 'Find up to two original articles explicitly naming this company in their headline or lead: what happened to its business, leadership changes, board actions, investigations, legal proceedings, earnings, products or production, and what reporting says about its share price. Prioritize concrete company events over market wraps and closing-price recaps. Do not infer a company event from an industry price move. If a thematic report merely lists this stock among movers, fetch a company-specific report describing its actual products, business or announcement; do not stop at the price list. If no company report exists in this window, return done without inventing one.'
     : focus === 'shared'
