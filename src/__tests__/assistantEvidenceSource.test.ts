@@ -106,12 +106,17 @@ it('replays a Korean sector decline against a rising KOSPI at the question time'
   vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json({ chart: { result: [{
     meta: { regularMarketTime: now / 1000, currency: 'KRW', exchangeTimezoneName: 'Asia/Seoul' },
     timestamp: [19, 20, 23, 24, 25, 26].map(day => Date.UTC(2026, 10, day) / 1000),
-    indicators: { quote: [{ close: [100, 100, 100, 100, 100, url.includes('091160.KS') ? 95 : 101] }] },
+    indicators: { quote: [{ close: [100, 100, 100, 100, 100, url.includes('091160.KS') || url.includes('266370.KS') ? 95 : 101] }] },
   }] } })));
   const { resolveAssistantSubject } = await import('@/lib/assistantSubject');
   const { assistantContextIssue } = await import('@/lib/assistantQuestion');
   const { collectAssistantQuestionEvidence } = await import('@/lib/assistantEvidenceSource');
-  for (const text of ['반도체는 왜이렇게 떨어지는거야?', '요즘 국내 반도체가 왜 빠지는 거야?']) {
+  for (const [text, sector, label] of [
+    ['반도체는 왜이렇게 떨어지는거야?', '반도체', 'KODEX 반도체 ETF'],
+    ['요즘 국내 반도체가 왜 빠지는 거야?', '반도체', 'KODEX 반도체 ETF'],
+    ['국내 IT 업종은 왜 떨어져?', '기술주', 'KODEX IT ETF'],
+    ['요즘 한국 기술주는 왜 빠져?', '기술주', 'KODEX IT ETF'],
+  ]) {
     const { question } = resolveAssistantSubject({ text, market: 'kr', period: '1d', unclearTerms: [] });
     const packet = await collectAssistantQuestionEvidence(question);
     const { assessAssistantNews } = await import('@/lib/assistantNewsAssessment');
@@ -120,9 +125,9 @@ it('replays a Korean sector decline against a rising KOSPI at the question time'
       publishedAt: '2026-11-26T00:15:00Z', checkedAt: packet.checkedAt, url: 'https://example.com/open', publisher: '검사 자료' };
     expect(assessAssistantNews({ ...packet, evidence: [openingWrap] }).state).toBe('context_only');
     if (question.period === '1d') expect(packet.evidence.find(item => item.id === 'P98')?.title).toContain('5거래일');
-    expect(packet.price).toMatchObject({ label: 'KODEX 반도체 ETF', changePercent: -5 });
+    expect(packet.price).toMatchObject({ label, changePercent: -5 });
     expect(packet.comparisons).toMatchObject([{ symbol: '^KS11', changePercent: 1 }]);
-    expect(assistantContextIssue({ currentStatus: '오늘 장중에는 반도체가 내리고 있다는 근거가 없어요.' }, question)).toBe('sector_direction_overclaim');
-    expect(assistantContextIssue({ currentStatus: '최근 5거래일간 KODEX 반도체 ETF는 5% 내렸어요. 장 초반 보도만으로 이번 하락 원인은 확인하기 어려워요.' }, question)).toBeUndefined();
+    expect(assistantContextIssue({ currentStatus: `오늘 장중에는 ${sector}가 내리고 있다는 근거가 없어요.` }, question)).toBe('sector_direction_overclaim');
+    expect(assistantContextIssue({ currentStatus: `최근 5거래일간 ${label}는 5% 내렸어요. 장 초반 보도만으로 이번 하락 원인은 확인하기 어려워요.` }, question)).toBeUndefined();
   }
 });

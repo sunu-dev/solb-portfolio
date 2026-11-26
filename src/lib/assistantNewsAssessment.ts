@@ -1,4 +1,4 @@
-import type { AssistantEvidence, AssistantEvidencePacket } from './assistantEvidence';
+import { INDUSTRY_TOPICS, type AssistantEvidence, type AssistantEvidencePacket } from './assistantEvidence';
 import { companyNewsIdentity, mentionsCompanyInEnglish } from './companyNewsIdentity';
 import { fundProfile } from './fundExploration';
 
@@ -25,12 +25,13 @@ export function assessAssistantNews(packet?: AssistantEvidencePacket): NewsAsses
   const context = articles.filter(e => e.scope === 'market' || e.scope === 'industry');
   const themedCompanyReport = (e: typeof articles[number]) => /테마주|관련주|관련 종목|관련 기업|sector stocks|theme stocks/i.test(e.title)
     && e.text.slice(0, 1600).split(/\n/).some(paragraph => newsCompanyMatches(packet, paragraph) && /급등|상승|하락|급락|주가|shares|stocks/i.test(paragraph));
-  // A market wrap may mention chip bellwethers without explaining the sector move.
-  const domesticChipQuestion = packet.symbol === '^KS11' && packet.industryFocus?.includes('semiconductors');
-  const sectorReporting = (source: AssistantEvidence) => /반도체|semiconductor|chip stocks/i.test(source.title)
-    && /반도체|semiconductor|chip stocks/i.test(source.text);
+  const domesticIndustries = packet.symbol === '^KS11' ? packet.industryFocus : undefined;
+  const sectorReporting = (source: AssistantEvidence) => !domesticIndustries?.length || domesticIndustries.some(industry => {
+    const { reporting } = INDUSTRY_TOPICS[industry];
+    return reporting.test(source.title) && reporting.test(source.text);
+  });
   const relevant = articles.filter(e => (market ? e.scope === 'market' || e.scope === 'industry'
-    : e.scope === 'company' && (newsCompanyMatches(packet, e.title) || themedCompanyReport(e))) && eventWords.test(e.text) && (!domesticChipQuestion || sectorReporting(e)));
+    : e.scope === 'company' && (newsCompanyMatches(packet, e.title) || themedCompanyReport(e))) && eventWords.test(e.text) && sectorReporting(e));
   // Earlier-day articles are context for a daily move, never automatically a current catalyst.
   const current = relevant.filter(e => packet.period !== '1d' || e.publishedAt.slice(0, 10) === end);
   const direction = packet.price?.changePercent;

@@ -36,11 +36,11 @@ export function mentionedAssistantStocks(text: string) {
 function mentionedIndustries(text: string): AssistantIndustry[] {
   const focus: AssistantIndustry[] = [];
   if ((/반도체(?:는|가|도|가요)?(?:\s|$)/.test(text) && /떨어|내려|하락|급락|올라|오르|상승|반등|빠지|빠졌/.test(text)) || /반도체\s*(?:주|업종|기업|회사)|\b(?:semiconductor|chip)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('semiconductors');
-  if (/기술주|기술\s*업종|\b(?:tech|technology)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('technology');
+  if (/기술주|기술\s*업종|정보기술\s*(?:주|업종)|\bIT\s*(?:주|업종)|\b(?:tech|technology)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('technology');
   return focus;
 }
 const wholeMarket = (text: string) => /시장\s*전체|전체\s*(?:시장|증시)|증시\s*전체|\b(?:broad market|market[- ]wide)\b/i.test(text);
-const mentionedMarket = (text: string): 'kr' | 'us' | undefined => /미국(?:의)?\s*(?:시장|증시|주식|기술주|기술\s*업종|반도체)|미장|나스닥|S&P\s*500|\b(?:US|U\.S\.|American)\s+(?:semiconductor|chip|tech|technology|stock)/i.test(text) ? 'us' : /한국(?:의)?\s*(?:시장|증시|주식|기술주|반도체)|국내\s*(?:시장|증시|주식|기술주|반도체)|국장|코스피|코스닥/.test(text) ? 'kr' : undefined;
+const mentionedMarket = (text: string): 'kr' | 'us' | undefined => /미국(?:의)?\s*(?:시장|증시|주식|기술주|기술\s*업종|IT\s*(?:주|업종)|반도체)|미장|나스닥|S&P\s*500|\b(?:US|U\.S\.|American)\s+(?:semiconductor|chip|tech|technology|stock)/i.test(text) ? 'us' : /한국(?:의)?\s*(?:시장|증시|주식|기술주|IT\s*(?:주|업종)|반도체)|국내\s*(?:시장|증시|주식|기술주|IT\s*(?:주|업종)|반도체)|국장|코스피|코스닥/.test(text) ? 'kr' : undefined;
 export function resolveAssistantSubject(question: AssistantQuestion): { question: AssistantQuestion; candidates: { symbol: string; label: string }[] } {
   let companyResearch = resolveCompanyResearch(question, mentionedAssistantStocks(question.text));
   if (!companyResearch && /^(?:그럼|그러면|그 회사|이 회사|거기|수익|매출|비용|공모가)/.test(question.text) && !mentionedAssistantStocks(question.text).length && !mentionedMarket(question.text)) {
@@ -73,7 +73,6 @@ export function resolveAssistantSubject(question: AssistantQuestion): { question
       if (industryFocus.length) break;
     }
   }
-  if (focusMarket === 'kr') industryFocus = industryFocus.filter(industry => industry === 'semiconductors');
   question = { ...question, industryFocus, ...(industryFocus.length ? { market: focusMarket } : {}) };
   if (!matches.length && industryFocus.length && explicitIndustries.length) return { question: { ...question, symbol: undefined, market: focusMarket, period: period ?? (focusMarket === 'kr' ? '5d' : undefined) }, candidates: [] };
   if (!matches.length && market) return { question: { ...question, symbol: undefined, market, period }, candidates: [] };

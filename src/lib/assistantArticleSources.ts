@@ -1,3 +1,4 @@
+import { INDUSTRY_TOPICS } from './assistantEvidence';
 import { companyMention, companyResearchCoverage } from './assistantCompanyResearch';
 import { unstable_cache } from 'next/cache';
 import { createHash } from 'node:crypto';
@@ -162,7 +163,7 @@ export function fetchedArticleEvidence(blocks: ContentBlock[], packet: Assistant
     const companyColumn = columnPrefix.test(title)
       && !/^(?:U\.?S\.?\s+)?(?:(?:AI|chip|semiconductor|tech(?:nology)?) stocks|stocks|Wall Street|S&P|Nasdaq|Dow)/i.test(coverageTitle);
     const marketTitle = /stock market|Wall Street|S&P|Nasdaq|Dow|코스피|코스닥|미국.*증시|뉴욕.*증시|U\.?S\.? stocks/i.test(coverageTitle);
-    const industryTitle = /(?:AI|chip|semiconductor|tech(?:nology)?) stocks|반도체주|기술주|반도체.*업종/i.test(coverageTitle);
+    const industryTitle = /(?:AI|chip|semiconductor|tech(?:nology)?) stocks|반도체주|기술주|반도체.*업종|(?:정보기술|IT|기술)\s*업종/i.test(coverageTitle);
     const industryMatch = industryTitle && (kr ? /코스피|코스닥|한국|국내/i : /미국|뉴욕|나스닥|Nasdaq|Wall Street|U\.?S\.?|Nvidia|Micron/i).test(subject);
     const scope = companyColumn ? companyMatch ? 'company' : undefined
       : marketTitle && marketMatch ? 'market' : industryMatch ? 'industry' : companyMatch ? 'company' : undefined;
@@ -292,7 +293,7 @@ export function needsArticleSupplement(packet: AssistantEvidencePacket, articles
   // must not cause a second search for industry reporting already in its body.
   const industryLanguage = {
     semiconductors: /\b(?:semiconductor|chip)\s+(?:stocks?|shares?|sector|industry)|반도체주|반도체\s*(?:업종|산업)/i,
-    technology: /\b(?:tech(?:nology)?|AI)\s+(?:stocks?|shares?|sector|industry)|기술주|기술\s*(?:업종|산업)/i,
+    technology: /\b(?:tech(?:nology)?|AI)\s+(?:stocks?|shares?|sector|industry)|기술주|정보기술|\bIT\s*(?:주|업종)|기술\s*(?:업종|산업)/i,
   };
   if (packet.industryFocus?.some(industry => !articles.some(source => source.kind === 'article'
     && (source.scope === 'market' || source.scope === 'industry')
@@ -313,7 +314,8 @@ async function retrieve(packet: AssistantEvidencePacket, costs: AiCostEntry[], b
     symbol: underlying || packet.symbol, company: underlying ? packet.comparisons.find(p => p.symbol === underlying)?.label ?? packet.subjectName : packet.price?.label ?? packet.subjectName,
     industryFocus: packet.industryFocus, comparisons: packet.comparisons.map(p => p.label), from: packet.period === '1d' ? window.to : window.from, to: window.to,
     companyAliases: companyNewsIdentity(underlying || packet.symbol, packet.subjectName || packet.price?.label).queries, period: packet.period, priceDirection: priceDirection(packet), sessionState: packet.price?.sessionState };
-  const searchSubject = target.market === 'Korea' && packet.industryFocus?.includes('semiconductors') ? '국내 반도체 업종' : target.company;
+  const searchSubject = target.market === 'Korea' && packet.industryFocus?.length
+    ? '국내 ' + packet.industryFocus.map(industry => INDUSTRY_TOPICS[industry].name).join('·') + ' 업종' : target.company;
   const query = `${searchSubject} ${window.to} ${focus === 'company' ? '뉴스' : ''}`.trim();
   const task = focus === 'company'
     ? 'Find up to two original articles explicitly naming this company in their headline or lead: what happened to its business, leadership changes, board actions, investigations, legal proceedings, earnings, products or production, and what reporting says about its share price. Prioritize concrete company events over market wraps and closing-price recaps. Do not infer a company event from an industry price move. If a thematic report merely lists this stock among movers, fetch a company-specific report describing its actual products, business or announcement; do not stop at the price list. If no company report exists in this window, return done without inventing one.'

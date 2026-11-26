@@ -11,6 +11,14 @@ export const ASSISTANT_INDUSTRY_BENCHMARKS: Record<AssistantIndustry, [string, s
   semiconductors: ['SOXX', '미국 반도체 기업을 담은 SOXX ETF'],
   technology: ['XLK', '미국 기술주를 담은 XLK ETF'],
 };
+export const KR_INDUSTRY_BENCHMARKS: Record<AssistantIndustry, [string, string]> = {
+  semiconductors: ['091160.KS', 'KODEX 반도체 ETF'],
+  technology: ['266370.KS', 'KODEX IT ETF'],
+};
+export const INDUSTRY_TOPICS = {
+  semiconductors: { name: '반도체', reporting: /반도체|semiconductor|chip stocks/i },
+  technology: { name: '기술주', reporting: /기술주|기술\s*업종|정보기술|\bIT\s*(?:주|업종|기업)|tech(?:nology)? (?:stocks|sector)/i },
+};
 export const ASSISTANT_PERIOD_LABELS: Record<AssistantPeriod, string> = { '1d': '최근 거래일', '5d': '최근 5거래일', '1m': '최근 20거래일' };
 export interface AssistantEvidence {
   id: string; scope?: 'company' | 'industry' | 'market'; timing?: 'before-price' | 'after-price'; kind: 'price' | 'headline' | 'publication' | 'reference' | 'article'; title: string; text: string;

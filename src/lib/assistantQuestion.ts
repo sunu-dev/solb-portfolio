@@ -71,8 +71,8 @@ export function assistantContextIssue(report: Record<string, unknown>, question:
   const texts = [report.currentStatus, ...(Array.isArray(report.keyAdvice) ? report.keyAdvice : []),
     ...(Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => item?.text) : [])]
     .filter((value): value is string => typeof value === 'string');
-  if (question.industryFocus?.includes('semiconductors') && texts.some(text =>
-    /반도체(?:주|\s*업종)?(?:가|는|이|은)?\s*(?:내리|하락하|떨어지)(?:고 있다는|는)\s*근거가 없/.test(text))) return 'sector_direction_overclaim';
+  if (question.industryFocus?.length && texts.some(text =>
+    /(?:기술주|IT\s*업종|반도체(?:주|\s*업종)?)(?:가|는|이|은)?\s*(?:내리|하락하|떨어지)(?:고 있다는|는)\s*근거가 없/.test(text))) return 'sector_direction_overclaim';
   if (question.companyResearch && texts.some(text => /오늘.{0,12}(?:증시|시장).{0,20}(?:약세|하락|원인)|직전 거래일|코스피는|코스닥은/.test(text))) return 'company_topic_drift';
   if (assistantPricePremise(question) === 'unspecified' && texts.some(text => /질문(?:의|하신)?\s*전제와\s*(?:달리|다르)|(?:떨어졌|하락했|올랐|상승했)다고\s*(?:말씀|하셨|물으셨)/.test(text))) return 'invented_question_premise';
   // A relative election date is ambiguous between the request, article and price day.

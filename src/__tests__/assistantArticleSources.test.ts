@@ -24,8 +24,8 @@ it('retains the reported transmission mechanism instead of filling the packet wi
   const mechanism = 'Construction permits for data centers may be delayed by proposed regulations. No orders have been cancelled according to the report.';
   expect(articlePassages([...prices, mechanism].join('\n'), 'Market report')).toContain(mechanism);
 });
-const fetchBlock = (url: string, date = '2026-11-04', body = article): ContentBlock => ({ type: 'web_fetch_tool_result', tool_use_id: 'tool', caller: { type: 'direct' },
-  content: { type: 'web_fetch_result', url, retrieved_at: '2026-11-04T08:00:00Z', content: { type: 'document', title: '코스피 장중 변동 배경', citations: null, source: { type: 'text', media_type: 'text/plain', data: `입력 ${date} 15:45\n${body}` } } } });
+const fetchBlock = (url: string, date = '2026-11-04', body = article, title = '코스피 장중 변동 배경'): ContentBlock => ({ type: 'web_fetch_tool_result', tool_use_id: 'tool', caller: { type: 'direct' },
+  content: { type: 'web_fetch_result', url, retrieved_at: '2026-11-04T08:00:00Z', content: { type: 'document', title, citations: null, source: { type: 'text', media_type: 'text/plain', data: `입력 ${date} 15:45\n${body}` } } } });
 it('accepts actual current fetched text but not model prose, stale or future articles, unapproved hosts or snippets', () => {
   const blocks = [fetchBlock('https://www.etoday.co.kr/news/view/1'), fetchBlock('https://www.m-i.kr/news/articleView.html?id=old', '2025-11-04'),
     fetchBlock('https://www.m-i.kr/news/articleView.html?id=next', '2026-11-05'), fetchBlock('https://etoday.co.kr.evil.test/a'), fetchBlock('https://www.m-i.kr/a', '2026-11-04', '짧은 제목만'),
@@ -204,4 +204,13 @@ it('keeps original product and limitation paragraphs while removing generated su
  const passages=articlePassages(text,title);
  expect(passages).toContain('로그인 이후');expect(passages).toContain('각 기관의 검증');
  expect(passages).not.toContain('자동 요약');expect(passages).not.toContain('다른회사');
+});
+
+it('uses domestic IT industry reporting even when the title does not mention KOSPI', () => {
+  const block = fetchBlock('https://www.etoday.co.kr/news/view/3', '2026-11-04',
+    '국내 IT 업종의 공급 일정이 달라질 수 있다고 보도했다. ' + article, 'IT 업종, 공급 일정 지연 우려');
+  const sector: AssistantEvidencePacket = { ...packet, industryFocus: ['technology'] };
+  const sources = fetchedArticleEvidence([block], sector, Date.parse(packet.checkedAt));
+  expect(sources).toMatchObject([{ scope: 'industry' }]);
+  expect(needsArticleSupplement(sector, sources)).toBe(false);
 });
