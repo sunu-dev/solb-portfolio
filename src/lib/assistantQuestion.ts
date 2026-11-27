@@ -1,10 +1,11 @@
+import { priceComparisonWindow } from './assistantPeriod';
 import { companyResearchPrompt, type CompanyResearch } from './assistantCompanyResearch';
 import { assessAssistantNews, newsAssessmentPrompt, newsEngineEnabled } from './assistantNewsAssessment';
 import { ASSISTANT_PERIODS, ASSISTANT_INDUSTRIES, validateAssistantInsights, assistantPriceClaimsMatch, assistantMoneyClaimsMatch, assistantElectionClaimsMatch, type AssistantIndustry, type AssistantPeriod, type AssistantEvidencePacket } from './assistantEvidence';
 import { financialTerm, financialTermMatches } from './financialTerms';
 import { fundProfile } from './fundExploration';
 import { ASSISTANT_PERSON_RULE, assistantConversationIntent, assistantDecisionPrompt, assistantShortReply } from './assistantIntent';
-import { assistantFollowUpStyleText } from './assistantFollowUp';
+import { assistantFollowUpStyleText, followUpMarket } from './assistantFollowUp';
 import { validSymbol } from './personalDictionary';
 import type { AiResultMeta } from './aiResultMeta';
 import type { AssistantSessionReference } from './assistantSession';
@@ -210,7 +211,7 @@ export function assistantQuestionPrompt(question: AssistantQuestion, context: { 
   if (followUpStyle) return assistantRewritePrompt(question, followUpStyle);
   const contract = assistantAnswerContract(question, evidence);
   const sharedReporting = evidence?.evidence.filter(source => source.kind === 'article' && (source.scope === 'market' || source.scope === 'industry')) ?? [];
-  const clarifySession = cause && question.sessionReference === 'previous' && evidence?.price?.sessionState === 'closed'
+  const clarifySession = cause && evidence?.period === '1d' && question.sessionReference === 'previous' && evidence.price?.sessionState === 'closed'
     && evidence.price.changePercent > 0 && contract.questionPricePremise === 'down';
   const hasFullSource = evidence?.evidence.some(source => source.kind === 'article' || source.kind === 'publication');
   const latestPriceAsOf = evidence?.latestPrice ? new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',hour12:false}).format(new Date(evidence.latestPrice.at)) : undefined;
@@ -243,7 +244,9 @@ ${ASSISTANT_PERSON_RULE}
 article은 실제 본문, headline은 제목뿐이에요. 제목만으로 원인을 만들지 마세요. reference는 일반 사업·상품 설명이지 당일 원인 증거가 아니에요. 이전 하락을 설명한 기사를 최근 상승의 이유로 쓰지 마세요. 직접 원인 기사가 없으면 그 점은 한 문장으로 밝히고, 같은 기간 시장·업종과 비교해 해당 종목만 움직였는지 설명하세요. 동반 움직임은 관찰이지 원인 확정이 아니에요. 이전 사건은 지금 질문을 이해하는 데 꼭 필요할 때만 assistantInsights에 짧게 남기세요. 단순히 게시일이 다르다고 관련성을 배제하지 말고, 기사에서 다룬 사건과 가격 움직임의 기간·방향을 확인해요. 보도의 해석은 제공된 publisher 이름을 밝혀 전달해요. 보도가 말한 것과 주비가 설명하는 영향 과정은 말투로 구분해요. 보도는 '○○은 ~라고 전했어요', 영향 과정은 '~로 이어질 수 있어요'라고 쓰면 충분해요. '이는 주비의 설명이에요', '이 자료는 원인의 증거는 아니에요'처럼 글의 성격을 따로 해설하는 문장은 쓰지 마세요.
 시장·업종 보도는 공통 배경이고 회사 공장 문제는 그 회사의 일이에요. 함께 움직인 가격만으로 원인을 정하지 마세요. 하락 뒤 올랐다는 가격만 보고 '걱정이 줄었다·해소됐다·되돌려졌다', '악재를 소화했다', '싸다고 보고 샀다'고 추측하지 마세요. 그 해석은 보도 본문에 있을 때만 출처를 밝혀 전달해요. 규제 '우려'는 확정 규정이 아니고, 매출 감소 '미확인'은 '실제로 감소하지 않음'과 달라요. 회사 전망이 그대로거나 나쁜 소식이 없다고 해서 사업에 문제가 없거나 시장 걱정만이 하락 원인이라고 결론내리지 마세요. 중간선거를 대선으로 바꾸지 마세요.
 가격의 day는 거래일, 기사 publishedAt은 게시일이에요. 사건이 일어난 날은 본문에서 확인해요. 선거가 치러진 날·결과가 알려진 날·그 결과로 주가가 움직인 날은 서로 다를 수 있어요. 기사에서 급락을 전날이라고 불렀다고 선거도 전날 치러졌다고 옮기지 마세요. 사건 날짜가 꼭 필요하면 본문에서 확인한 절대 날짜로 쓰고, 확인되지 않으면 날짜를 붙이지 마세요. 기사 속 yesterday/Thursday 같은 표현을 사용자의 어제나 선택 거래일의 전날로 바꾸지 마세요. 최근 거래일과 크게 내린 날이 다르면 날짜를 구분해 추가 설명에 짧게 알려주세요. 숫자의 통화·단위를 유지해요. 질문에 불필요한 가격·공사비는 생략해요.
-등락률은 화면에 표로 따로 보여줘요. 그래서 본문·추가 설명·assistantInsights 어디에도 주가나 지수의 퍼센트(%) 숫자를 쓰지 마세요. 기사에 나온 '나흘간 ○% 하락' 같은 숫자도 옮기지 않아요. 날짜와 오름·내림의 구분만 쓰고 숫자는 표에 맡겨요.
+등락률은 화면에 표로 따로 보여줘요. 그래서 본문·추가 설명·assistantInsights 어디에도 주가나 지수의 퍼센트(%) 숫자를 쓰지 마세요. 기사에 나온 '나흘간 ○% 하락' 같은 숫자도 옮기지 않아요. 본문은 질문에 대한 답으로 바로 시작해요. 수치가 어디 표시되는지 안내하거나 표를 보라고 권하는 문장은 생략해요.
+${comparesPreviousPrice(question) ? '사용자는 같은 대상의 등락 방향이 기간을 바꿔도 같은지 물었어요. 새 기간의 시작·종료 거래일과 누적 방향을 먼저 답해요. 두 종가의 차이로 그 사이 매일의 방향이나 원인을 추정하지 마세요. 직전 답과의 비교는 대상이 같고 직전 등락도 확인될 때만 해요.' : ''}
+${question.history?.at(-1)?.market && question.market && question.history.at(-1)?.market !== question.market ? '이번 질문은 시장을 바꿨어요. 직전 답변의 기사와 원인은 새 시장의 근거가 아니에요. 현재 시장에 대해 제공한 자료로만 답하세요.' : ''}
 ${evidence?.industryFocus?.length ? '업종 ETF의 등락은 그 상품의 측정 기간과 가격 기준 시각을 밝혀 설명해요. 시장 지수와 개별 대형주는 비교 자료예요. 장 초반 보도로 오후 업종 전체 방향을 단정하거나 하루 반등으로 최근 하락을 부정하지 마세요.' : ''}
 보도에 실린 전망·예상·목표 주가는 옮기지 마세요. 앞으로 어떻게 될지에 대한 말은 빼고, 이미 일어난 일과 보도가 전한 사실만 써요. SOXX/XLK는 각각 반도체/기술 기업을 담은 ETF이고 업종 지수 자체는 아니에요. sessionState=closed만 마감, intraday는 장중이에요. 장중 최저의 등락률이 양수이면 최저도 전날 종가보다 높아요. 가격이 없으면 등락을 확인했다고 말하지 마세요.
 
@@ -269,9 +272,9 @@ ${context.withoutReporting && cause ? `이번에는 이 움직임을 설명하�
 왜 움직였는지 묻는 질문이면 본문은 세 가지로 끝내요. (가) 이 기간 가격이 어떻게 움직였는지 (나) 같은 기간 시장·업종 가격과 비교하면 이 종목만 움직였는지, 함께 움직였는지 — 비교 가격이 없으면 이 부분은 빼요 (다) 왜 움직였는지는 확인하지 못했다는 한 문장. 함께 움직였다는 것은 관찰이지 원인이 아니에요.\n다른 것을 묻는 이어지는 질문이면 새로 물은 점에 답하되, 움직인 이유를 아는 것처럼 쓰지 마세요.
 keyAdvice와 assistantInsights는 반드시 []. followUps에는 원인을 이미 아는 것처럼 묻는 질문을 넣지 말고, 이 회사가 하는 일이나 가격 비교를 읽는 법처럼 지금 답할 수 있는 질문을 넣어요.
 아래 기준 중 기사·보도가 있어야 쓸 수 있는 항목은 이번에는 적용하지 않아요.
-` : ''}${clarifySession ? `날짜 안내가 먼저 필요한 질문이에요. 질문의 기준 거래일: ${evidence!.price!.day} 정규장. 그날 가격은 전날 종가보다 올랐어요. 첫 문장에 '○월 ○일은 전날 마감 가격보다 올랐고, 보도에서 크게 내렸다고 한 날은 ○일이에요'처럼 비교 기준을 짧게 알려주세요. 장중에 전혀 떨어진 적 없다고 말하는 것은 아니에요. 다른 날짜를 사용자가 말한 어제라고 확정하지 마세요. 시스템이나 날짜 해석 과정은 설명하지 마세요.` : cause && !question.history?.length && sharedReporting.length ? `시장·업종 공통 보도가 있어요(${sharedReporting.map(source => source.id).join(', ')}). 그 보도가 질문한 기간·방향을 설명하는지 먼저 확인해요. 일치하면 구체적인 계기와 회사 영향을 설명하고, 다른 날의 반대 움직임만 설명하면 그 기사를 첫 결론으로 삼지 마세요.` : ''}
+` : ''}${clarifySession ? `날짜 안내가 먼저 필요한 질문이에요. 질문의 기준 거래일: ${evidence!.price!.day} 정규장. 그날 가격은 전날 종가보다 올랐어요. 종가를 비교한 날짜와 대상을 한 문장으로 밝혀요. 다른 날의 하락은 제공한 원문에 해당 대상과 사건 날짜가 모두 있을 때만 언급해요. 장중에 전혀 떨어진 적 없다고 말하는 것은 아니에요. 다른 날짜를 사용자가 말한 어제라고 확정하지 마세요. 시스템이나 날짜 해석 과정은 설명하지 마세요.` : cause && !question.history?.length && sharedReporting.length ? `시장·업종 공통 보도가 있어요(${sharedReporting.map(source => source.id).join(', ')}). 그 보도가 질문한 기간·방향을 설명하는지 먼저 확인해요. 일치하면 구체적인 계기와 회사 영향을 설명하고, 다른 날의 반대 움직임만 설명하면 그 기사를 첫 결론으로 삼지 마세요.` : ''}
 currentStatus: ${cause ? `${status ? '근황을 묻는 질문이에요. 오르내린 이유만 답하지 말고 (가) 이 기간 가격이 올랐는지 내렸는지 숫자 없이 한 문장 (나) 자료에 있는 회사·업종 소식 중 가장 중요한 한 가지와 그것이 회사가 버는 돈에 어떻게 이어질 수 있는지 (다) 아직 확인하지 못한 점의 순서로 알려주세요. 기사 본문이 없으면 제목만 확인했다고 밝히고 원인으로 단정하지 마세요. 좋다·나쁘다는 평가나 앞으로의 전망은 하지 마세요. 아래 기준은 이 순서 안에서 적용해요.\n' : ''}${question.history?.length ? '이어지는 질문이에요. 직전 답에서 이미 말한 가격 움직임과 사건 설명을 다시 쓰지 마세요. 필요하면 한 구절로만 가리키고, 이번에 새로 물은 점에 답하는 데 글을 쓰세요. 새로 물은 점이 앞 답과 같은 내용이면 더 짧고 쉬운 말로 바꿔 답하세요. 아래 1)~3)은 이번 질문에 필요한 부분만 적용해요.\n' : ''}사용자가 이 답 하나로 무엇이 일어났고 자신의 질문과 어떻게 연결되는지 이해하도록 450자 이내, 짧은 2~3문단으로 작성하세요. 가능한 한 문단당 1~2문장으로 쓰고 글자 한도를 채우려고 늘리지 마세요. 문장 수에 맞추느라 핵심 연결을 빼지 마세요.
-1) 첫 문장부터 보도에서 확인되는 배경을 쉬운 말로 설명하세요. 관련 사건 보도가 있으면 사건→회사 사업의 연결을 먼저 설명하고, 직접 인과의 한계는 뒤에서 한 번만 밝혀요. 보도가 전혀 없을 때만 이유를 확인하지 못했다고 짧게 답해요. 연도와 같은 날짜를 문장마다 반복하지 마세요. 가격 카드에 이미 있는 상승·하락을 재서술하느라 문장을 쓰지 마세요. ${clarifySession ? '단, 먼저 위 날짜 차이를 한 문장으로 밝혀요. 그 다음에는 하락 보도의 날짜를 명시해 해당 보도의 이유를 설명하고 다른 날을 어제라고 부르지 마세요.' : contract.questionPricePremise === 'unspecified' ? '사용자는 상승·하락을 단정하지 않았어요. 질문의 전제를 정정하거나 하락을 물었다고 바꾸지 마세요. 기준 거래일의 실제 움직임과 이유에 바로 답하세요.' : '사용자가 말한 오름·내림과 같은 기간의 가격을 비교하세요. 다르면 해당 날짜와 비교 기준만 밝히고, 장중 움직임까지 부정하지 마세요. 질문이 틀렸다거나 맞지 않는다고 평가하지 마세요.'}
+1) 첫 문장부터 보도에서 확인되는 배경을 쉬운 말로 설명하세요. 관련 사건 보도가 있으면 사건→회사 사업의 연결을 먼저 설명하고, 직접 인과의 한계는 뒤에서 한 번만 밝혀요. 보도가 전혀 없을 때만 이유를 확인하지 못했다고 짧게 답해요. 연도와 같은 날짜를 문장마다 반복하지 마세요. 가격 카드에 이미 있는 상승·하락을 재서술하느라 문장을 쓰지 마세요. ${clarifySession ? '단, 먼저 위 날짜 차이를 한 문장으로 밝혀요. 다른 날의 보도를 설명할 때만 그 사건의 날짜를 명시하고 다른 날을 어제라고 부르지 마세요.' : contract.questionPricePremise === 'unspecified' ? '사용자는 상승·하락을 단정하지 않았어요. 질문의 전제를 정정하거나 하락을 물었다고 바꾸지 마세요. 기준 거래일의 실제 움직임과 이유에 바로 답하세요.' : '사용자가 말한 오름·내림과 같은 기간의 가격을 비교하세요. 다르면 해당 날짜와 비교 기준만 밝히고, 장중 움직임까지 부정하지 마세요. 질문이 틀렸다거나 맞지 않는다고 평가하지 마세요.'}
 2) 질문한 움직임을 설명하는 보도가 있을 때만 사건 → 제품·고객의 변화 → 회사가 앞으로 벌 돈이나 비용에 대한 기대를 풀어주세요. 직접 이유가 없으면 확인된 같은 기간 시장·업종 비교와 그 의미까지로 본문을 마치세요. 과거 반대 방향 사건을 길게 설명해 본문을 채우지 마세요. 예를 들어 회사와 업종이 함께 올랐다면 회사만 오른 것은 아니라는 점까지 말할 수 있지만, 걱정 해소나 저가 매수가 원인이라는 뜻은 아니에요.
 3) ${contract.product ? `상품 연결은 필수예요. ${contract.product.symbol}이 따라가는 대상(${contract.product.target})과 상품 자체를 구분하세요. ${contract.product.dailyMultiple !== undefined ? `하루 ${contract.product.dailyMultiple}배 목표라는 구조가 위 움직임을 어떻게 확대하거나 반대로 만들 수 있는지 본문에서 쉽게 연결해요. 목표와 실제 등락은 다르고, 며칠 수익률의 단순 배수도 아니에요. 숫자를 곱해 실제 손실률을 만들어내지 마세요.` : '투자 대상의 변화가 상품 가격에 전달되는 과정을 제공된 상품 자료로 설명하세요.'} 이 연결을 접힌 assistantInsights에만 넣지 마세요.` : '개별 종목 질문이면 해당 회사의 연결을, 시장 질문이면 업종 전반의 연결을 설명해요. 알려지지 않은 상품 배수·기업 사업은 만들지 마세요.'}
 
@@ -355,7 +358,7 @@ export function assistantNeedsMarketEvidence(question: AssistantQuestion) {
   if (assistantFollowUpStyle(question)) return false;
   const intent = assistantConversationIntent(question);
   if (intent !== 'explain') return intent !== 'trending' && Boolean(question.symbol);
-  if (assistantStatusQuestion(question)) return true;
+  if (comparesPreviousPrice(question) || assistantStatusQuestion(question)) return true;
   const text = question.text;
   if (assistantPrincipleQuestion(text)) return false;
   // "ETF가 뭐야?", "배당락일에 가격이 떨어지는 원인이 뭐예요?"는 뜻·원리를 묻는 말이다.
@@ -384,17 +387,32 @@ export function assistantStatusQuestion(question: AssistantQuestion) {
   return Boolean(question.symbol) && /(?:어때요?|어떤가요?)[?？.!~\s]*$/.test(text) && text.replace(/\s+/g, '').length <= 14;
 }
 
-/** 가격 움직임 자체를 묻는 질문. 설명을 쓰는 동안 서버가 확인한 등락률을 먼저 보여준다.
- * 매수·매도 고민에는 그날의 등락률을 앞세우지 않는다. */
+const priceMoveText = /주가|가격|시세|올랐|오르|올라|내렸|내려|내리|떨어|하락|상승|급등|급락|폭등|폭락|반등|움직|빠졌|빠지|등락|무슨\s*일/;
+
+function followsPriceQuestion(question: AssistantQuestion) {
+  for (const turn of [...(question.history ?? [])].reverse()) {
+    if (followUpMarket(turn.question) || priceComparisonWindow(turn.question)) continue;
+    const prior = { text: turn.question, symbol: turn.symbol === GENERAL_SUBJECT ? undefined : turn.symbol, unclearTerms: [] };
+    return !assistantPrincipleQuestion(turn.question) && assistantConversationIntent(prior) === 'explain'
+      && (priceMoveText.test(turn.question) || assistantStatusQuestion(prior));
+  }
+  return false;
+}
+
+function comparesPreviousPrice(question: AssistantQuestion) {
+  return Boolean(priceComparisonWindow(question.text)) && followsPriceQuestion(question);
+}
+
+/** Show the server's verified price card while the explanation is being written. */
 export function assistantAsksAboutPriceMove(question: AssistantQuestion) {
-  if (question.companyResearch) return false;
-  if (assistantFollowUpStyle(question) || assistantConversationIntent(question) !== 'explain') return false;
-  return assistantStatusQuestion(question) || /주가|가격|시세|올랐|오르|올라|내렸|내려|내리|떨어|하락|상승|급등|급락|폭등|폭락|반등|움직|빠졌|빠지|등락|무슨\s*일/.test(question.text);
+  if (question.companyResearch || assistantFollowUpStyle(question) || assistantConversationIntent(question) !== 'explain') return false;
+  if (followUpMarket(question.text) || priceComparisonWindow(question.text)) return followsPriceQuestion(question);
+  return assistantStatusQuestion(question) || priceMoveText.test(question.text);
 }
 
 /** Simple definitions and price comparisons do not pay for web research. Follow-up topics stay connected. */
 export function assistantNeedsArticles(question: AssistantQuestion) {
-  if (question.companyResearch) return false;
+  if (question.companyResearch || comparesPreviousPrice(question)) return false;
   if (assistantFollowUpStyle(question)) return false;
   const intent = assistantConversationIntent(question);
   if (intent !== 'explain') return intent !== 'trending' && Boolean(question.symbol);

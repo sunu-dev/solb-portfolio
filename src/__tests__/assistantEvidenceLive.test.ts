@@ -48,3 +48,23 @@ it.skipIf(process.env.JOOBI_ASSISTANT_LIVE !== '1')('reviews real public evidenc
     if (symbol === 'MU') prior = [{ question: text, answer: [report.currentStatus, ...(report.keyAdvice as string[]), ...(report.assistantInsights as { text: string }[]).map(i => i.text)].join('\n').slice(0, 1800) }];
   }
 }, 240_000);
+
+it.runIf(process.env.JOOBI_RELEASE_QUOTES === '1')('checks public quotes for country and period changes without model generation', async () => {
+  const checks = [
+    { market: '^GSPC', period: '1d', reference: 'previous', expected: 'SOXX' },
+    { market: '^KS11', period: '1d', reference: 'previous', expected: '091160.KS' },
+    { market: '^KS11', period: '5d', reference: 'latest', expected: '091160.KS' },
+  ] as const;
+  const results = [];
+  for (const check of checks) {
+    const packet = await collectAssistantEvidence(check.market, check.period, false, check.reference, ['semiconductors']);
+    results.push({ ...check, checkedAt: packet.checkedAt, price: packet.price, comparisons: packet.comparisons, gaps: packet.gaps });
+  }
+  mkdirSync('artifacts/chat-quality', { recursive: true });
+  writeFileSync('artifacts/chat-quality/release-quotes.json', JSON.stringify(results, null, 2));
+  for (const result of results) {
+    expect(result.price?.symbol).toBe(result.expected);
+    expect(result.price!.baselineDay < result.price!.day).toBe(true);
+    expect(result.comparisons.some(price => price.symbol === result.market)).toBe(true);
+  }
+}, 60_000);

@@ -11,3 +11,9 @@ export function assistantFollowUpStyleText(input: string): AssistantFollowUpStyl
   if (new RegExp(`^(?:좀)?(?:더)?(?:쉽게|쉬운말로)(?:${firstCheck})?${ending}$`).test(text)) return 'simpler';
   return null;
 }
+
+// A country-only follow-up changes the market but keeps the last sector.
+export function followUpMarket(text: string) {
+  const match = text.trim().match(/^(?:(?:그럼|그러면|이번엔|이번에는)\s*)?(국내|한국|미국)(?:은|는|도|에서는)?\s*(?:어때(?:요)?|어떤가요)?[?!？.\s]*$/);
+  return match ? match[1] === '미국' ? 'us' : 'kr' : undefined;
+}

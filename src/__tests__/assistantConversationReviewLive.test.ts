@@ -4,7 +4,7 @@ import { assistantQuestionPrompt, assistantReportIssue, assistantContextIssue, a
 import { assistantRepairPrompt } from '@/lib/assistantRepair';
 import { resolveAssistantSubject } from '@/lib/assistantSubject';
 import { assistantConversationIntent } from '@/lib/assistantIntent';
-import { collectAssistantEvidence } from '@/lib/assistantEvidenceSource';
+import { collectAssistantQuestionEvidence } from '@/lib/assistantEvidenceSource';
 import { collectAssistantArticles } from '@/lib/assistantArticleSources';
 import { companyAnalysisContext } from '@/lib/companyAnalysisContext';
 import { callClaudeAnalysis } from '@/lib/claudeAnalysis';
@@ -41,7 +41,7 @@ it.skipIf(process.env.JOOBI_REVIEW_LIVE !== '1')('synthetic beginner conversatio
         const business = symbol === GENERAL_SUBJECT || isFund ? null : await companyAnalysisContext(symbol);
         let evidence: AssistantEvidencePacket | undefined;
         if (assistantNeedsMarketEvidence(q)) {
-          const collected = await collectAssistantEvidence(q.symbol ?? (q.market === 'us' ? '^GSPC' : '^KS11'), q.period ?? '1d', isFund, q.sessionReference, q.industryFocus);
+          const collected = await collectAssistantQuestionEvidence(q, isFund);
           evidence = { ...collected, evidence: [...collected.evidence] };
           if (!scenario.noArticles && (assistantNeedsArticles(q) || assistantStatusQuestion(q))) evidence.evidence.push(...await collectAssistantArticles(evidence, () => {}, false, () => {}));
         }

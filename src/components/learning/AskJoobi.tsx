@@ -264,7 +264,7 @@ export default function AskJoobi({ symbol: initialSymbol, embedded = false, noti
   return <div data-empty={!answers.length && !loading && !failedQuestion} className={`${chat.chat}${!answers.length && !loading && !failedQuestion ? ` ${chat.empty}` : ''}${embedded ? ` ${chat.embedded}` : ''}`}>
     <div className={chat.surface} inert={options !== null}>
     <button type="button" className={chat.contextBar} aria-label="대화 설정" aria-haspopup="dialog" onClick={() => setOptions('context')}>
-      <span className={chat.contextMeta}><span className={chat.subject}><MessageCircle size={15} aria-hidden="true" />{subject}</span><span className={chat.periodTag}>{ASSISTANT_PERIOD_LABELS[period]}</span></span>
+      <span className={chat.contextMeta}><span className={chat.periodTag}>질문 기본값</span><span className={chat.subject}><MessageCircle size={15} aria-hidden="true" />{subject}</span><span className={chat.periodTag}>{ASSISTANT_PERIOD_LABELS[period]}</span></span>
       <span className={chat.settingsLabel}><SlidersHorizontal size={16} aria-hidden="true" />변경</span>
     </button>
     {owner !== 'guest' && <><div className={chat.sessionNote}><button type="button" disabled={loading} onClick={() => setOptions('history')}>이전 대화</button></div><ConversationSaveStatus /></>}
@@ -291,7 +291,7 @@ export default function AskJoobi({ symbol: initialSymbol, embedded = false, noti
     <article className={chat.response}>
       <h3 ref={latest ? heading : undefined} tabIndex={-1} className="sr-only">주비의 답변: {answer.question}</h3>
       {!answer.local && !answer.pricePreview && (answer.assistantEvidence?.companyResearch || answer.symbol !== GENERAL_SUBJECT || answer.market) && !sameSubjectAsPrevious && <p className={chat.answerSubject}>{answer.assistantEvidence?.companyResearch ? answer.assistantEvidence.companyResearch.name : answer.symbol === GENERAL_SUBJECT ? `${answer.market === 'us' ? '미국' : '한국'} 시장` : answerName !== answer.symbol ? `${answerName} · ${answer.symbol}` : answer.symbol}{answer.assistantEvidence?.price ? ` · ${answer.assistantEvidence.price.day} 거래일` : ''}</p>}
-      {!answer.local && !answer.assistantEvidence?.companyResearch && answer.symbol !== symbol && <p className={chat.scopeNote}>질문에서 확인한 종목은 {answerName}예요.</p>}
+      {!answer.local && !answer.assistantEvidence?.companyResearch && answer.symbol !== GENERAL_SUBJECT && answer.symbol !== symbol && <p className={chat.scopeNote}>질문에서 확인한 종목은 {answerName}예요.</p>}
       {answer.pricePreview && <PriceStrip preview={answer.pricePreview} />}
       <AnswerParagraphs text={answer.currentStatus} />
       {answer.keyAdvice.map((text, index) => <AnswerParagraphs key={index} text={text} />)}

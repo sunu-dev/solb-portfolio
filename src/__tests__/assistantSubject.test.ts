@@ -87,3 +87,41 @@ it('recognizes the spoken Korean company name without falling back to the market
   expect(result.question.symbol, JSON.stringify({name,candidates:result.candidates})).toBe('340810.KQ');
  }
 });
+
+it('changes country without losing the previous sector and resets yesterday when asked about recent performance', () => {
+  const history = [{ question: '어제 미국 반도체주는 왜 떨어졌어?', answer: '당시 자료',
+    symbol: 'GENERAL', market: 'us' as const, industryFocus: ['semiconductors' as const], sessionReference: 'previous' as const, period: '1d' as const }];
+  for (const text of ['그럼 국내는?', '한국은 어때?']) {
+    expect(resolveAssistantSubject({ ...base, history, text }).question).toMatchObject({
+      market: 'kr', industryFocus: ['semiconductors'], symbol: undefined, sessionReference: 'previous',
+    });
+  }
+  expect(resolveAssistantSubject({ ...base, history, text: '그럼 요즘은?' }).question).toMatchObject({
+    market: 'us', industryFocus: ['semiconductors'], period: '5d', sessionReference: 'latest',
+  });
+  expect(resolveAssistantSubject({ ...base, history, text: '그럼 국내 시장 전체는?' }).question.industryFocus).toEqual([]);
+});
+
+it('switches from a company IPO to an explicit sector follow-up', () => {
+  const history = [{ question: '앤스로픽 상장하면 어때?', answer: '이전 회사 설명', symbol: 'GENERAL', market: 'us' as const }];
+  const { question } = resolveAssistantSubject({ ...base, history, text: '그럼 반도체는?' });
+  expect(question.companyResearch).toBeUndefined();
+  expect(question).toMatchObject({ market: 'us', industryFocus: ['semiconductors'] });
+});
+
+it('resolves a new week after changing market, without inheriting yesterday', () => {
+  const history = [{ question: '그럼 국내는?', symbol: 'GENERAL', market: 'kr' as const, period: '1d' as const,
+    sessionReference: 'previous' as const, industryFocus: ['semiconductors' as const], answer: '전 거래일에는 상승했어요.' }];
+  for (const text of ['최근 일주일도 그래?', '최근 한 주도 그래요?', '최근 1주일은?', '한 주도 그래?', '5거래일은?']) {
+    expect(resolveAssistantSubject({ ...base, history, text }).question).toMatchObject({
+      symbol: undefined, industryFocus: ['semiconductors'], market: 'kr', period: '5d', sessionReference: 'latest',
+    });
+  }
+});
+
+it('distinguishes a month comparison from a calendar day and a share count', async () => {
+  const { mentionedPricePeriod } = await import('@/lib/assistantPeriod');
+  expect(mentionedPricePeriod('그럼 한 달도 그래?')).toBe('1m');
+  expect(mentionedPricePeriod('11월 5일에는 왜 떨어졌어?')).toBeUndefined();
+  expect(mentionedPricePeriod('한 주 가격이 얼마야?')).toBeUndefined();
+});

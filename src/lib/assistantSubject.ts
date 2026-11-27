@@ -1,3 +1,5 @@
+import { followUpMarket } from './assistantFollowUp';
+import { mentionedPricePeriod } from './assistantPeriod';
 import { resolveCompanyResearch } from './assistantCompanyResearch';
 import snapshot from '../../public/stock-catalog.json';
 import { STOCK_KR } from '@/config/constants';
@@ -35,15 +37,19 @@ export function mentionedAssistantStocks(text: string) {
 }
 function mentionedIndustries(text: string): AssistantIndustry[] {
   const focus: AssistantIndustry[] = [];
-  if ((/반도체(?:는|가|도|가요)?(?:\s|$)/.test(text) && /떨어|내려|하락|급락|올라|오르|상승|반등|빠지|빠졌/.test(text)) || /반도체\s*(?:주|업종|기업|회사)|\b(?:semiconductor|chip)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('semiconductors');
+  const shortChipQuestion = /^(?:(?:그럼|그러면|이번엔)\s*)?(?:(?:국내|한국|미국)\s*)?반도체(?:는|도)(?:요|\s*어때(?:요)?)?[?!？.\s]*$/.test(text.trim());
+  if (shortChipQuestion || (/반도체(?:는|가|도|가요)?(?:\s|$)/.test(text) && /떨어|내려|하락|급락|올라|오르|상승|반등|빠지|빠졌/.test(text)) || /반도체\s*(?:주|업종|기업|회사)|\b(?:semiconductor|chip)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('semiconductors');
   if (/기술주|기술\s*업종|정보기술\s*(?:주|업종)|\bIT\s*(?:주|업종)|\b(?:tech|technology)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('technology');
   return focus;
 }
 const wholeMarket = (text: string) => /시장\s*전체|전체\s*(?:시장|증시)|증시\s*전체|\b(?:broad market|market[- ]wide)\b/i.test(text);
 const mentionedMarket = (text: string): 'kr' | 'us' | undefined => /미국(?:의)?\s*(?:시장|증시|주식|기술주|기술\s*업종|IT\s*(?:주|업종)|반도체)|미장|나스닥|S&P\s*500|\b(?:US|U\.S\.|American)\s+(?:semiconductor|chip|tech|technology|stock)/i.test(text) ? 'us' : /한국(?:의)?\s*(?:시장|증시|주식|기술주|IT\s*(?:주|업종)|반도체)|국내\s*(?:시장|증시|주식|기술주|IT\s*(?:주|업종)|반도체)|국장|코스피|코스닥/.test(text) ? 'kr' : undefined;
 export function resolveAssistantSubject(question: AssistantQuestion): { question: AssistantQuestion; candidates: { symbol: string; label: string }[] } {
-  let companyResearch = resolveCompanyResearch(question, mentionedAssistantStocks(question.text));
-  if (!companyResearch && /^(?:그럼|그러면|그 회사|이 회사|거기|수익|매출|비용|공모가)/.test(question.text) && !mentionedAssistantStocks(question.text).length && !mentionedMarket(question.text)) {
+  let matches = mentionedAssistantStocks(question.text);
+  const countrySwitch = followUpMarket(question.text);
+  const market = countrySwitch ?? mentionedMarket(question.text);
+  let companyResearch = resolveCompanyResearch(question, matches);
+  if (!companyResearch && /^(?:그럼|그러면|그 회사|이 회사|거기|수익|매출|비용|공모가)/.test(question.text) && !matches.length && !market && !mentionedIndustries(question.text).length) {
     const previous = question.history?.at(-1);
     if (previous) companyResearch = resolveCompanyResearch({ ...question, text: previous.question, history: [] }, mentionedAssistantStocks(previous.question));
   }
@@ -51,22 +57,20 @@ export function resolveAssistantSubject(question: AssistantQuestion): { question
     const listedSymbol = symbols.has(companyResearch.id) ? companyResearch.id : undefined;
     return { question: { ...question, companyResearch, symbol: listedSymbol, market: listedSymbol ? /\.K[SQ]$/.test(listedSymbol) ? 'kr' : 'us' : undefined, sessionReference: undefined, industryFocus: undefined }, candidates: [] };
   }
-  const reference = (text: string): AssistantSessionReference | undefined => /어제/.test(text) ? 'previous' : /오늘|최근\s*거래일|(?:최근\s*)?5\s*(?:거래)?일|이번\s*주|최근\s*(?:한|1)\s*(?:달|개월)|20\s*거래일/.test(text) ? 'latest' : undefined;
+  const reference = (text: string): AssistantSessionReference | undefined => /어제/.test(text) ? 'previous' : mentionedPricePeriod(text) ? 'latest' : undefined;
   // Current words override prior relative choices. Earlier generated answers
   // are never date selectors; history carries only a validated relative choice,
   // not a claimed trading date, after the original question leaves the window.
   const sessionReference = reference(question.text) ?? [...(question.history ?? [])].reverse().map(turn => reference(turn.question) ?? turn.sessionReference).find(Boolean) ?? 'latest';
   question = { ...question, sessionReference };
-  let matches = mentionedAssistantStocks(question.text);
-  const market = mentionedMarket(question.text);
-  const period = /(?:최근\s*)?5\s*(?:거래)?일|이번\s*주|요즘|요새|근황/.test(question.text) ? '5d' : /최근\s*(?:한|1)\s*(?:달|개월)|20\s*거래일/.test(question.text) ? '1m' : /오늘|어제|최근\s*거래일/.test(question.text) ? '1d' : question.history?.at(-1)?.period ?? question.period;
+  const period = mentionedPricePeriod(question.text) ?? question.history?.at(-1)?.period ?? question.period;
   const inheritedMarket = [...(question.history ?? [])].reverse().map(turn => turn.market ?? mentionedMarket(turn.question)).find(Boolean) ?? (question.symbol ? /\.K[SQ]$/.test(question.symbol) ? 'kr' : 'us' : question.market);
   const explicitIndustries = mentionedIndustries(question.text);
   let industryFocus: AssistantIndustry[] = [];
   const focusMarket = market ?? inheritedMarket ?? 'kr';
   if (!matches.length && !wholeMarket(question.text)) {
     industryFocus = explicitIndustries;
-    if (!industryFocus.length && !market) for (const turn of [...(question.history ?? [])].reverse()) {
+    if (!industryFocus.length && (!market || countrySwitch)) for (const turn of [...(question.history ?? [])].reverse()) {
       if (turn.industryFocus !== undefined) { industryFocus = turn.industryFocus; break; }
       if (wholeMarket(turn.question) || turn.symbol && turn.symbol !== 'GENERAL') break;
       industryFocus = mentionedIndustries(turn.question);

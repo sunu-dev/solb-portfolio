@@ -715,6 +715,19 @@ describe('assistant evidence routing', () => {
     expect(state.articles).toHaveBeenCalledOnce();
     expect(state.claude).not.toHaveBeenCalled(); expect(state.rows).toHaveLength(0);
   });
+  it('requests the Korean sector on a country-only follow-up from the US market', async () => {
+    const response = await POST(request('POST', {
+      questionId: 'ask-joobi', questionConsent: true, questionText: '그럼 국내는?', symbol: 'GENERAL',
+      questionMarket: 'us', historySymbol: 'GENERAL', questionHistory: [{
+        question: '어제 미국 반도체주는 왜 떨어졌어?', answer: '이전 미국 시장 설명', symbol: 'GENERAL',
+        market: 'us', period: '1d', industryFocus: ['semiconductors'], sessionReference: 'previous',
+      }],
+    }));
+    expect(state.evidence).toHaveBeenCalledWith('^KS11', '1d', false, 'previous', ['semiconductors']);
+    expect(response.status).toBe(503);
+    expect(state.claude).not.toHaveBeenCalled();
+    expect(state.rows).toHaveLength(0);
+  });
   it('routes a bounded follow-up through fresh evidence and never audits the conversation', async () => {
     state.evidence.mockResolvedValue({ version: 1, symbol: 'MU', period: '5d', checkedAt: new Date(NOW).toISOString(), comparisons: [], gaps: [],
       evidence: [{ id: 'P1', kind: 'price', title: '마이크론', text: 'SERVER_PRICE_EVIDENCE', url: 'https://finance.yahoo.com', publisher: 'Yahoo', publishedAt: new Date(NOW).toISOString(), checkedAt: new Date(NOW).toISOString() }] });
@@ -1117,3 +1130,70 @@ it('does not generate or charge when the news provider rejects the request confi
  expect((await response.json()).code).toBe('assistant_news_provider_unavailable');
  expect(state.claude).not.toHaveBeenCalled(); expect(state.rows).toHaveLength(0);
 });
+
+it.runIf(process.env.JOOBI_RELEASE_DIALOG === '1')('reviews three connected sector answers through the release route', async () => {
+  vi.useRealTimers();
+  const envLines = readFileSync('.env.local', 'utf8').split(/\r?\n/);
+  for (const key of ['ANTHROPIC_API_KEY', 'JOOBI_ASSISTANT_REASONING_MODEL']) {
+    const entry = envLines.find(line => line.startsWith(key + '='));
+    if (entry) vi.stubEnv(key, entry.slice(key.length + 1).trim().replace(/^["']|["']$/g, ''));
+  }
+  vi.stubEnv('AI_ANALYSIS_PROVIDER', 'anthropic');
+  const { callClaudeAnalysis } = await vi.importActual<typeof import('@/lib/claudeAnalysis')>('@/lib/claudeAnalysis');
+  const { estimateAiCostUsd } = await vi.importActual<typeof import('@/lib/aiCostLedger')>('@/lib/aiCostLedger');
+  let usd = 0;
+  let calls = 0;
+  const maxCalls = Math.min(6, Number(process.env.JOOBI_REVIEW_CALL_LIMIT ?? 6));
+  const maxUsd = Math.min(0.50, Number(process.env.JOOBI_REVIEW_USD_LIMIT ?? 0.50));
+  if (!(maxCalls >= 1 && maxUsd > 0)) throw new Error('invalid_release_review_budget');
+  const directory = 'artifacts/chat-quality';
+  mkdirSync(directory, { recursive: true });
+  const output = directory + '/release-dialog.json';
+  const turns: unknown[] = [];
+  const attempts: unknown[] = [];
+  const history: import('@/lib/assistantQuestion').AssistantTurn[] = [];
+  state.claude.mockImplementation(async (...args: Parameters<typeof callClaudeAnalysis>) => {
+    const maxInput = Buffer.byteLength(args[0]) + 5000;
+    const upperBound = estimateAiCostUsd(args[6] ?? 'claude-haiku-5-5', {
+      inputTokens: maxInput, outputTokens: 6144, cacheWriteInputTokens: maxInput,
+    });
+    if (calls >= maxCalls || usd + upperBound > maxUsd) throw new Error('release_review_budget');
+    calls++;
+    const answer = await callClaudeAnalysis(...args);
+    usd += estimateAiCostUsd(answer.model, answer.usage);
+    attempts.push({ model: answer.model, usage: answer.usage, latencyMs: answer.latencyMs, text: answer.text });
+    writeFileSync(directory + '/release-dialog-attempts.json', JSON.stringify({ estimatedUsd: usd, attempts }, null, 2));
+    return answer;
+  });
+  state.evidence.mockImplementation((symbol: string, period: string) => {
+    const us = symbol === '^GSPC', week = period === '5d';
+    const day = us ? '2026-11-25' : week ? '2026-11-27' : '2026-11-26';
+    const price = { symbol: us ? 'SOXX' : '091160.KS', label: us ? '미국 반도체 기업을 담은 SOXX ETF' : 'KODEX 반도체 ETF',
+      baselineDay: us ? '2026-11-24' : week ? '2026-11-20' : '2026-11-25', day, at: day + (us ? 'T21:00:00Z' : 'T06:30:00Z'),
+      price: us ? 97 : week ? 9600 : 10200, changePercent: us ? -3 : week ? -4 : 2, currency: us ? 'USD' : 'KRW', sessionState: 'closed' };
+    return { version: 1, symbol, period, checkedAt: '2026-11-27T08:00:00Z', industryFocus: ['semiconductors'], price,
+      comparisons: [], gaps: [], evidence: [{ id: 'P1', kind: 'price', title: price.label, text: price.baselineDay+' 종가 대비 '+day+' 종가 변화 '+price.changePercent+'%',
+        url: 'https://example.com/sector-price', publisher: '검수용 시세', publishedAt: price.at, checkedAt: price.at }] };
+  });
+  state.articles.mockImplementation(packet => packet.symbol === '^GSPC' ? [{ id: 'A1', scope: 'industry', kind: 'article',
+    title: '미국 반도체주, 수출 규제 우려에 하락', text: '미국 반도체주가 수출 규제 우려에 하락했다. 미국 반도체 기업이 일부 해외 고객에게 칩을 팔기 어려워질 수 있다는 우려가 나왔다. 실제 매출 감소는 확인되지 않았다.',
+    url: 'https://example.com/us-sector', publisher: '검수용 보도', publishedAt: '2026-11-25', checkedAt: packet.checkedAt }] : []);
+  for (const [questionText, expectedMarket, expectedPeriod] of [
+    ['어제 미국 반도체는 왜 떨어졌어?', 'us', '1d'], ['그럼 국내는?', 'kr', '1d'], ['최근 일주일도 그래?', 'kr', '5d'],
+  ] as const) {
+    const req = request('POST', { questionId: 'ask-joobi', questionConsent: true, symbol: 'GENERAL', questionMarket: 'kr',
+      questionText, questionPeriod: '1d', historySymbol: 'GENERAL', questionHistory: history });
+    req.headers.set('Accept','application/x-ndjson');
+    const events = (await (await POST(req)).text()).trim().split('\n').map(line => JSON.parse(line));
+    const final = events.at(-1), data = final.body;
+    turns.push({ questionText, events });
+    writeFileSync(output, JSON.stringify({ fixture: 'Synthetic quotes and news; real generation; simulated account.', calls, usd, turns }, null, 2));
+    expect(final.status, data.code).toBe(200);
+    const preview = events.find(event => event.type === 'preview')?.preview;
+    expect(preview?.prices[0].changePercent).toBe(expectedMarket === 'us' ? -3 : expectedPeriod === '5d' ? -4 : 2);
+    expect(data.subject).toMatchObject({ market: expectedMarket, period: expectedPeriod, industryFocus: ['semiconductors'] });
+    history.push({ ...data.subject, question: questionText, answer: [data.report.currentStatus, ...data.report.keyAdvice, data.report.conclusion.desc].join('\n') });
+  }
+  expect(state.rows).toHaveLength(3);
+  expect(state.articles).toHaveBeenCalledTimes(2);
+}, 240_000);
