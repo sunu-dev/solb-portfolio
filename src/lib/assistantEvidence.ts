@@ -1,4 +1,5 @@
 import type { CompanyResearch } from './assistantCompanyResearch';
+import { repeatedAssistantDetails } from './assistantRepeatedDetails';
 /** Public evidence contract. No account information or generated text is evidence. */
 import type { AssistantSessionSelection } from './assistantSession';
 import { usCalendarDay } from '@/config/usTradingCalendar';
@@ -225,9 +226,16 @@ export function cleanAssistantAnswer(report: Record<string, unknown>, packet?: A
       return space + label + (vowelParticle[particle] ?? particle);
     }).replace(/\n{3,}/g, '\n\n').trim();
   };
-  return { ...report, currentStatus: clean(report.currentStatus),
-    keyAdvice: Array.isArray(report.keyAdvice) ? report.keyAdvice.map(clean) : report.keyAdvice,
-    assistantInsights: Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => ({ ...item, text: clean(item.text) })) : report.assistantInsights,
+  const currentStatus = clean(report.currentStatus);
+  const advice = Array.isArray(report.keyAdvice) ? report.keyAdvice.map(clean) : report.keyAdvice;
+  const insights = Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => ({ ...item, text: clean(item.text) })) : report.assistantInsights;
+  const repeated = typeof currentStatus === 'string' ? repeatedAssistantDetails(currentStatus, sources) : undefined;
+  const retainedInsights = repeated && validateAssistantInsights(insights, packet) ? insights.filter(item => !repeated.repeatedInsight(item)) : insights;
+  const caveats = [currentStatus, ...(Array.isArray(retainedInsights) ? retainedInsights.map(item => item.text) : [])].join(' ');
+  return { ...report, currentStatus,
+    keyAdvice: repeated && Array.isArray(advice) && advice.length <= 2 && advice.every(item => typeof item === 'string' && item.length <= 350)
+      ? advice.filter(item => !repeated.repeatedAdvice(item, caveats)) : advice,
+    assistantInsights: retainedInsights,
     followUps: Array.isArray(report.followUps) ? report.followUps.map(clean) : report.followUps };
 }
 
