@@ -1,12 +1,12 @@
 주비 공통 작업 인계 — 최신 상태
 갱신일: 2026-11-27
-담당: Codex. 동일 모델 답변 비교와 근거·기간 판정 개선 완료. 로컬 main 출시 후보, 운영 미반영. 검증 기준은 직전 3fe0b97 뒤의 이번 커밋.
-운영: 마지막 확인 760291c / dpl_C4mVXkA4xiL2PA5XvHonk3hzAG5a, https://joobi.kr. 원격 추적 main은 5bccae2. 이번에 push·배포 없음.
-제품: 종목·업종·기간에 맞는 시세와 기사 원문을 골라 근거 강도를 구분. 전날·오늘 및 하루·5거래일을 따로 표시하고 재접속 후 업종·카드를 복원. 기업 상장 절차와 실제 거래 시작을 구분.
-검증: 동일한 16개 고정 검사에서 8→16개 통과. 동일 Haiku 실제 생성으로 두 질문 비교 및 보완. 실제 11/16 시선AI 시세·기사 검색·답변 생성과 합성 IPO 답변 재생. 전체 앱 3,092통과/30생략, 도구 4통과, Next 운영용 빌드·타입·변경 ESLint 통과.
-화면: 로컬 합성 로그인에서 실제 생성 결과를 재생. 390px·1280px에서 두 기간 확인. 가격 카드 원본·기사·비용·통과 기준은 artifacts/chat-quality/algorithm-scorecard.md. 비용 기록 소계 약 US$0.093, 최초 IPO 호출 사용량 미보존.
-다음: 운영 반영 후 실제 회원의 최신 뉴스 질문·재접속 점검. 동일 질문으로 외부 제품과 가림 평가 및 초보 사용자 평가 필요.
-상세: sessionary/2026-11-27-answer-evidence.md. 직전 후보의 국가 전환 검증은 sessionary/2026-11-27-launch-dialog.md.
+담당: Codex. 주비 근거·기간 및 반복 설명 개선을 실제 운영에 반영했다. 사용자 계정으로 최신 보도와 대화 저장을 확인하는 단계가 남았다.
+운영: 85f9382 / dpl_8GxgSsKWWZy5yqYxqVx2yYr3YSE2. https://joobi.kr 도메인이 같은 READY ID임을 별도 조회. 직전 운영 760291c / dpl_C4mVXkA4xiL2PA5XvHonk3hzAG5a. Git push 없음. 원격 추적 main은 5bccae2.
+제품: 기간별 가격·뉴스 근거·상장 단계 개선 05d7224와 보충 문장 정리 85f9382. 저장된 반도체 답변의 추가설명 2→1개, 조언 1→0. 실제 시선AI 원문의 기술 한계·도입 조건 보존. 복수 출처·날짜·반대 방향·새 조건 보존 검사 포함.
+검증: 로컬 앱 3098통과/30생략, 원격 앱 3095통과/33생략, 도구 4통과·품질 도구 66통과, 타입·변경 ESLint·로컬 및 원격 운영 빌드 통과. 이전 고정 사례 8/16→16/16, 직전 실제 시세·모델 검수는 sessionary/2026-11-27-answer-evidence.md.
+운영 검수: 단계 배포 및 실도메인 홈 200/익명 챗봇 401 unauthorized. 운영 브라우저에서 새 질문 기본값 표시와 비로그인 인사 1회 전송→답변·횟수 미차감 안내 확인. 22:44 KST까지 10분 범위 새 배포의 error 로그 0건. 이번 작업의 유료 모델 호출 0회.
+다음: 로그인된 실제 주비 회원 화면에서 최신 답변·원문·기간 카드·재접속 확인. Aside는 비로그인, Chrome 연결 호스트 사용 불가. 실제 회원 데이터가 필요한 검수는 대기 중. 같은 질문으로 경쟁 제품 가림 평가도 미측정.
+상세: sessionary/2026-11-27-release-answer-evidence.md 및 artifacts/chat-quality/supplementary-details-replay.json. 직전 비교: artifacts/chat-quality/algorithm-scorecard.md.
 직전 운영 이력: sessionary/2026-11-27-us-sector.md, sessionary/2026-11-27-tech-sector.md. 국내 반도체 기초 작업은 sessionary/2026-11-26-sector-answer-quality.md.
 규칙: AGENTS.md → HANDOFF.txt 순서로 인계. 제품 기준 docs/JOOBI_EXPLANATION_PRINCIPLES.md. main push는 운영 자동 배포이며 사용자가 직접 실행한다.
 
@@ -125,4 +125,4 @@ MFA이메일복구 운영검증
 - 로컬서버종료. 코드push완료,최종인계만 후속로컬커밋.
 
 현재 Git/프로세스
-- 로컬 출시 후보만 준비. 이번 작업에서 push·운영 배포 없음. 검수용 dev 서버와 Chrome 종료. 기존 .playwright-mcp/ 미추적 유지.
+- 85f9382 운영 배포·도메인 검증 완료. git push 없음. 검수용 Aside REPL 종료, 기존 .playwright-mcp/ 미추적 유지. 배포 결과 인계는 별도 로컬 문서 커밋.
