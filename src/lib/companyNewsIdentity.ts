@@ -56,6 +56,11 @@ export function companyNewsIdentity(symbol: string, storedName?: string, request
   const primary = aliases[0] || symbol;
   return {
     queries: [`${primary} 주가`, aliases.length > 1 ? `"${aliases[1]}"` : `"${primary}"`],
+    isExactName(text: string) {
+      const normalized = text.trim().replace(/\s+/g, '').toLowerCase();
+      return [...aliases, ...(ENGLISH_ARTICLE_NAMES[symbol] ?? [])].some(name => name.replace(/\s+/g, '').toLowerCase() === normalized)
+        || TICKER_IS_THE_NAME.has(symbol) && text === symbol;
+    },
     matches(title: string) {
       return aliases.some(alias => /[가-힣]/.test(alias)
         // Korean names often have particles attached, but must not match inside

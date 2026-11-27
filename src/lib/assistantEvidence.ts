@@ -41,6 +41,7 @@ export interface PriceComparison {
 export interface AssistantEvidencePacket {
   companyResearch?: CompanyResearch;
   version: 1; symbol: string; period: AssistantPeriod; checkedAt: string; subjectName?: string;
+  otherWindow?: { period: AssistantPeriod; reference: 'previous' | 'latest'; price: PriceComparison };
   price?: PriceComparison; latestPrice?: PriceComparison; comparisons: PriceComparison[];
   evidence: AssistantEvidence[]; gaps: string[];
   session?: AssistantSessionSelection;
@@ -128,7 +129,7 @@ export function assistantPriceClaimIssue(report: Record<string, unknown>, packet
   if (!packet?.price) return undefined;
   if (packet.latestPrice && texts.some(text => /(?:내리고|떨어지고)\s*있지\s*않/.test(text))) return 'unsupported_intraday_denial';
   if (packet.price.sessionState === 'intraday' && texts.some(text => /(?:상승|하락|보합)\s*마감(?:했|한|하|이|으로)|마감\s*기준(?:으로|으론)?\s*(?:올|오|내|떨|하락|상승|[+-]?\d)/.test(text))) return 'intraday_described_as_close';
-  const prices = [packet.price, ...packet.comparisons, ...(packet.latestPrice ? [packet.latestPrice] : [])];
+  const prices = [packet.price, ...packet.comparisons, ...[packet.latestPrice, packet.otherWindow?.price].filter((price): price is PriceComparison => !!price)];
   // Restrict "only X fell" to the compared subjects. A generic Korean word
   // ending in 만 also matched conjunctions such as "다만" and "하지만".
   const subjectNames = [...new Set(prices.flatMap(price => [price.symbol, price.label, price.label.split(/[\s(]/)[0]]))]
@@ -191,16 +192,39 @@ export function assistantMoneyClaimsMatch(report: Record<string, unknown>, packe
     return values;
   };
   const sourceAmounts = packet.evidence.filter(e => e.kind !== 'headline').flatMap(e => money(e.title + '\n' + e.text));
-  for (const price of [packet.price, packet.latestPrice, ...packet.comparisons]) if (price) sourceAmounts.push({ currency: price.currency, amount: price.price });
+  for (const price of [packet.price, packet.latestPrice, packet.otherWindow?.price, ...packet.comparisons]) if (price) sourceAmounts.push({ currency: price.currency, amount: price.price });
   const texts = [report.currentStatus, ...(Array.isArray(report.keyAdvice) ? report.keyAdvice : []),
     ...(Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => item?.text) : [])].filter((value): value is string => typeof value === 'string');
   return texts.every(text => /^(?:예를 들어|가령|가상 예|가정한 예)/.test(text) || money(text).every(claim => sourceAmounts.some(source => source.currency === claim.currency && Math.abs(source.amount - claim.amount) <= Math.max(0.01, Math.abs(source.amount) * 0.000001))));
 }
 
-/** Evidence IDs are for links only. Strip known IDs from prose without changing the cited facts. */
+const sourceLabel: Record<AssistantEvidence['kind'], string> = {
+  article: '해당 보도', publication: '공개 발표', price: '시세 자료', reference: '참고 자료', headline: '기사 제목 자료',
+};
+const vowelParticle: Record<string, string> = { 은: '는', 이: '가', 을: '를', 으로: '로', 으로는: '로는', 과: '와' };
+const sourceMarker = /([ \t]*)(\[[APNMDFR]\d+(?:\s*[,·]\s*[APNMDFR]\d+)*\]|\([APNMDFR]\d+\)|\b[APNMDFR]\d+\b)((?:에서는|으로는|에는|에서|에게|으로|은|는|이|가|을|를|에|의|도|로|과|와)(?=\s|[,.!?。]|$))?/g;
+// Delete only a complete source-handling aside. A sentence containing a business fact still needs its attribution.
+const undatedSourceAside = /(^|[.!?。]\s+|\n+)\[?([APNMDFR]\d+)\]?(?:은|는)\s*(?:날짜|게시일|발행일)(?:가|이)?\s*없는\s*(?:공식\s*)?(?:회사|기업|제품)\s*소개(?:\s*자료)?(?:라서?|이므로)\s*(?:사업|기업|제품)\s*설명에만\s*(?:써요|사용해요|참고해요|썼어요|사용했어요|참고했어요)\.(?=\s|$)/g;
+
+/** Public source links retain their IDs; visible prose uses a grammatical source name when the ID was the subject. */
 export function cleanAssistantAnswer(report: Record<string, unknown>, packet?: AssistantEvidencePacket): Record<string, unknown> {
-  const ids = new Set(packet?.evidence.map(e => e.id) ?? []);
-  const clean = (value: unknown) => typeof value === 'string' ? value.replace(/\b[APNMDFR]\d+\b\s*/g, id => ids.has(id.trim()) ? '' : id).replace(/\(\s*\)|\[\s*\]/g, '').trim() : value;
+  const sources = new Map(packet?.evidence.map(e => [e.id, e]) ?? []);
+  const clean = (value: unknown) => {
+    if (typeof value !== 'string') return value;
+    if (!sources.size) return value.trim();
+    const prose = value.replace(undatedSourceAside, (match, prefix: string, id: string) =>
+      sources.get(id)?.kind === 'reference' ? prefix.replace(/[ \t]+$/, '') : match);
+    return prose.replace(sourceMarker, (match, space: string, marker: string, particle: string | undefined, offset: number) => {
+      const ids = marker.match(/[APNMDFR]\d+/g)!;
+      if (!ids.every(id => sources.has(id))) return match;
+      if (!particle) return /^[\s.,!?。]|^$/.test(prose.slice(offset + match.length)) ? '' : space;
+      const before = prose.slice(0, offset);
+      // Inline parentheses interrupting a noun and its particle should simply disappear.
+      if (!space && /^[[(]/.test(marker) && /[가-힣A-Za-z0-9]$/.test(before)) return particle;
+      const label = ids.length === 1 ? sourceLabel[sources.get(ids[0])!.kind] : '관련 자료';
+      return space + label + (vowelParticle[particle] ?? particle);
+    }).replace(/\n{3,}/g, '\n\n').trim();
+  };
   return { ...report, currentStatus: clean(report.currentStatus),
     keyAdvice: Array.isArray(report.keyAdvice) ? report.keyAdvice.map(clean) : report.keyAdvice,
     assistantInsights: Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => ({ ...item, text: clean(item.text) })) : report.assistantInsights,

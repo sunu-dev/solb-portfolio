@@ -134,3 +134,28 @@ it('replays a Korean sector decline against a rising KOSPI at the question time'
     expect(assistantContextIssue({ currentStatus: `최근 5거래일간 ${label}는 5% 내렸어요. 장 초반 보도만으로 이번 하락 원인은 확인하기 어려워요.` }, question)).toBeUndefined();
   }
 });
+
+it('searches the day containing the cause question and reads each price series once for both sessions', async () => {
+  const day = '2026-11-27';
+  const now = Date.parse(day + 'T04:33:00Z');
+  vi.useFakeTimers(); vi.setSystemTime(now);
+  state.companies.mockResolvedValue({ cards: [] }); state.policies.mockResolvedValue({ cards: [] }); state.market.mockResolvedValue({ events: [] });
+  const fetcher = vi.fn(async (url: string) => url.includes('news.google') ? new Response('<rss><channel></channel></rss>') :
+    Response.json({ chart: { result: [{ meta: { regularMarketTime: now / 1000, exchangeTimezoneName: 'Asia/Seoul', currency: 'KRW' },
+      timestamp: [25, 26, 27].map(d => Date.UTC(2026, 10, d) / 1000), indicators: { quote: [{ close: [100, 112, 106] }] } }] } }));
+  vi.stubGlobal('fetch', fetcher);
+  const { resolveAssistantSubject } = await import('@/lib/assistantSubject');
+  const { collectAssistantQuestionEvidence } = await import('@/lib/assistantEvidenceSource');
+  const { pricePreviewFromEvidence, parseJoobiPricePreview } = await import('@/lib/joobiProgress');
+  const { assistantPricePremise } = await import('@/lib/assistantQuestion');
+  const q = resolveAssistantSubject({ text: '시선AI 전날엔 올랐는데 지금은 왜 떨어져?', unclearTerms: [] }).question;
+  expect(q.sessionReference).toBe('latest');
+  expect(assistantPricePremise(q)).toBe('down');
+  const packet = await collectAssistantQuestionEvidence(q);
+  expect(packet.price).toMatchObject({ day, sessionState: 'intraday', changePercent: -5.36 });
+  expect(packet.otherWindow?.price).toMatchObject({ day: '2026-11-26', sessionState: 'closed', changePercent: 12 });
+  expect(fetcher.mock.calls.filter(([url]) => url.includes('/340810.KQ?'))).toHaveLength(1);
+  const preview = pricePreviewFromEvidence(packet);
+  expect(parseJoobiPricePreview(preview)).toEqual(preview);
+  expect(parseJoobiPricePreview({ ...preview, otherWindow: { ...preview!.otherWindow, symbol: 'MU' } })?.otherWindow).toBeUndefined();
+});

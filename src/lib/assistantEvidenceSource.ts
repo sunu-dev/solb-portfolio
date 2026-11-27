@@ -1,4 +1,5 @@
-import type { AssistantQuestion } from './assistantQuestion';
+import { assistantPricePremise, type AssistantQuestion } from './assistantQuestion';
+import { questionPriceWindows, type PriceWindow } from './assistantPeriod';
 import { readMarketWatch } from './marketWatchStore';
 import { readOfficialPolicies } from './marketCause/officialPublication';
 import { STOCK_KR } from '@/config/constants';
@@ -25,49 +26,48 @@ async function bounded<T>(promise: Promise<T>, fallback: T): Promise<T> {
   try { return await Promise.race([promise.catch(() => fallback), new Promise<T>(resolve => { timer = setTimeout(() => resolve(fallback), 5000); })]); }
   finally { if (timer) clearTimeout(timer); }
 }
+interface WindowComparison {
+  other: PriceWindow;
+  // Only for an unqualified sector move. An explicit date always wins.
+  direction?: 'up' | 'down' | 'unspecified';
+}
+
 const cache = new Map<string, { expires: number; promise: Promise<AssistantEvidencePacket> }>();
-export function collectAssistantEvidence(symbol: string, period: AssistantPeriod, fund = false, sessionReference: AssistantSessionReference = 'latest', industryFocus: AssistantIndustry[] = []): Promise<AssistantEvidencePacket> {
+export function collectAssistantEvidence(symbol: string, period: AssistantPeriod, fund = false, sessionReference: AssistantSessionReference = 'latest', industryFocus: AssistantIndustry[] = [], comparison?: WindowComparison): Promise<AssistantEvidencePacket> {
   const now = Date.now(), session = assistantSessionSelection(symbol, sessionReference, now);
   const requestedIndustries = ['^KS11', '^GSPC', '^IXIC'].includes(symbol) ? ASSISTANT_INDUSTRIES.filter(industry => industryFocus.includes(industry)) : [];
   if (sessionReference === 'previous' && !session) return Promise.resolve({ version: 1, symbol, period, checkedAt: new Date(now).toISOString(), sessionUnavailable: true, comparisons: [], evidence: [], gaps: ['요청한 거래일의 거래 일정을 확인하지 못했어요. 최신 장중 자료로 대신하지 않았어요.'] });
-  const key = `${symbol}:${period}:${fund}:${sessionReference}:${session?.throughDay ?? ''}:${requestedIndustries.join(',')}`, cached = cache.get(key);
+  const otherSession = comparison && assistantSessionSelection(symbol, comparison.other.reference, now);
+  const key = [symbol, period, fund, sessionReference, session?.throughDay, requestedIndustries.join(','), comparison?.other.period,
+    comparison?.other.reference, otherSession?.throughDay, comparison?.direction].join(':');
+  const cached = cache.get(key);
   if (cached && cached.expires > now) return cached.promise;
   for (const [k, item] of cache) if (item.expires <= now) cache.delete(k);
   if (cache.size >= 200) cache.delete(cache.keys().next().value!);
-  const promise = collect(symbol, period, fund, now, session, requestedIndustries);
+  const promise = collect(symbol, period, fund, now, session, requestedIndustries, comparison, otherSession);
   cache.set(key, { expires: now + 60_000, promise });
   void promise.catch(() => { if (cache.get(key)?.promise === promise) cache.delete(key); });
   return promise;
 }
 
-/** Preserve yesterday's event window while separately checking today's price. */
-export async function collectAssistantQuestionEvidence(question: AssistantQuestion, fund = false): Promise<AssistantEvidencePacket> {
+export function collectAssistantQuestionEvidence(question: AssistantQuestion, fund = false): Promise<AssistantEvidencePacket> {
   const symbol = question.symbol ?? (question.market === 'us' ? '^GSPC' : '^KS11');
-  const mixed = /어제/.test(question.text) && /오늘/.test(question.text);
-  const addRecentSector = !question.symbol && question.industryFocus?.length
-    && (question.period ?? '1d') === '1d' && !mixed && !/오늘|어제/.test(question.text);
-  const [primary, latest, recent] = await Promise.all([
-    collectAssistantEvidence(symbol, question.period ?? '1d', fund, question.sessionReference, question.industryFocus),
-    mixed ? collectAssistantEvidence(symbol, '1d', fund, 'latest', question.industryFocus) : undefined,
-    addRecentSector ? collectAssistantEvidence(symbol, '5d', fund, question.sessionReference, question.industryFocus) : undefined,
-  ]);
-  if (recent?.price && recent.price.day === primary.price?.day) {
-    const source = recent.evidence.find(item => item.id === 'P1');
-    if (source) return { ...primary, evidence: [...primary.evidence, { ...source, id: 'P98', title: source.title + ' 최근 5거래일' }] };
+  const { primary, other } = questionPriceWindows(question.text);
+  const reference = primary?.reference ?? question.sessionReference ?? 'latest';
+  const period = primary?.period ?? question.period ?? '1d';
+  let comparison: WindowComparison | undefined;
+  if (other) comparison = { other: { period: other.period, reference: other.reference } };
+  else if (!primary && !question.symbol && question.industryFocus?.length && period === '1d') {
+    comparison = { other: { period: '5d', reference }, direction: assistantPricePremise(question) };
   }
-  if (!mixed) return primary;
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: /\.(KS|KQ)$/.test(symbol) || ['^KS11','^KQ11'].includes(symbol) ? 'Asia/Seoul' : 'America/New_York', year:'numeric',month:'2-digit',day:'2-digit' }).format(new Date(primary.checkedAt));
-  // Yesterday's close returned as "latest" is not evidence of today's move.
-  if (!latest?.price || latest.price.day !== today || latest.price.day === primary.price?.day) return {...primary, gaps:[...primary.gaps,'오늘 날짜의 가격 자료를 추가 조회했지만 확인하지 못했어요. 사용자 설명을 확인된 시세처럼 쓰지 마세요.']};
-  const priceSource = latest.evidence.find(source => source.id === 'P1');
-  return {...primary, latestPrice:latest.price, evidence:[...primary.evidence, ...(priceSource ? [{...priceSource,id:'P99',title:`오늘 확인한 ${latest.price.label} 가격`}] : [])]};
+  return collectAssistantEvidence(symbol, period, fund, reference, question.industryFocus, comparison);
 }
-async function quote(symbol: string, label: string, period: AssistantPeriod, now: number, throughDay?: string) {
+
+async function chart(symbol: string): Promise<unknown> {
   try {
     const response = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=3mo&interval=1d&events=splits&includePrePost=false`,
       { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6500), cache: 'no-store' });
-    if (!response.ok) return null;
-    return parseAssistantPrice(symbol, label, await response.json(), period, now, throughDay);
+    return response.ok ? await response.json() : null;
   } catch { return null; }
 }
 async function companyNews(symbol: string, name: string, days: number) {
@@ -84,7 +84,7 @@ async function companyNews(symbol: string, name: string, days: number) {
   }
   return { items: [], unavailable: hadFailure };
 }
-async function collect(symbol: string, period: AssistantPeriod, fund: boolean, now: number, session?: AssistantSessionSelection, industryFocus: AssistantIndustry[] = []): Promise<AssistantEvidencePacket> {
+async function collect(symbol: string, period: AssistantPeriod, fund: boolean, now: number, session?: AssistantSessionSelection, industryFocus: AssistantIndustry[] = [], comparison?: WindowComparison, otherSession?: AssistantSessionSelection): Promise<AssistantEvidencePacket> {
   const stored = getStoredIndustry(symbol), canonical = stored.symbol;
   const kr = /(?:\.KS|\.KQ)$/.test(canonical) || ['^KS11', '^KQ11'].includes(canonical), us = ['^GSPC', '^IXIC'].includes(canonical) || /^[A-Z][A-Z0-9.-]{0,10}$/.test(canonical) && !canonical.includes('.');
   const benchmark: [string, string] | undefined = kr ? ((canonical.endsWith('.KQ') || canonical === '^KQ11') ? ['^KQ11', '코스닥 시장'] : ['^KS11', '코스피 시장']) : us ? ['^GSPC', '미국 대형주 시장(S&P 500)'] : undefined;
@@ -98,18 +98,43 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   const primarySector = industryBenchmarks[0];
   const primarySymbol = primarySector?.[0] ?? canonical;
   const targets = [...new Map([underlying ? [underlying, STOCK_KR[underlying] || company.name || underlying] : undefined, ...industryBenchmarks, benchmark, sector].filter((v): v is [string, string] => !!v && v[0] !== primarySymbol).map(target => [target[0], target])).values()];
-  const [price, others, news, publications, marketFeed, policies] = await Promise.all([
-    quote(primarySymbol, primarySector ? primarySector[1] : ({ '^KS11': '코스피', '^KQ11': '코스닥', '^GSPC': '미국 대형주 시장(S&P 500)', '^IXIC': '나스닥 종합지수' } as Record<string, string>)[canonical] || STOCK_KR[canonical] || stored.name || canonical, period, now, session?.throughDay),
-    Promise.all(targets.map(([ticker, label]) => quote(ticker, label, period, now, session?.throughDay))),
+  const label = primarySector?.[1] ?? (({ '^KS11': '코스피', '^KQ11': '코스닥', '^GSPC': '미국 대형주 시장(S&P 500)', '^IXIC': '나스닥 종합지수' } as Record<string, string>)[canonical] || STOCK_KR[canonical] || stored.name || canonical);
+  const [chartData, comparisonCharts, news, publications, marketFeed, policies] = await Promise.all([
+    chart(primarySymbol), Promise.all(targets.map(([ticker]) => chart(ticker))),
     canonical.startsWith('^') ? Promise.resolve({ items: [], unavailable: false }) : companyNews(newsSymbol, company.name, period === '1d' ? 7 : period === '5d' ? 14 : 35),
     // Reuse only the already-published projection; never launch collection or another model.
     bounded(readCompanyExplanations(), { cards: [], warnings: [] }),
     bounded(readMarketWatch(now), { events: [], runs: [], servedAt: new Date(now).toISOString() }),
     bounded(readOfficialPolicies(), { cards: [], warnings: [] }),
   ]);
+  const selectedPeriod = period;
+  const reference = session?.reference ?? 'latest';
+  let price = parseAssistantPrice(primarySymbol, label, chartData, period, now, session?.throughDay);
+  let otherPrice = comparison && (comparison.other.reference === 'latest' || otherSession)
+    ? parseAssistantPrice(primarySymbol, label, chartData, comparison.other.period, now, otherSession?.throughDay) : null;
+  const differentSessions = comparison && comparison.other.reference !== reference;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: kr ? 'Asia/Seoul' : 'America/New_York' }).format(new Date(now));
+  if (differentSessions && reference === 'latest' && price?.day !== today) price = null;
+  if (differentSessions && comparison.other.reference === 'latest' && otherPrice?.day !== today) otherPrice = null;
+  if (price && otherPrice && (differentSessions ? price.day === otherPrice.day : price.day !== otherPrice.day)) otherPrice = null;
+
+  let otherWindow: AssistantEvidencePacket['otherWindow'];
+  if (comparison && otherPrice) {
+    const sign = comparison.direction === 'up' ? 1 : comparison.direction === 'down' ? -1 : 0;
+    if (price && sign && Math.sign(price.changePercent) !== sign && Math.sign(otherPrice.changePercent) === sign) {
+      otherWindow = { period, reference, price };
+      period = comparison.other.period;
+      price = otherPrice;
+    } else {
+      otherWindow = { ...comparison.other, price: otherPrice };
+    }
+  }
+  const others = targets.map(([ticker, name], index) => parseAssistantPrice(ticker, name, comparisonCharts[index], period, now, session?.throughDay));
   const packet: AssistantEvidencePacket = { version: 1, symbol: canonical, subjectName: STOCK_KR[newsSymbol] || company.name || newsSymbol, period, checkedAt: new Date(now).toISOString(),
-    ...(price ? { price } : {}), ...(session ? { session } : {}), ...(industryFocus.length ? { industryFocus } : {}), comparisons: [], evidence: [], gaps: [] };
-  if (!price) packet.gaps.push('비교할 가격을 확인하지 못했어요. 자료 누락·지연·주식 분할 여부를 확인해야 해요.');
+    ...(price ? { price } : {}), ...(otherWindow ? { otherWindow } : {}), ...(session ? { session } : {}), ...(industryFocus.length ? { industryFocus } : {}), comparisons: [], evidence: [], gaps: [] };
+  if (!price) packet.gaps.push(differentSessions && reference === 'latest'
+    ? '오늘 날짜의 가격을 확인하지 못했어요. 전 거래일의 등락은 비교 자료로만 사용하세요.'
+    : '비교할 가격을 확인하지 못했어요. 자료 누락·지연·주식 분할 여부를 확인해야 해요.');
   if (price) {
     packet.comparisons = others.filter((q): q is PriceComparison => !!q && comparablePrices(price, q));
     if (packet.comparisons.length < targets.length) packet.gaps.push('거래일·비교 시작일·시각이 맞지 않거나 받지 못한 비교 자료는 제외했어요.');
@@ -120,6 +145,18 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
         url: `https://finance.yahoo.com/quote/${encodeURIComponent(q.symbol)}/history/`, publisher: 'Yahoo Finance', publishedAt: q.at, checkedAt: packet.checkedAt });
     }
   }
+  if (otherWindow) {
+    const alternate = otherWindow.price;
+    const latestDay = differentSessions && otherWindow.reference === 'latest';
+    if (latestDay) packet.latestPrice = alternate;
+    const interval = latestDay ? '오늘' : differentSessions ? '직전 거래일' : otherWindow.period === '1d' ? '최근 1거래일' : otherWindow.period === '1m' ? '최근 20거래일' : '최근 5거래일';
+    packet.evidence.push({ id: latestDay ? 'P99' : 'P98', kind: 'price', title: `${alternate.label} ${interval}`,
+      text: `${alternate.baselineDay} 종가 대비 ${alternate.day} 가격 변화 ${alternate.changePercent}%.`,
+      url: `https://finance.yahoo.com/quote/${encodeURIComponent(alternate.symbol)}/history/`, publisher: 'Yahoo Finance', publishedAt: alternate.at, checkedAt: packet.checkedAt });
+  } else if (comparison) {
+    packet.gaps.push(differentSessions && comparison.other.reference === 'latest' ? '오늘 날짜의 가격 자료를 추가 조회했지만 확인하지 못했어요.' : '함께 비교할 기간의 시세를 확인하지 못했어요.');
+  }
+  if (selectedPeriod !== period) packet.gaps.push('질문에 기간이 명시되지 않아 하루와 최근 5거래일을 함께 비교했어요. 기사 검색은 질문의 등락 방향과 맞는 기간을 기준으로 했어요.');
   const cutoff = price ? Date.parse(price.at) : now;
   const earliest = price ? Date.parse(price.baselineDay) - 86400_000 : (session ? Date.parse(session.throughDay) : now) - 7 * 86400_000;
   const dayOf = (at: string) => new Intl.DateTimeFormat('en-CA', { timeZone: kr ? 'Asia/Seoul' : 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));

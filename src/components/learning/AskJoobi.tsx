@@ -43,12 +43,15 @@ function AnswerParagraphs({ text }: { text: string }) {
 
 const monthDay = (day: string) => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일`;
 const samePricePreview = (a?: JoobiPricePreview | null, b?: JoobiPricePreview | null) => !!a && !!b && a.day === b.day && a.baselineDay === b.baselineDay
+  && a.otherWindow?.day === b.otherWindow?.day && a.otherWindow?.baselineDay === b.otherWindow?.baselineDay
+  && a.otherWindow?.sessionState === b.otherWindow?.sessionState && a.otherWindow?.changePercent === b.otherWindow?.changePercent
   && a.prices.length === b.prices.length && a.prices.every((price, index) => price.symbol === b.prices[index].symbol && price.changePercent === b.prices[index].changePercent);
 /** 설명보다 먼저 읽는 숫자. 서버가 확인한 등락률만 보여주고, 자세한 조건은 '근거와 비교'에 둔다. */
 function PriceStrip({ preview }: { preview: JoobiPricePreview }) {
   return <section className={chat.priceStrip} aria-label="같은 기간의 가격 변화">
     <dl>{preview.prices.map(price => <div key={price.symbol}><dt>{price.label}</dt><dd data-direction={price.changePercent < 0 ? 'down' : price.changePercent > 0 ? 'up' : 'flat'}>{price.changePercent > 0 ? '+' : ''}{price.changePercent.toFixed(2)}%</dd></div>)}</dl>
     <p>{monthDay(preview.baselineDay)} 종가 대비 · {monthDay(preview.day)} {preview.sessionState === 'closed' ? '마감 가격' : preview.sessionState === 'intraday' ? '장중 가격' : '마지막 가격'}</p>
+    {preview.otherWindow && <p>{preview.prices[0].label} · {monthDay(preview.otherWindow.baselineDay)} 종가 대비 {monthDay(preview.otherWindow.day)} {preview.otherWindow.sessionState === 'intraday' ? '장중' : preview.otherWindow.sessionState === 'closed' ? '마감' : '마지막 가격'} {preview.otherWindow.changePercent > 0 ? '+' : ''}{preview.otherWindow.changePercent.toFixed(2)}%</p>}
   </section>;
 }
 

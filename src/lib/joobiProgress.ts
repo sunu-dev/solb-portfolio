@@ -1,3 +1,4 @@
+import type { AssistantEvidencePacket } from './assistantEvidence';
 export const JOOBI_STAGES = {
   checking: '질문을 보낼 준비를 하고 있어요',
   sources: '종목과 시장 자료를 확인하고 있어요',
@@ -12,7 +13,17 @@ export type JoobiProgress = (stage: JoobiStage) => void;
 /** 설명을 쓰는 동안 먼저 보여주는 가격 비교. 서버가 받은 가격 자료만 싣고, 모델이 쓴 글은 싣지 않는다. */
 export interface JoobiPricePreview {
   day: string; baselineDay: string; sessionState?: 'intraday' | 'closed' | 'unknown';
+  otherWindow?: { symbol: string; day: string; baselineDay: string; changePercent: number; sessionState?: 'intraday' | 'closed' | 'unknown' };
   prices: { symbol: string; label: string; changePercent: number }[];
+}
+export function pricePreviewFromEvidence(packet?: AssistantEvidencePacket): JoobiPricePreview | undefined {
+  if (!packet?.price) return undefined;
+  const { price, comparisons } = packet;
+  const other = packet.otherWindow?.price;
+  return { day: price.day, baselineDay: price.baselineDay, sessionState: price.sessionState,
+    prices: [price, ...comparisons].slice(0, 4).map(({ symbol, label, changePercent }) => ({ symbol, label, changePercent })),
+    ...(other?.symbol === price.symbol ? { otherWindow: { symbol: other.symbol, day: other.day, baselineDay: other.baselineDay,
+      sessionState: other.sessionState, changePercent: other.changePercent } } : {}) };
 }
 export type JoobiPreview = (preview: JoobiPricePreview) => void;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,7 +37,12 @@ export function parseJoobiPricePreview(value: unknown): JoobiPricePreview | null
     && typeof price.changePercent === 'number' && Number.isFinite(price.changePercent) && Math.abs(price.changePercent) <= 1000
     ? { symbol: price.symbol, label: price.label, changePercent: price.changePercent } : null);
   if (prices.some(price => !price) || new Set(prices.map(price => price!.symbol)).size !== prices.length) return null;
-  return { day: preview.day, baselineDay: preview.baselineDay, ...(preview.sessionState ? { sessionState: preview.sessionState } : {}), prices: prices as JoobiPricePreview['prices'] };
+  const other = preview.otherWindow;
+  const validOther = other && other.symbol === prices[0]?.symbol && DAY.test(other.day) && DAY.test(other.baselineDay)
+    && other.baselineDay < other.day && (preview.day !== other.day || preview.baselineDay !== other.baselineDay)
+    && Number.isFinite(other.changePercent) && Math.abs(other.changePercent) <= 1000
+    && (!other.sessionState || ['intraday', 'closed', 'unknown'].includes(other.sessionState));
+  return { ...(validOther ? { otherWindow: { symbol: other.symbol, day: other.day, baselineDay: other.baselineDay, changePercent: other.changePercent, sessionState: other.sessionState } } : {}), day: preview.day, baselineDay: preview.baselineDay, ...(preview.sessionState ? { sessionState: preview.sessionState } : {}), prices: prices as JoobiPricePreview['prices'] };
 }
 /** Stream real server stages, then one validated result. No unvalidated model text. */
 export function joobiProgressResponse(run: (progress: JoobiProgress, preview: JoobiPreview) => Promise<Response>) {

@@ -1,11 +1,12 @@
 주비 공통 작업 인계 — 최신 상태
 갱신일: 2026-11-27
-담당: Codex. 국가·기간 후속 질문 및 가격 카드 출시 후보 검수 완료. main 로컬 출시 후보. 이번 검수는 운영 미반영.
-코드 기준: 760291c 위 이번 출시 후보 변경. 원격 추적 main은 5bccae2. 마지막으로 확인한 운영은 760291c / dpl_C4mVXkA4xiL2PA5XvHonk3hzAG5a, https://joobi.kr.
-검증: 운영용 빌드 및 verify 성공. 앱 3040통과/26생략, 도구 4통과, 품질 검수 도구 66통과. 이전 문의 5개 파일 219통과.
-실답변: 합성 시세·보도에서 미국 하락/국내 상승/국내 누적 하락 세 질문을 두 차례 실제 생성. 총 6회/추정 US$0.133826. 공개 시세 제공자 별도 조회 통과. 로컬 390/1280px에서 합성 회원과 실제 생성 응답 재생 통과.
-다음: 출시 후보 운영 반영 뒤 로그인 계정에서 당일 기사 원문부터 최종 답과 재접속까지 점검. 경쟁 제품 비교와 사용자 만족도는 미측정.
-상세: sessionary/2026-11-27-launch-dialog.md, sessionary/2026-11-27-country-followup.md. 검수 본문·화면은 artifacts/chat-quality/.
+담당: Codex. 동일 모델 답변 비교와 근거·기간 판정 개선 완료. 로컬 main 출시 후보, 운영 미반영. 검증 기준은 직전 3fe0b97 뒤의 이번 커밋.
+운영: 마지막 확인 760291c / dpl_C4mVXkA4xiL2PA5XvHonk3hzAG5a, https://joobi.kr. 원격 추적 main은 5bccae2. 이번에 push·배포 없음.
+제품: 종목·업종·기간에 맞는 시세와 기사 원문을 골라 근거 강도를 구분. 전날·오늘 및 하루·5거래일을 따로 표시하고 재접속 후 업종·카드를 복원. 기업 상장 절차와 실제 거래 시작을 구분.
+검증: 동일한 16개 고정 검사에서 8→16개 통과. 동일 Haiku 실제 생성으로 두 질문 비교 및 보완. 실제 11/16 시선AI 시세·기사 검색·답변 생성과 합성 IPO 답변 재생. 전체 앱 3,092통과/30생략, 도구 4통과, Next 운영용 빌드·타입·변경 ESLint 통과.
+화면: 로컬 합성 로그인에서 실제 생성 결과를 재생. 390px·1280px에서 두 기간 확인. 가격 카드 원본·기사·비용·통과 기준은 artifacts/chat-quality/algorithm-scorecard.md. 비용 기록 소계 약 US$0.093, 최초 IPO 호출 사용량 미보존.
+다음: 운영 반영 후 실제 회원의 최신 뉴스 질문·재접속 점검. 동일 질문으로 외부 제품과 가림 평가 및 초보 사용자 평가 필요.
+상세: sessionary/2026-11-27-answer-evidence.md. 직전 후보의 국가 전환 검증은 sessionary/2026-11-27-launch-dialog.md.
 직전 운영 이력: sessionary/2026-11-27-us-sector.md, sessionary/2026-11-27-tech-sector.md. 국내 반도체 기초 작업은 sessionary/2026-11-26-sector-answer-quality.md.
 규칙: AGENTS.md → HANDOFF.txt 순서로 인계. 제품 기준 docs/JOOBI_EXPLANATION_PRINCIPLES.md. main push는 운영 자동 배포이며 사용자가 직접 실행한다.
 

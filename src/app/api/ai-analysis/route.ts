@@ -1,6 +1,6 @@
 import { companyResearchPacket } from '@/lib/assistantCompanyResearch';
 import { assessAssistantNews, newsAnswerIssue, newsEngineEnabled } from '@/lib/assistantNewsAssessment';
-import { joobiProgressResponse, type JoobiPreview, type JoobiProgress } from '@/lib/joobiProgress';
+import { pricePreviewFromEvidence, joobiProgressResponse, type JoobiPreview, type JoobiProgress } from '@/lib/joobiProgress';
 import { randomUUID } from 'node:crypto';
 import { withAbortDeadline } from '@/lib/withAbortDeadline';
 import { resolveAssistantSubject } from '@/lib/assistantSubject';
@@ -611,11 +611,14 @@ newsAnalysis는 뉴스가 있으면 headline(제목 그대로)과 impact(사건�
       userQuestion?.companyResearch ? companyResearchPacket(userQuestion) : userQuestion && assistantNeedsMarketEvidence(userQuestion)
         ? measure('evidence', () => collectAssistantQuestionEvidence(userQuestion!, isFund || isLev)) : undefined,
     ]);
+    if (userQuestion && collectedEvidence?.price && collectedEvidence.otherWindow && userQuestion.period !== collectedEvidence.period) {
+      userQuestion = { ...userQuestion, period: collectedEvidence.period };
+    }
     let assistantEvidence: AssistantEvidencePacket | undefined = collectedEvidence ? { ...collectedEvidence, evidence: [...collectedEvidence.evidence] } : undefined;
     // 기사를 읽고 설명을 쓰는 동안(보통 10초 안팎) 이미 확인한 등락률부터 보여준다. 답변에 싣는 것과 같은 가격 자료다.
-    if (userQuestion && collectedEvidence?.price && assistantAsksAboutPriceMove(userQuestion)) {
-      preview({ day: collectedEvidence.price.day, baselineDay: collectedEvidence.price.baselineDay, sessionState: collectedEvidence.price.sessionState,
-        prices: [collectedEvidence.price, ...collectedEvidence.comparisons].slice(0, 4).map(({ symbol, label, changePercent }) => ({ symbol, label, changePercent })) });
+    if (userQuestion && assistantAsksAboutPriceMove(userQuestion)) {
+      const pricePreview = pricePreviewFromEvidence(collectedEvidence);
+      if (pricePreview) preview(pricePreview);
     }
     // 근황 질문은 기사를 찾아보되, 없으면 가격·제목만 확인한 범위로 답한다(아래 503은 원인 질문에만 적용).
     if (assistantEvidence && userQuestion && (userQuestion.companyResearch || assistantNeedsArticles(userQuestion) || assistantStatusQuestion(userQuestion))) {
@@ -838,7 +841,8 @@ ${responseFormat}`;
         if (repairBudget.allowed) {
           try {
             progress('writing');
-            const repaired = await measure('repair', () => callClaudeAnalysis(assistantRepairPrompt(prompt, contextIssue), Boolean(mentor), Boolean(question), false, true, 'medium', assistantGenerationModel(userQuestion)));
+            const repairModel = assistantGenerationModel(userQuestion);
+            const repaired = await measure('repair', () => callClaudeAnalysis(assistantRepairPrompt(prompt, contextIssue), Boolean(mentor), Boolean(question), false, true, 'medium', repairModel));
             let accepted = false;
             try {
               const parsed = cleanAssistantAnswer(parseAnalysisResponse(repaired.text, Boolean(mentor), repaired.finishReason, undefined, true), assistantEvidence);

@@ -233,3 +233,83 @@ it('searches for the uncovered sector on the second attempt', async () => {
   expect(instruction).toContain('"US semiconductor stocks 2026-11-16"');
   expect(instruction).toContain('"symbol":"XLK","direction":"up"');
 });
+
+const closingWrap = (text: string) => source({
+  title: '코스닥 마감, 종목별 희비 엇갈려', scope: 'market',
+  text: '코스닥 시장의 주요 종목은 이날 각각 다른 흐름으로 거래를 마쳤다. 거래소는 오후 장 마감 수치와 거래량을 공개했다. '.repeat(4) + '\n' + text,
+});
+const directMove = '시선AI 주가는 신규 공급 계약 소식에 급등했다.';
+
+it('recovers the named issuer and its exact attribution from a market wrap', async () => {
+  const wrap = closingWrap(directMove);
+  m.request.mockResolvedValue(response([wrap]));
+  const { collectAssistantArticles } = await import('@/lib/assistantArticleSources');
+  const articles = await collectAssistantArticles(base);
+  expect(articles.map(item => item.title)).toEqual([wrap.title]);
+  expect(articles[0].scope).toBe('market');
+  expect(assessAssistantNews(packet(...articles))).toMatchObject({ state: 'reported_driver', sourceIds: ['A1'] });
+  expect(newsAssessmentPrompt(packet(...articles))).toContain(directMove);
+  expect(m.request).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  '시선AI의 경쟁사 주가는 신규 공급 계약 소식에 급등했다.',
+  '시선AI를 인수한 회사의 주가는 신규 공급 계약 소식에 급등했다.',
+  '시선AI 주가는 보합으로 마감했다. 다른회사 주가는 대규모 공급 계약 소식에 급등했다.',
+  '전날 시선AI 주가는 신규 공급 계약 소식에 급등했다.',
+  '지난 13일 시선AI 주가는 신규 공급 계약 소식에 급등했다.',
+  '시선AI 주가는 신규 공급 계약 소식에 급락했다.',
+  '시선AI 주가는 신규 공급 계약 소식에 급등할 가능성이 있다고 전망했다.',
+  '시선AI 주가는 신규 공급 계약 소식에 급등할 수도 있다.',
+])('keeps mismatched or hypothetical market-wrap evidence out of the attribution: %s', sentence => {
+  expect(assessAssistantNews(packet(closingWrap(sentence)))).toMatchObject({ state: 'context_only', sourceIds: [] });
+});
+
+it('uses a daily report as an event inside a week and reserves weekly attribution for a weekly move', () => {
+  const day = source({ title: '시선AI, 공급 계약 소식에 급등', text: closingWrap(directMove).text });
+  expect(assessAssistantNews({ ...packet(day), period: '5d' }).state).toBe('relevant_event');
+});
+
+it('extracts a sector attribution from a market wrap without promoting a different sector', () => {
+  const wrap = closingWrap('국내 반도체주는 수출 규제 우려에 하락했다.');
+  const market = { ...base, symbol: '^KS11', price: { ...base.price!, symbol: '091160.KS', changePercent: -2 }, evidence: [wrap] };
+  expect(assessAssistantNews({ ...market, industryFocus: ['semiconductors'] }).state).toBe('reported_driver');
+  expect(assessAssistantNews({ ...market, industryFocus: ['technology'] }).state).toBe('context_only');
+});
+
+it('recovers the target attribution and its qualification late in a long market report', async () => {
+  const qualification = '다만 이 계약이 전체 매출에 미칠 영향은 아직 공개되지 않았다.';
+  const noise = Array.from({ length: 50 }, (_, i) => (i+1) + '번째 종목의 주가는 향후 수요와 정책 변화에 따른 시장 전망에 따라 움직였으며 실제 수주 규모는 다음 실적 발표에서 구체적으로 드러날 예정이다. '.repeat(2)).join('\n');
+  const wrap = closingWrap(noise + '\n' + directMove + '\n' + qualification);
+  const { fetchedArticleEvidence } = await import('@/lib/assistantArticleSources');
+  const [item] = fetchedArticleEvidence(response([wrap]).content as Parameters<typeof fetchedArticleEvidence>[0], base);
+  expect(item.text).toContain(directMove);
+  expect(item.text).toContain(qualification);
+  expect(item.text.length).toBeLessThanOrEqual(7000);
+});
+
+it('requires each market wrap to name the same sector and market in its attribution', () => {
+  const wrap = closingWrap('U.S. chip stocks fell after export restrictions were announced.');
+  const sector = { ...base, industryFocus: ['semiconductors' as const], evidence: [wrap] };
+  expect(assessAssistantNews({ ...sector, symbol: '^KS11', price: { ...base.price!, symbol: '091160.KS', changePercent: -3 } }).state).toBe('context_only');
+  const foreignHeadline = { ...wrap, title: '미국 반도체주, 수출 규제 우려에 하락' };
+  expect(assessAssistantNews({ ...sector, evidence: [foreignHeadline], symbol: '^KS11', price: { ...base.price!, symbol: '091160.KS', changePercent: -3 } }).state).toBe('context_only');
+  expect(assessAssistantNews({ ...sector, symbol: '^GSPC', price: { ...base.price!, symbol: 'SOXX', changePercent: -3 } }).state).toBe('reported_driver');
+});
+
+it('uses the underlying share price when attributing a leveraged fund underlying move', () => {
+  const article = source({ title: 'Micron shares fall after earnings', text: 'Micron shares fell after earnings missed expectations. '.repeat(3) });
+  const p = { ...packet(article), symbol: 'MUU', comparisons: [{ ...base.price!, symbol: 'MU', changePercent: -5, label: 'Micron' }] };
+  expect(assessAssistantNews(p).state).toBe('reported_driver');
+  expect(assessAssistantNews({ ...p, comparisons: [] }).state).toBe('relevant_event');
+});
+
+it('confirms a five-day headline against the named sector and trading-session count in its body', () => {
+  const article = source({ scope: 'industry', title: '국내 반도체주, 최근 닷새 수출 규제 우려로 하락',
+    text: '지난 다섯 거래일 동안 국내 반도체주에는 해외 판매가 제한될 수 있다는 우려가 부담이 됐다. ' + '실제 매출이 감소했는지는 아직 확인되지 않았다. '.repeat(3) });
+  const p: AssistantEvidencePacket = { ...base, symbol: '^KS11', period: '5d', industryFocus: ['semiconductors'],
+    price: { ...base.price!, symbol: '091160.KS', changePercent: -3 }, evidence: [article] };
+  expect(assessAssistantNews(p).state).toBe('reported_driver');
+  expect(assessAssistantNews({ ...p, evidence: [{ ...article, text: article.text.replace('다섯 거래일', '사흘') }] }).state).toBe('relevant_event');
+  expect(assessAssistantNews({ ...p, evidence: [{ ...article, publishedAt: base.price!.baselineDay }] }).state).toBe('relevant_event');
+});

@@ -1,5 +1,6 @@
+import { ASSISTANT_INDUSTRIES, type AssistantIndustry } from './assistantEvidence';
 import type { ConversationAnswer } from './joobiConversation';
-import { parseJoobiPricePreview } from './joobiProgress';
+import { parseJoobiPricePreview, pricePreviewFromEvidence } from './joobiProgress';
 export interface HistorySource { title: string; url: string }
 export interface HistoryTurn { id: string; seq: number; context: string; createdAt: string; answer: ConversationAnswer }
 const strings = (v: unknown, max: number) => Array.isArray(v) && v.length <= max && v.every(x => typeof x === 'string' && x.length <= 12000);
@@ -14,11 +15,7 @@ export function historySources(value: unknown): HistorySource[] {
 }
 /** Only the visible reply, source links and its context; no quality receipt, raw articles or model metadata. */
 export function historyAnswer(a: ConversationAnswer): ConversationAnswer {
-  const prices = a.pricePreview ?? (a.assistantEvidence?.price ? {
-    day: a.assistantEvidence.price.day, baselineDay: a.assistantEvidence.price.baselineDay,
-    sessionState: a.assistantEvidence.price.sessionState,
-    prices: [a.assistantEvidence.price, ...a.assistantEvidence.comparisons].slice(0, 4).map(p => ({ symbol: p.symbol, label: p.label, changePercent: p.changePercent })),
-  } : undefined);
+  const prices = a.pricePreview ?? pricePreviewFromEvidence(a.assistantEvidence);
   return { turnId: a.turnId, historyId: a.historyId, createdAt: a.createdAt,
     question: a.question, symbol: a.symbol, market: a.market, period: a.period, local: a.local,
     currentStatus: a.currentStatus, keyAdvice: [...a.keyAdvice, ...(a.assistantInsights ?? []).map(i => i.text)],
@@ -35,12 +32,17 @@ export function parseHistoryTurn(value: unknown): HistoryTurn | null {
     || typeof a.currentStatus !== 'string' || a.currentStatus.length > 12000 || !strings(a.keyAdvice, 30)
     || !conclusion || typeof conclusion.desc !== 'string' || conclusion.desc.length > 12000) return null;
   const preview = parseJoobiPricePreview(a.pricePreview);
+  const industries = a.industryFocus;
+  const validIndustries = Array.isArray(industries) && industries.length <= ASSISTANT_INDUSTRIES.length
+    && new Set(industries).size === industries.length
+    && industries.every((item): item is AssistantIndustry => ASSISTANT_INDUSTRIES.includes(item));
   return { id: r.id, seq: r.seq as number, context: r.context, createdAt: r.created_at,
     answer: { turnId: r.seq as number, historyId: r.id, createdAt: r.created_at, question: a.question, symbol: a.symbol,
       currentStatus: a.currentStatus, keyAdvice: a.keyAdvice as string[], conclusion: { desc: conclusion.desc }, local: a.local === true,
       ...(a.market === 'kr' || a.market === 'us' ? { market: a.market } : {}),
       ...(a.period === '1d' || a.period === '5d' || a.period === '1m' ? { period: a.period } : {}),
       ...(a.sessionReference === 'latest' || a.sessionReference === 'previous' ? { sessionReference: a.sessionReference } : {}),
+      ...(validIndustries ? { industryFocus: industries } : {}),
       ...(preview ? { pricePreview: preview } : {}), savedSources: historySources(a.savedSources),
     } };
 }

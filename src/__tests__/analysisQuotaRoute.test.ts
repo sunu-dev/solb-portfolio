@@ -728,6 +728,30 @@ describe('assistant evidence routing', () => {
     expect(state.claude).not.toHaveBeenCalled();
     expect(state.rows).toHaveLength(0);
   });
+  it('returns the observed sector window and streams both the daily and cumulative comparisons', async () => {
+    const week = { symbol: '091160.KS', label: 'KODEX 반도체 ETF', day: '2026-10-05', baselineDay: '2026-09-28',
+      at: new Date(NOW).toISOString(), price: 9600, changePercent: -4, currency: 'KRW', sessionState: 'intraday' };
+    const daily = { ...week, baselineDay: '2026-10-02', changePercent: 2 };
+    state.evidence.mockResolvedValue({ version: 1, symbol: '^KS11', period: '5d', checkedAt: week.at, comparisons: [], gaps: [],
+      price: week, industryFocus: ['semiconductors'], otherWindow: { period: '1d', reference: 'latest', price: daily },
+      evidence: [{ id: 'P1', kind: 'price', title: week.label, text: '최근 5거래일에 하락했다.', url: 'https://example.com/price', publisher: '모의 시세', publishedAt: week.at, checkedAt: week.at }] });
+    state.claude.mockResolvedValue({ ...report, text: JSON.stringify({ ...JSON.parse(report.text), keyAdvice: [],
+      currentStatus: '국내 반도체 ETF는 오늘 전 거래일보다 올랐고 최근 다섯 거래일 누적으로 내렸어요. 왜 내렸는지는 확인하지 못했어요.' }),
+      finishReason: 'STOP', usage: {}, provider: 'claude', model: 'claude-haiku-5-5' });
+    const req = request('POST', { questionId: 'ask-joobi', questionConsent: true, questionText: '반도체는 왜 이렇게 떨어지는 거야?',
+      symbol: 'GENERAL', questionMarket: 'kr', questionPeriod: '1d' });
+    req.headers.set('Accept', 'application/x-ndjson');
+    const events = (await (await POST(req)).text()).trim().split('\n').map(line => JSON.parse(line));
+    const preview = events.find(event => event.type === 'preview')?.preview;
+    const result = events.at(-1);
+    expect(result, JSON.stringify(result?.body)).toMatchObject({ type: 'result', status: 200,
+      body: { subject: { market: 'kr', period: '5d', industryFocus: ['semiconductors'] },
+        report: { assistantEvidence: { period: '5d', price: week, otherWindow: { period: '1d', price: daily } } } } });
+    expect(preview).toMatchObject({ baselineDay: week.baselineDay, day: week.day,
+      prices: [{ symbol: week.symbol, changePercent: -4 }], otherWindow: { symbol: daily.symbol, baselineDay: daily.baselineDay, day: daily.day, changePercent: 2 } });
+    expect(state.evidence).toHaveBeenCalledWith('^KS11', '1d', false, 'latest', ['semiconductors']);
+    expect(state.rows).toHaveLength(1);
+  });
   it('routes a bounded follow-up through fresh evidence and never audits the conversation', async () => {
     state.evidence.mockResolvedValue({ version: 1, symbol: 'MU', period: '5d', checkedAt: new Date(NOW).toISOString(), comparisons: [], gaps: [],
       evidence: [{ id: 'P1', kind: 'price', title: '마이크론', text: 'SERVER_PRICE_EVIDENCE', url: 'https://finance.yahoo.com', publisher: 'Yahoo', publishedAt: new Date(NOW).toISOString(), checkedAt: new Date(NOW).toISOString() }] });

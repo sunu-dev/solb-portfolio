@@ -1,5 +1,5 @@
 import { followUpMarket } from './assistantFollowUp';
-import { mentionedPricePeriod } from './assistantPeriod';
+import { mentionedPricePeriod, questionPriceWindows } from './assistantPeriod';
 import { resolveCompanyResearch } from './assistantCompanyResearch';
 import snapshot from '../../public/stock-catalog.json';
 import { STOCK_KR } from '@/config/constants';
@@ -37,8 +37,11 @@ export function mentionedAssistantStocks(text: string) {
 }
 function mentionedIndustries(text: string): AssistantIndustry[] {
   const focus: AssistantIndustry[] = [];
-  const shortChipQuestion = /^(?:(?:그럼|그러면|이번엔)\s*)?(?:(?:국내|한국|미국)\s*)?반도체(?:는|도)(?:요|\s*어때(?:요)?)?[?!？.\s]*$/.test(text.trim());
-  if (shortChipQuestion || (/반도체(?:는|가|도|가요)?(?:\s|$)/.test(text) && /떨어|내려|하락|급락|올라|오르|상승|반등|빠지|빠졌/.test(text)) || /반도체\s*(?:주|업종|기업|회사)|\b(?:semiconductor|chip)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('semiconductors');
+  // An industry may be the subject of a status question even without a direction verb.
+  const chipSubject = /(?:^|[\s,?]|한국|국내|미국)반도체(?:은|는|가|도|만|쪽|주|업종|섹터|기업|회사|\s|$)/.test(text)
+    && !/반도체(?:가|는|란)?\s*(?:뭐(?:야|예요)|무슨\s*뜻|무엇|어떻게\s*만)/.test(text)
+    && /어때|어떤|흐름|상황|분위기|밀리|밀려|밀렸|뛰|움직|힘을\s*못|떨어|내려|하락|급락|올라|오르|상승|반등|빠지|빠졌|(?:는|도)[?!？.\s]*$/.test(text);
+  if (chipSubject || /반도체\s*(?:주|업종|섹터|기업|회사)|\b(?:semiconductor|chip)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('semiconductors');
   if (/기술주|기술\s*업종|정보기술\s*(?:주|업종)|\bIT\s*(?:주|업종)|\b(?:tech|technology)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('technology');
   return focus;
 }
@@ -57,13 +60,14 @@ export function resolveAssistantSubject(question: AssistantQuestion): { question
     const listedSymbol = symbols.has(companyResearch.id) ? companyResearch.id : undefined;
     return { question: { ...question, companyResearch, symbol: listedSymbol, market: listedSymbol ? /\.K[SQ]$/.test(listedSymbol) ? 'kr' : 'us' : undefined, sessionReference: undefined, industryFocus: undefined }, candidates: [] };
   }
-  const reference = (text: string): AssistantSessionReference | undefined => /어제/.test(text) ? 'previous' : mentionedPricePeriod(text) ? 'latest' : undefined;
+  const windows = questionPriceWindows(question.text);
+  const reference = (text: string): AssistantSessionReference | undefined => questionPriceWindows(text).primary?.reference ?? (mentionedPricePeriod(text) ? 'latest' : undefined);
   // Current words override prior relative choices. Earlier generated answers
   // are never date selectors; history carries only a validated relative choice,
   // not a claimed trading date, after the original question leaves the window.
-  const sessionReference = reference(question.text) ?? [...(question.history ?? [])].reverse().map(turn => reference(turn.question) ?? turn.sessionReference).find(Boolean) ?? 'latest';
+  const sessionReference = windows.primary?.reference ?? (mentionedPricePeriod(question.text) ? 'latest' : undefined) ?? [...(question.history ?? [])].reverse().map(turn => reference(turn.question) ?? turn.sessionReference).find(Boolean) ?? 'latest';
   question = { ...question, sessionReference };
-  const period = mentionedPricePeriod(question.text) ?? question.history?.at(-1)?.period ?? question.period;
+  const period = windows.primary?.period ?? mentionedPricePeriod(question.text) ?? question.history?.at(-1)?.period ?? question.period;
   const inheritedMarket = [...(question.history ?? [])].reverse().map(turn => turn.market ?? mentionedMarket(turn.question)).find(Boolean) ?? (question.symbol ? /\.K[SQ]$/.test(question.symbol) ? 'kr' : 'us' : question.market);
   const explicitIndustries = mentionedIndustries(question.text);
   let industryFocus: AssistantIndustry[] = [];

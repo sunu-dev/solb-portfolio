@@ -76,6 +76,21 @@ describe('history payload and date presentation', () => {
     const saved = historyAnswer({ ...answer, qualityReceipt: 'sensitive', savedSources: [{ title:'bad',url:'javascript:alert(1)' },{title:'ok',url:'https://example.com/news'}] });
     expect(saved).not.toHaveProperty('qualityReceipt'); expect(saved.savedSources).toEqual([{title:'ok',url:'https://example.com/news'}]);
   });
+  it('restores the verified sector, selected period and both price windows after saving the final response', () => {
+    const week = { symbol: '091160.KS', label: 'KODEX 반도체', baselineDay: '2026-11-20', day: '2026-11-27',
+      at: '2026-11-27T06:30:00Z', sessionState: 'closed' as const, currency: 'KRW', price: 9600, changePercent: -4 };
+    const daily = { ...week, baselineDay: '2026-11-26', changePercent: 2 };
+    const saved = historyAnswer({ ...answer, period: '5d', market: 'kr', industryFocus: ['semiconductors'],
+      assistantEvidence: { version: 1, checkedAt: week.at, symbol: '^KS11', period: '5d', price: week, comparisons: [],
+        otherWindow: { period: '1d', reference: 'latest', price: daily }, evidence: [], gaps: [] } });
+    const databaseRow = { id, seq: 1, context: row.context, created_at: row.createdAt, answer: saved };
+    const restored = parseHistoryTurn(databaseRow)?.answer;
+    expect(restored).toMatchObject({ period: '5d', industryFocus: ['semiconductors'], pricePreview: {
+      baselineDay: week.baselineDay, day: week.day, prices: [{ symbol: week.symbol, changePercent: -4 }],
+      otherWindow: { symbol: daily.symbol, baselineDay: daily.baselineDay, day: daily.day, changePercent: 2 } } });
+    expect(restored).not.toHaveProperty('assistantEvidence');
+    expect(parseHistoryTurn({ ...databaseRow, answer: { ...saved, industryFocus: ['unknown'] } })?.answer.industryFocus).toBeUndefined();
+  });
   it('rejects invalid restored answers instead of crashing the transcript', () => {
     const raw = { id, seq: 1, context:row.context, created_at: row.createdAt, answer };
     expect(parseHistoryTurn(raw)?.answer.question).toBe(answer.question);
