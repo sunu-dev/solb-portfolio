@@ -1,5 +1,6 @@
 import type { CompanyResearch } from './assistantCompanyResearch';
 import { repeatedAssistantDetails } from './assistantRepeatedDetails';
+import { withoutQuestionHeading } from './answerParagraphs';
 /** Public evidence contract. No account information or generated text is evidence. */
 import type { AssistantSessionSelection } from './assistantSession';
 import { usCalendarDay } from '@/config/usTradingCalendar';
@@ -32,6 +33,8 @@ export const ASSISTANT_PERIOD_LABELS: Record<AssistantPeriod, string> = { '1d': 
 export interface AssistantEvidence {
   id: string; scope?: 'company' | 'industry' | 'market'; timing?: 'before-price' | 'after-price'; kind: 'price' | 'headline' | 'publication' | 'reference' | 'article'; title: string; text: string;
   url: string; publisher: string; publishedAt: string; checkedAt: string;
+  /** Publisher clock when independently available alongside the publication date. */
+  publishedInstant?: string;
 }
 export interface PriceComparison {
   symbol: string; label: string; day: string; baselineDay: string; at: string;
@@ -39,7 +42,11 @@ export interface PriceComparison {
   timeBasis?: 'retrieval';
   sessionState?: 'intraday' | 'closed' | 'unknown';
 }
+export interface ReportedPriceMove { symbol: string; day: string; sourceId: string; passage: string }
 export interface AssistantEvidencePacket {
+  /** Short, attributed excerpt selected by the server before article bodies are removed. */
+  reportedMove?: ReportedPriceMove;
+  otherReportedMove?: ReportedPriceMove;
   companyResearch?: CompanyResearch;
   version: 1; symbol: string; period: AssistantPeriod; checkedAt: string; subjectName?: string;
   otherWindow?: { period: AssistantPeriod; reference: 'previous' | 'latest'; price: PriceComparison };
@@ -208,7 +215,7 @@ const sourceMarker = /([ \t]*)(\[[APNMDFR]\d+(?:\s*[,·]\s*[APNMDFR]\d+)*\]|\([A
 const undatedSourceAside = /(^|[.!?。]\s+|\n+)\[?([APNMDFR]\d+)\]?(?:은|는)\s*(?:날짜|게시일|발행일)(?:가|이)?\s*없는\s*(?:공식\s*)?(?:회사|기업|제품)\s*소개(?:\s*자료)?(?:라서?|이므로)\s*(?:사업|기업|제품)\s*설명에만\s*(?:써요|사용해요|참고해요|썼어요|사용했어요|참고했어요)\.(?=\s|$)/g;
 
 /** Public source links retain their IDs; visible prose uses a grammatical source name when the ID was the subject. */
-export function cleanAssistantAnswer(report: Record<string, unknown>, packet?: AssistantEvidencePacket): Record<string, unknown> {
+export function cleanAssistantAnswer(report: Record<string, unknown>, packet?: AssistantEvidencePacket, question?: string): Record<string, unknown> {
   const sources = new Map(packet?.evidence.map(e => [e.id, e]) ?? []);
   const clean = (value: unknown) => {
     if (typeof value !== 'string') return value;
@@ -226,7 +233,8 @@ export function cleanAssistantAnswer(report: Record<string, unknown>, packet?: A
       return space + label + (vowelParticle[particle] ?? particle);
     }).replace(/\n{3,}/g, '\n\n').trim();
   };
-  const currentStatus = clean(report.currentStatus);
+  const currentStatus = clean(question && typeof report.currentStatus === 'string'
+    ? withoutQuestionHeading(report.currentStatus, question) : report.currentStatus);
   const advice = Array.isArray(report.keyAdvice) ? report.keyAdvice.map(clean) : report.keyAdvice;
   const insights = Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => ({ ...item, text: clean(item.text) })) : report.assistantInsights;
   const repeated = typeof currentStatus === 'string' ? repeatedAssistantDetails(currentStatus, sources) : undefined;

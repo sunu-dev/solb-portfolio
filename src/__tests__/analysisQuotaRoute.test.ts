@@ -785,6 +785,7 @@ describe('assistant evidence routing', () => {
     const preview = events.find(event => event.type === 'preview');
     // Only server price facts travel early: no article text and no generated prose.
     expect(preview.preview).toEqual({ day: '2026-10-05', baselineDay: '2026-10-02', sessionState: 'closed',
+      period: '1d', marketZone: 'America/New_York', answerDay: '2026-10-04',
       prices: [{ symbol: 'MU', label: '마이크론', changePercent: -3.2 }, { symbol: '^GSPC', label: '미국 대형주 시장(S&P 500)', changePercent: -0.4 }] });
     expect(events.findIndex(event => event.type === 'preview')).toBeLessThan(events.findIndex(event => event.type === 'result'));
     expect(events.at(-1)).toMatchObject({ type: 'result', status: 200 });

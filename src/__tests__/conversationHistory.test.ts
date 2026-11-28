@@ -72,6 +72,40 @@ describe('personal history boundary', () => {
   });
 });
 describe('history payload and date presentation', () => {
+  it('restores the original contextual questions in order with the conclusion intact', () => {
+    const first = 'ETF 가격은 어떻게 정해져요?', second = '거래량은 어디에서 봐요?';
+    const followUps = [`  ${first} `, first, '긴'.repeat(81), second, '다음에 볼 자료는요?'];
+    const original = { ...answer, followUps, conclusion: { desc: '장중 가격은 기준가와 달라질 수 있어요.' } };
+    const saved = historyAnswer(original);
+    expect(saved.followUps).toEqual([first, second]);
+    const dbRow = { id, seq: 1, context: row.context, created_at: row.createdAt, answer: saved };
+    expect(parseHistoryTurn(dbRow)?.answer).toMatchObject({ followUps: [first, second], conclusion: original.conclusion });
+    const dirty = [null, {}, '', 'A', `단어${String.fromCharCode(0)}`, '긴'.repeat(81), first, first, second, '세 번째 질문'];
+    expect(parseHistoryTurn({ ...dbRow, answer: { ...saved, followUps: dirty } })?.answer.followUps).toEqual([first, second]);
+  });
+  it('reads older or malformed optional question fields without inventing suggestions or dropping the answer', () => {
+    const dbRow = { id, seq: 1, context: row.context, created_at: row.createdAt };
+    for (const field of [{}, { followUps: null }, { followUps: '질문' }, { followUps: [''] }]) {
+      const restored = parseHistoryTurn({ ...dbRow, answer: { ...answer, ...field } })?.answer;
+      expect(restored?.currentStatus).toBe(answer.currentStatus);
+      expect(restored).not.toHaveProperty('followUps');
+    }
+    expect(historyAnswer(answer)).not.toHaveProperty('followUps');
+  });
+  it('stores matching article and metadata links once, and cleans old rows before the 20-source limit', () => {
+    const url = 'https://example.org/story';
+    const title = '시선AI의 계약';
+    const info = { id: 'a', kind: 'article' as const, scope: 'company' as const, url, title, publisher: '금융신문', text: '', publishedAt: '', checkedAt: '' };
+    const saved = historyAnswer({ ...answer,
+      assistantEvidence: { version: 1, period: '1d', symbol: 'GENERAL', checkedAt: '', comparisons: [], evidence: [info], gaps: [] },
+      _meta: { generatedAt: '', dataSources: [], sourceDetails: [{ url: 'https://EXAMPLE.ORG:443/story', name: title, provider: info.publisher, retrievedAt: '' }] },
+    });
+    expect(saved.savedSources).toEqual([{ title, url }]);
+    const terms = Array.from({ length: 20 }, (_, index) => ({ title: `용어 ${index + 1}`, url }));
+    const savedSources = [...Array(20).fill({ title, url }), ...terms];
+    const oldRow = { id, seq: 1, context: row.context, created_at: row.createdAt, answer: { ...saved, savedSources } };
+    expect(parseHistoryTurn(oldRow)?.answer.savedSources).toEqual([{ title, url }, ...terms.slice(0, 19)]);
+  });
   it('does not store quality receipts, model metadata, or unsafe source URLs', () => {
     const saved = historyAnswer({ ...answer, qualityReceipt: 'sensitive', savedSources: [{ title:'bad',url:'javascript:alert(1)' },{title:'ok',url:'https://example.com/news'}] });
     expect(saved).not.toHaveProperty('qualityReceipt'); expect(saved.savedSources).toEqual([{title:'ok',url:'https://example.com/news'}]);

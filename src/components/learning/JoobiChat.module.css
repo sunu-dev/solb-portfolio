@@ -1,23 +1,15 @@
-/* Quiet reading surface; the selected Joobi character is the decorative accent.
-   Palette comes from the existing white/slate/red brand tokens, including dark mode. */
+/* Space the exchange by speaker. The only filled message belongs to the reader. */
 .panel { max-width:760px; margin-top:16px; border:1px solid var(--border-light); border-radius:24px; background:var(--surface); overflow:hidden; }
-.header { display:flex; align-items:center; gap:12px; padding:20px 24px; border-bottom:1px solid var(--border-light); }
-.header h2 { margin:0; font-size:19px; font-weight:700; letter-spacing:-.04em; }
-.header p { margin:3px 0 0; color:var(--text-secondary); font-size:12px; }
-.header button { margin-left:auto; }
-.chat { --chat-control-radius:12px; --chat-input-radius:18px; --chat-body-size:16px; --chat-label-size:12px; --chat-touch-size:44px; position:relative; display:flex; flex-direction:column; min-width:0; font-family:var(--font-ui); }
+.chat { --chat-bubble:color-mix(in srgb,var(--surface) 88%,#5892c0); --chat-gutter:clamp(20px,5.5%,34px); --chat-control-radius:12px; --chat-input-radius:18px; --chat-body-size:16px; --chat-label-size:12px; --chat-touch-size:44px; position:relative; display:flex; flex-direction:column; min-width:0; font-family:var(--font-ui); }
 .embedded { flex:1; min-height:0; height:100%; overflow:hidden; }
-.transcript { min-width:0; box-sizing:border-box; padding:0 24px 20px; }
+.transcript { min-width:0; box-sizing:border-box; padding:0 var(--chat-gutter) 20px; }
 .embedded .transcript { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
 .context { padding:14px 0; border-bottom:1px solid var(--border-light); }
 .context summary { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-height:44px; cursor:pointer; list-style:none; font-size:12px; color:var(--text-secondary); }
 .context summary::-webkit-details-marker { display:none; }
-.contextMeta { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; flex:1; min-width:0; }
 .subject { display:inline-flex; align-items:center; gap:6px; max-width:100%; color:var(--text-primary); font-size:14px; font-weight:650; overflow-wrap:anywhere; }
 .subject svg { flex-shrink:0; }
 .periodTag { display:inline-flex; padding:4px 8px; background:var(--bg-subtle); border-radius:6px; color:var(--text-secondary); font-size:11px; }
-.settingsLabel { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:var(--chat-touch-size); padding:0 8px; margin-left:auto; color:var(--text-body); font-weight:550; }
-.context[open] .settingsLabel svg { transform:rotate(180deg); }
 .settings { display:grid; gap:24px; margin:0; padding:0; border-radius:var(--chat-control-radius); background:var(--bg-subtle); }
 .settings label,.optionField > span { display:block; margin-bottom:8px; font-size:var(--chat-label-size); font-weight:550; color:var(--text-secondary); }
 .selectWrap { position:relative; }
@@ -28,21 +20,19 @@
 .segments button[aria-pressed="true"] { background:var(--brand-fill); color:var(--on-brand-fg); font-weight:650; }
 .segments button[aria-pressed="false"]:hover { background:var(--bg-subtle); color:var(--text-primary); }
 .settingsNote { grid-column:1/-1; margin:0; font-size:12px; color:var(--text-secondary); line-height:1.7; }
-.welcome { display:flex; align-items:flex-start; gap:14px; padding:24px 0 12px; }
-.welcome h3 { margin:3px 0 8px; font-size:19px; font-weight:650; letter-spacing:-.04em; line-height:1.5; overflow-wrap:anywhere; }
+.welcome { display:flex; flex-direction:column; align-items:flex-start; gap:14px; padding:clamp(28px,7vh,64px) 0 24px; }
+.welcome h3 { max-width:14em; margin:0 0 9px; font-size:clamp(24px,1.4rem + .5vw,30px); font-weight:630; letter-spacing:-.055em; line-height:1.38; word-break:keep-all; overflow-wrap:anywhere; }
 .welcome p { margin:0; color:var(--text-body); font-size:14px; line-height:1.8; }
-/* 질문 제안: 첫 화면의 예시와 답변 뒤 이어 묻기가 같은 줄 모양을 쓴다.
-   너비가 제각각인 회색 상자 대신 폭을 맞춘 흰 줄로 쌓고, 누를 수 있다는 표시는 오른쪽 화살표 하나만 둔다. */
+/* Keep suggested questions legible as complete sentences, including longer follow-ups. */
 .suggestions { display:grid; gap:8px; padding:12px 0 16px; }
-.suggestionsLabel { margin:0 0 2px; color:var(--text-secondary); font-size:12px; line-height:1.6; }
-.suggestion { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:52px; box-sizing:border-box; padding:12px 12px 12px 16px; border:1px solid var(--border-strong); border-radius:14px; background:var(--surface); color:var(--text-primary); font:inherit; font-size:15px; line-height:1.5; letter-spacing:-.01em; text-align:left; cursor:pointer; transition:background-color 120ms ease; }
+.suggestion { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:46px; box-sizing:border-box; padding:10px 0; border:0; border-bottom:1px solid var(--border-light); background:transparent; color:var(--text-primary); font:inherit; font-size:15px; line-height:1.5; letter-spacing:-.01em; text-align:left; cursor:pointer; transition:background-color 120ms ease; }
 .suggestion > span { min-width:0; overflow-wrap:anywhere; }
 .suggestion svg { flex-shrink:0; color:var(--text-tertiary); }
 .suggestion:hover:not(:disabled),.suggestion:active:not(:disabled) { background:var(--bg-subtle); }
 @media(prefers-reduced-motion:reduce) { .suggestion { transition:none; } }
-.thread { padding-top:12px; }
+.thread { padding-top:22px; }
 .turn { margin-bottom:28px; scroll-margin-top:80px; }
-.userMessage { width:fit-content; max-width:85%; margin:0 0 24px auto; padding:12px 16px; background:var(--brand-fill); color:var(--on-brand-fg); border-radius:18px 18px 4px 18px; font-size:15px; line-height:1.8; white-space:pre-wrap; overflow-wrap:anywhere; }
+.userMessage { width:fit-content; max-width:86%; margin:0 0 26px auto; padding:12px 17px; background:var(--chat-bubble); color:var(--text-primary); border-radius:22px 22px 5px 22px; font-size:15px; font-weight:510; letter-spacing:-.018em; line-height:1.58; white-space:pre-wrap; word-break:keep-all; overflow-wrap:anywhere; }
 .assistantLabel { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:13px; font-weight:650; }
 .chat .response { margin:0; border:0; padding:0; min-width:0; font-size:var(--chat-body-size); }
 .response > p:first-of-type { margin-top:0; }
@@ -52,21 +42,8 @@
 .resetRow { display:flex; justify-content:flex-end; margin-bottom:12px; }
 .sessionNote { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:8px 0; font-size:12px; color:var(--text-secondary); }
 .sessionNote button { min-height:40px; background:none; border:0; color:var(--text-secondary); font:inherit; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
-.continueActions { display:flex; flex-wrap:wrap; gap:8px; padding-bottom:8px; }
-.continueActions button { min-height:44px; padding:8px 16px; border:0; border-radius:999px; background:var(--bg-subtle); color:var(--text-body); font:inherit; font-size:13px; font-weight:550; cursor:pointer; }
-.continueActions button:hover:not(:disabled) { color:var(--text-primary); }
 .waiting { display:flex; align-items:center; gap:10px; padding:4px 0 24px; color:var(--text-body); font-size:14px; }
 .waitingWithFacts { padding-bottom:12px; }
-/* 설명보다 먼저 읽는 숫자: 서버가 확인한 등락률. 기다리는 동안과 답변 맨 위에서 같은 모양을 쓴다. */
-.priceStrip { margin:0 0 16px; padding:4px 16px 12px; border-radius:14px; background:var(--bg-subtle); }
-.priceStrip dl { margin:0; }
-.priceStrip dl > div { display:flex; align-items:baseline; justify-content:space-between; gap:16px; padding:10px 0; }
-.priceStrip dl > div + div { border-top:1px solid var(--border-strong); }
-.priceStrip dt { min-width:0; color:var(--text-primary); font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
-.priceStrip dd { flex-shrink:0; margin:0; font-size:16px; font-weight:650; line-height:1.5; font-variant-numeric:tabular-nums; }
-.priceStrip dd[data-direction=down] { color:var(--color-loss); }
-.priceStrip dd[data-direction=up] { color:var(--color-gain); }
-.priceStrip > p { margin:2px 0 0; color:var(--text-secondary); font-size:12px; line-height:1.6; }
 .dots { display:inline-flex; gap:4px; margin-left:4px; }
 .dots i { width:5px; height:5px; border-radius:50%; background:var(--text-secondary); animation:thinking 1.4s ease-in-out infinite; }
 .dots i:nth-child(2) { animation-delay:.18s; }
@@ -82,13 +59,15 @@
 .selectedSubject { display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin:0 0 8px; font-size:12px; color:var(--text-secondary); }
 .selectedSubject strong { max-width:100%; overflow-wrap:anywhere; color:var(--text-primary); font-weight:550; }
 .consentNote { margin:9px 2px 5px; font-size:11px; line-height:1.7; color:var(--text-secondary); }
-.inputBox { display:flex; align-items:flex-end; gap:8px; min-width:0; box-sizing:border-box; border:1px solid var(--border-strong); background:var(--bg-subtle); border-radius:var(--chat-input-radius); padding:8px; }
-.inputBox:focus-within { border-color:var(--text-secondary); }
+.inputBox { display:flex; align-items:flex-end; gap:8px; min-width:0; box-sizing:border-box; border:1px solid transparent; background:color-mix(in srgb,var(--surface) 94%,var(--text-primary)); border-radius:24px; padding:4px 6px 4px 13px; }
+.inputBox:focus-within { border-color:var(--text-secondary); background:var(--surface); }
 .inputBox textarea { display:block; width:100%; box-sizing:border-box; padding:4px; border:0; outline:none; background:transparent; color:var(--text-primary); font:inherit; font-size:16px; line-height:1.7; resize:none; height:44px; min-height:44px; max-height:112px; overflow-y:auto; }
 .inputBox textarea:focus-visible { outline:none; }
 .inputBox textarea { flex:1; min-width:0; padding:8px 4px; line-height:1.5; }
-.inputFooter { display:flex; flex-shrink:0; align-items:center; }
-.quotaNote { margin:0; font-size:12px; line-height:1.5; color:var(--text-secondary); }
+@supports (field-sizing:content) {
+  .inputBox textarea { height:auto; field-sizing:content; }
+}
+.inputFooter { display:flex; flex-shrink:0; align-items:center; gap:6px; }
 .send.sendIcon { width:44px; padding:0; border-radius:50%; }
 .send { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:10px 14px; border:0; border-radius:12px; font:inherit; font-weight:650; font-size:14px; background:var(--brand-fill); color:var(--on-brand-fg); cursor:pointer; }
 .stop { min-height:44px; padding:10px 14px; border:1px solid var(--border-strong); border-radius:12px; background:var(--surface); color:var(--text-primary); font:inherit; font-size:13px; cursor:pointer; }
@@ -113,11 +92,9 @@
 .chat button:disabled { opacity:.5; cursor:default; }
 @media(max-width:600px) {
   .panel { border-radius:18px; }
-  .header { padding:16px; }
-  .transcript { min-width:0; box-sizing:border-box; padding:0 16px 12px; }
+  .transcript { min-width:0; box-sizing:border-box; padding:0 var(--chat-gutter) 12px; }
   .composer { padding:12px 16px max(8px,env(safe-area-inset-bottom,0px)); }
-  .welcome { gap:10px; padding-top:24px; }
-  .welcome h3 { font-size:19px; }
+  .welcome { gap:12px; }
     .chat .response { padding-left:0; }
   .userMessage { max-width:90%; }
 }
@@ -129,7 +106,8 @@
   .context { padding:0; }
   .context summary { min-height:40px; }
   .periodTag { display:none; }
-  .welcome { padding-top:12px; }
+  .welcome { flex-direction:row; align-items:center; padding:12px 0 6px; }
+  .welcome > span { max-width:42px; max-height:42px; }
   .quickStocks { margin-bottom:6px; }
   .quickStocks > span { display:none; }
   .stockChoices { padding-bottom:2px; }
@@ -152,11 +130,8 @@
 .embedded .readingArea { display:flex; flex-direction:column; flex:1; min-height:72px; overflow:hidden; background:var(--surface); }
 .embedded .readingArea .transcript { padding-bottom:12px; scroll-padding-block:12px; scrollbar-width:thin; }
 .transcript:focus-visible { outline:2px solid var(--text-secondary); outline-offset:-3px; }
-.embedded .composer { border-top:1px solid var(--border-strong);  }
-.scrollRail { position:absolute; top:8px; right:3px; bottom:8px; width:3px; border-radius:3px; background:var(--border-light); pointer-events:none; }
-.scrollRail span { position:absolute; width:100%; border-radius:3px; background:var(--text-secondary); opacity:.65; }
-.scrollCue { position:static; flex-shrink:0; align-self:center; margin:0 auto; display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; max-width:calc(100% - 32px); white-space:nowrap; padding:8px 14px; border:0; border-radius:8px; background:var(--surface); color:var(--text-secondary); font:inherit; font-size:12px; cursor:pointer; }
-.pointUp { transform:rotate(180deg); }
+.embedded .composer { border-top:1px solid var(--border-light); }
+.scrollCue { position:absolute; bottom:8px; align-self:center; display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:8px 14px; border:1px solid var(--border-strong); border-radius:24px; background:var(--surface); color:var(--text-body); font:inherit; font-size:13px; cursor:pointer; }
 
 /* Answer details use the chat type/spacing scale; never inherit the old learning-page cards. */
 .muted { color:var(--text-secondary); font-size:12px; line-height:1.7; }
@@ -187,8 +162,11 @@
 .sourceList { padding:0; margin:8px 0; list-style:none; }
 .sourceList li { margin:0; padding:10px 0; border-bottom:1px solid var(--border-light); font-size:13px; line-height:1.7; }
 .sourceList a { display:inline-flex; align-items:center; min-height:44px; }
-.followUps { display:grid; gap:8px; margin:20px 0 16px; }
-.followUps p { margin:0 0 4px; }
+.followUps { margin:0 0 4px; }
+.followUpLabel { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; }
+.followUpLabel h4 { margin:0; color:var(--text-body); font-size:13px; font-weight:650; }
+.followUpLabel p { margin:0; color:var(--text-secondary); font-size:12px; line-height:1.5; }
+.otherQuestions > summary { gap:8px; width:fit-content; min-height:var(--chat-touch-size); color:var(--text-secondary); font-size:13px; }
 
 /* Failed sends remain readable while the next draft stays in the composer. */
 .failedNote { margin:-12px 0 20px; font-size:12px; line-height:1.7; color:var(--text-secondary); text-align:right; }
@@ -198,11 +176,6 @@
 
 /* The scope stays visible; options replace the reading surface instead of shrinking it. */
 .surface { display:flex; flex:1; flex-direction:column; min-height:0; min-width:0; }
-.contextBar { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; flex-shrink:0; padding:6px 24px; border:0; border-bottom:1px solid var(--border-light); background:var(--surface); text-align:left; font:inherit; cursor:pointer; }
-.contextBar:hover { background:var(--bg-subtle); }
-.contextBar .contextMeta { gap:3px 8px; }
-.contextBar .settingsLabel { font-size:12px; padding:0; }
-.contextBar .periodTag { padding:0; background:transparent; }
 .optionsBackdrop { position:absolute; inset:0; z-index:3; background:var(--surface); }
 .optionsPanel { display:flex; flex-direction:column; height:100%; min-height:0; background:var(--surface); outline:none; }
 .optionsPanel > header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 20px; border-bottom:1px solid var(--border-light); }
@@ -220,31 +193,37 @@
 .privacyCopy p { margin:0 0 20px; }
 .composerInfo { margin-top:4px; }
 .composerInfo > p { margin:2px 0 0; font-size:12px; line-height:1.6; color:var(--text-secondary); }
-.composerMeta { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.composerMeta button { flex-shrink:0; min-height:44px; padding:4px; border:0; background:none; color:var(--text-secondary); font:inherit; font-size:12px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.composerMeta { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.composerMeta p { margin:0; color:var(--text-secondary); font-size:12px; line-height:1.5; }
+.composerMeta button { flex-shrink:0; min-height:32px; padding:4px; border:0; background:none; color:var(--text-secondary); font:inherit; font-size:12px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 .answerText p { margin:0 0 16px; }
-.scopeNote { padding:8px 12px; border-left:2px solid var(--border-strong); color:var(--text-secondary); font-size:12px; }
 @media(max-width:600px) {
- .contextBar { padding-inline:16px; }
- .contextBar .subject { font-size:14px; }
  .optionsBody { padding:20px 16px; }
  .optionsPanel > header,.optionsPanel > footer { padding-inline:16px; }
  .composer { padding-top:10px; padding-bottom:max(8px,env(safe-area-inset-bottom,0px)); }
 }
 @container joobi-chat (max-height:480px) {
- .contextBar { min-height:48px; padding-block:2px; }
- .contextBar .periodTag { display:inline; }
- .contextBar .settingsLabel { min-height:44px; }
  .optionsBody { padding-block:12px; }
  .optionsPanel > header { padding-block:4px; }
  .optionsPanel > footer { padding-block:6px; }
 }
 
-/* 첫 대화 제안: 메뉴 카드 대신 작고 부드러운 말풍선. 후속 질문 목록은 기존 표현 유지. */
-.starterBubble { display:flex; align-items:center; gap:10px; justify-self:end; width:fit-content; max-width:100%; min-height:48px; box-sizing:border-box; padding:13px 18px; border:1px solid transparent; border-radius:20px 20px 6px 20px; background:var(--brand-accent-light); color:var(--text-primary); font:inherit; font-size:15px; line-height:1.6; text-align:left; cursor:pointer; transition:background-color 120ms ease; }
-.starterBubble + .starterBubble { background:var(--brand-accent-light); }
+/* A reader can pick a question and then edit it in the composer. */
+.starterBubble { display:flex; align-items:center; justify-content:space-between; gap:16px; width:100%; min-height:48px; padding:10px 0; border:0; border-bottom:1px solid var(--border-light); background:transparent; color:var(--text-primary); font:inherit; font-size:15px; line-height:1.6; text-align:left; cursor:pointer; }
 .starterBubble > span { min-width:0; overflow-wrap:anywhere; }
 .starterBubble > svg { flex-shrink:0; color:var(--text-secondary); }
-.starterBubble:hover { background:var(--brand-accent-bg); border-color:var(--border-strong); }
-.starterBubble:active { background:var(--brand-primary-light); }
-@media(prefers-reduced-motion:reduce) { .starterBubble { transition:none; } }
+.starterBubble:hover { color:var(--text-body); background:var(--surface-hover); }
+
+.chatHeader { display:flex; align-items:center; gap:8px; flex-shrink:0; min-height:64px; padding:8px max(12px,calc(var(--chat-gutter) - 8px)) 8px var(--chat-gutter); border-bottom:1px solid var(--border-light); background:var(--surface); }
+.chatHeader button { border:0; background:transparent; color:var(--text-body); font:inherit; cursor:pointer; }
+.headerContext { display:grid; gap:3px; min-height:44px; min-width:0; align-content:center; justify-items:start; padding:2px 0; text-align:left; }
+.headerContext strong { color:var(--text-primary); font-family:'Joobi Sunflower',var(--font-ui); font-size:24px; font-weight:700; line-height:1; letter-spacing:-.035em; }
+.headerContext > span { font-size:12px; line-height:1.45; overflow-wrap:anywhere; color:var(--text-secondary); }
+.headerContext svg { display:inline-block; vertical-align:middle; }
+.chatHeader .historyButton,.chatHeader .closeChat { display:inline-flex; align-items:center; justify-content:center; min-height:44px; flex-shrink:0; padding:4px; }
+.chatHeader .historyButton { gap:5px; margin-left:auto; font-size:13px; }
+.chatHeader .closeChat { min-width:44px; }
+.headerContext + .closeChat { margin-left:auto; }
+.remaining { color:var(--text-secondary); font-size:12px; font-weight:600; white-space:nowrap; }
+.turnTime { margin:8px 0 0; font-size:12px; color:var(--text-secondary); }
+@container joobi-chat (max-height:480px) { .chatHeader { min-height:50px; padding-block:2px; } }

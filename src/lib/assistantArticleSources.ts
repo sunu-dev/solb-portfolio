@@ -9,6 +9,7 @@ import { recordAiCost, type AiCostEntry, type AiTokenUsage } from './aiCostLedge
 import { companyNewsIdentity, mentionsCompanyInEnglish } from './companyNewsIdentity';
 import { assessAssistantNews, newsCompanyMatches, newsEngineEnabled, uniqueNews } from './assistantNewsAssessment';
 import { fundProfile } from './fundExploration';
+import { quoteCutoff, sourceDay } from './joobiCitation';
 
 // Search sees only public stock identifiers and dates, never the question or conversation.
 // Publishers that disallow the provider's crawler are excluded; do not bypass their access restrictions.
@@ -191,8 +192,12 @@ export function fetchedArticleEvidence(blocks: ContentBlock[], packet: Assistant
     if (!scope) { reject?.('entity_rejected', { reason: 'entity_rejected', url: fetched.url.split(/[?#]/)[0], title, companyMatched: companyMatch, bodyChars: passages.length }); continue; }
     const clock = kr ? doc.source.data.match(/(?:기사입력|입력|등록|승인)[^\d\n]{0,25}(20\d{2})[.\-/년]\s*(\d{1,2})[.\-/월]\s*(\d{1,2})(?:일)?\s+(\d{1,2}):(\d{2})/) : undefined;
     const publishedTime = clock ? Date.parse(`${clock[1]}-${clock[2].padStart(2, '0')}-${clock[3].padStart(2, '0')}T${clock[4].padStart(2, '0')}:${clock[5]}:00+09:00`) : undefined;
+    const publishedInstant = publishedTime !== undefined && Number.isFinite(publishedTime) ? new Date(publishedTime).toISOString() : undefined;
+    const verifiedInstant = publishedInstant && sourceDay(publishedInstant, packet.symbol) === day ? publishedInstant : undefined;
+    const cutoff = packet.price && quoteCutoff(packet.price);
     sources.push({ id: `A${sources.length + 1}`, kind: 'article', scope,
-      ...(publishedTime !== undefined && Number.isFinite(publishedTime) && packet.price ? { timing: publishedTime > Date.parse(packet.price.at) ? 'after-price' as const : 'before-price' as const } : {}),
+      ...(verifiedInstant ? { publishedInstant: verifiedInstant } : {}),
+      ...(verifiedInstant && cutoff !== undefined ? { timing: Date.parse(verifiedInstant) > cutoff ? 'after-price' as const : 'before-price' as const } : {}),
       title, text: passages, url: fetched.url, publisher: publisherName(new URL(fetched.url).hostname),
       publishedAt: day, checkedAt: new Date(now).toISOString() });
     if (sources.length === 2) break;

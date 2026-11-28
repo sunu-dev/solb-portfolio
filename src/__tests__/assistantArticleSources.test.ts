@@ -31,7 +31,7 @@ it('accepts actual current fetched text but not model prose, stale or future art
     fetchBlock('https://www.m-i.kr/news/articleView.html?id=next', '2026-11-05'), fetchBlock('https://etoday.co.kr.evil.test/a'), fetchBlock('https://www.m-i.kr/a', '2026-11-04', '짧은 제목만'),
     { type: 'text', text: '기사를 읽었습니다. 출처 https://www.m-i.kr/new' } as ContentBlock];
   const result = fetchedArticleEvidence(blocks, packet, Date.parse('2026-11-04T08:00:00Z'));
-  expect(result).toHaveLength(1); expect(result[0]).toMatchObject({ kind: 'article', publishedAt: '2026-11-04', id: 'A1' });
+  expect(result).toHaveLength(1); expect(result[0]).toMatchObject({ kind: 'article', publishedAt: '2026-11-04', publishedInstant: '2026-11-04T06:45:00.000Z', timing: 'after-price', id: 'A1' });
   expect(result[0].text).toContain('실제 기업의 매출이나 주문');
 });
 it('does not mistake an event date for a publication date or duplicate an article', () => {

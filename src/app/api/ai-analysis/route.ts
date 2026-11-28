@@ -1,5 +1,5 @@
 import { companyResearchPacket } from '@/lib/assistantCompanyResearch';
-import { assessAssistantNews, newsAnswerIssue, newsEngineEnabled } from '@/lib/assistantNewsAssessment';
+import { assessAssistantNews, newsAnswerIssue, newsEngineEnabled, reportedMoveForDisplay } from '@/lib/assistantNewsAssessment';
 import { pricePreviewFromEvidence, joobiProgressResponse, type JoobiPreview, type JoobiProgress } from '@/lib/joobiProgress';
 import { randomUUID } from 'node:crypto';
 import { withAbortDeadline } from '@/lib/withAbortDeadline';
@@ -743,7 +743,7 @@ ${responseFormat}`;
         try {
           parsed = parseAnalysisResponse(result.text, Boolean(mentor), result.finishReason, chartFacts?.availableViews, assistantRequest);
           if (userQuestion) {
-            parsed = cleanAssistantAnswer(parsed, assistantEvidence);
+            parsed = cleanAssistantAnswer(parsed, assistantEvidence, userQuestion.text);
             parsedIssue = assistantReportIssue(parsed, assistantEvidence, true);
             // A parsed answer that fails a factual validator (an unverified percentage, an amount not in the
             // sources, a broken citation, a wrong shape) goes to the single bounded rewrite below instead of
@@ -775,7 +775,7 @@ ${responseFormat}`;
           let parsed: Record<string, unknown> | undefined;
           try {
             parsed = parseAnalysisResponse(response.text || '', Boolean(mentor), response.candidates?.[0]?.finishReason, chartFacts?.availableViews, assistantRequest);
-            if (userQuestion) parsed = cleanAssistantAnswer(parsed, assistantEvidence); if (userQuestion && !validAssistantReport(parsed, assistantEvidence, true)) { parsed = undefined; throw new InvalidAnalysisResponse(); }
+            if (userQuestion) parsed = cleanAssistantAnswer(parsed, assistantEvidence, userQuestion.text); if (userQuestion && !validAssistantReport(parsed, assistantEvidence, true)) { parsed = undefined; throw new InvalidAnalysisResponse(); }
           } catch (error) {
             if (!(error instanceof InvalidAnalysisResponse)) throw error;
             invalidResponse = true;
@@ -811,7 +811,7 @@ ${responseFormat}`;
 
     if (answer) {
       progress('validating');
-      if (userQuestion) answer.report = cleanAssistantAnswer(answer.report, assistantEvidence);
+      if (userQuestion) answer.report = cleanAssistantAnswer(answer.report, assistantEvidence, userQuestion.text);
       // Any factual issue keeps contextIssue set below, so this first answer is never delivered: it is
       // either replaced by a rewrite that passes every validator, or withheld without a charge.
       const factualIssue = userQuestion ? assistantReportIssue(answer.report, assistantEvidence, true) : undefined;
@@ -845,7 +845,7 @@ ${responseFormat}`;
             const repaired = await measure('repair', () => callClaudeAnalysis(assistantRepairPrompt(prompt, contextIssue), Boolean(mentor), Boolean(question), false, true, 'medium', repairModel));
             let accepted = false;
             try {
-              const parsed = cleanAssistantAnswer(parseAnalysisResponse(repaired.text, Boolean(mentor), repaired.finishReason, undefined, true), assistantEvidence);
+              const parsed = cleanAssistantAnswer(parseAnalysisResponse(repaired.text, Boolean(mentor), repaired.finishReason, undefined, true), assistantEvidence, userQuestion.text);
               if (validAssistantReport(parsed, assistantEvidence, true)) {
                 parsed.followUps = assistantFollowUps(parsed.followUps as string[]);
                 const checked = governAiAnalysisReport(parsed, { educationalQuestion: true });
@@ -870,9 +870,14 @@ ${responseFormat}`;
         await gate.finalize(502, code);
         return NextResponse.json({ success: false, code, error: assistantRequest ? '답변에 확인되지 않은 해석이 있어 표시하지 않았어요. 이용 횟수는 차감하지 않았어요.' : '차트 설명에 확인되지 않은 해석이 있어 표시하지 않았어요. 이용 횟수는 차감하지 않았어요.', remaining: Math.max(0, perUserLimit - userCount), dailyLimit: perUserLimit, tier, day }, { status: 502 });
       }
-      // Article passages are model inputs, not a republication of the publisher's body to the browser.
-      if (userQuestion && assistantEvidence) governedReport.assistantEvidence = { ...assistantEvidence,
-        evidence: assistantEvidence.evidence.map(e => (assistantEvidence.companyResearch || e.kind === 'article') ? { ...e, text: '답변 작성에 기사 본문을 참고했어요. 전체 내용은 원문에서 읽을 수 있어요.' } : e) };
+      // Keep full article bodies private. Each daily move can carry one verified excerpt.
+      if (userQuestion && assistantEvidence) {
+        const showReportedMoves = newsEngineEnabled() && assistantAsksForCause(userQuestion);
+        governedReport.assistantEvidence = { ...assistantEvidence,
+          reportedMove: showReportedMoves ? reportedMoveForDisplay(assistantEvidence) : undefined,
+          otherReportedMove: showReportedMoves ? reportedMoveForDisplay(assistantEvidence, true) : undefined,
+          evidence: assistantEvidence.evidence.map(e => (assistantEvidence.companyResearch || e.kind === 'article') ? { ...e, text: '답변 작성에 기사 본문을 참고했어요. 전체 내용은 원문에서 읽을 수 있어요.' } : e) };
+      }
       const finalReport = attachAiResultMeta(governedReport, 'ai-analysis', { symbol, aiProvider: answer.provider, aiModel: answer.model,
         sourceDetails: chart ? [{ name: '5분 가격 자료', provider: 'Yahoo Finance', retrievedAt: chartRetrievedAt ?? auditSnapshot.capturedAt, note: chart.sessionDate + ' 정규장 · 자료를 받은 구간만 포함' }] : [
           ...(assistantRequest ? assistantSources : [{ name: '시세', provider: '요청에 포함된 가격', retrievedAt: auditSnapshot.capturedAt, note: '응답 생성 시점의 실시간 가격을 뜻하지 않아요' }]),

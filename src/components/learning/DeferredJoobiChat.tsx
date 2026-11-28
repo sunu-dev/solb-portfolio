@@ -1,0 +1,32 @@
+'use client';
+
+import { useEffect, useState, type ComponentProps } from 'react';
+import { X } from 'lucide-react';
+import styles from './JoobiAssistantLauncher.module.css';
+
+type Chat = typeof import('./AskJoobi').default;
+type Props = ComponentProps<Chat> & { onClose: () => void };
+let ready: Chat | undefined;
+
+/** Keep the dismiss action available while the chat bundle is in flight, including on a full-screen phone. */
+export default function DeferredJoobiChat(props: Props) {
+  const [ChatView, setChatView] = useState(() => ready);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (ChatView) return;
+    let active = true;
+    void import('./AskJoobi').then(({ default: Chat }) => {
+      ready = Chat;
+      if (active) setChatView(() => Chat);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [ChatView]);
+
+  if (ChatView) return <ChatView {...props} />;
+  return <div className={styles.loadingHeader}>
+    <p role="status">{failed ? '질문창을 불러오지 못했어요. 잠시 후 다시 열어주세요.' : '질문 입력창을 열고 있어요.'}</p>
+    <button type="button" aria-label={props.embedded ? '주비 질문창 닫기' : '질문 접기'} onClick={props.onClose}>
+      <X size={21} aria-hidden="true" />
+    </button>
+  </div>;
+}

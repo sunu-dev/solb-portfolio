@@ -1,27 +1,57 @@
 import { ASSISTANT_INDUSTRIES, type AssistantIndustry } from './assistantEvidence';
 import type { ConversationAnswer } from './joobiConversation';
-import { parseJoobiPricePreview, pricePreviewFromEvidence } from './joobiProgress';
+import { parseJoobiPricePreview, pricePreviewFromEvidence, type JoobiPricePreview } from './joobiProgress';
+import { answerReportedMove, savedReportedMove, sourceUrl } from './joobiCitation';
 export interface HistorySource { title: string; url: string }
 export interface HistoryTurn { id: string; seq: number; context: string; createdAt: string; answer: ConversationAnswer }
 const strings = (v: unknown, max: number) => Array.isArray(v) && v.length <= max && v.every(x => typeof x === 'string' && x.length <= 12000);
 const object = (v: unknown): Record<string, unknown> | null => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
+function historyQuestions(value: unknown): Pick<ConversationAnswer, 'followUps'> {
+  if (!Array.isArray(value)) return {};
+  const followUps: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || item.length > 80) continue;
+    const question = item.trim().replace(/\s+/g, ' ');
+    if (question.length < 2 || /[\u0000-\u001f\u007f-\u009f]/.test(question) || followUps.includes(question)) continue;
+    followUps.push(question);
+    if (followUps.length === 2) break;
+  }
+  return followUps.length ? { followUps } : {};
+}
 export function historySources(value: unknown): HistorySource[] {
   if (!Array.isArray(value)) return [];
-  return value.flatMap(item => {
-    const s = object(item);
-    if (!s || typeof s.url !== 'string' || typeof s.title !== 'string') return [];
-    try { const u = new URL(s.url); return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? [{ url: u.href, title: s.title.slice(0, 300) }] : []; } catch { return []; }
-  }).slice(0, 20);
+  const saved: HistorySource[] = [];
+  for (const item of value) {
+    const source = object(item);
+    if (!source || typeof source.title !== 'string' || typeof source.url !== 'string') continue;
+    const url = sourceUrl(source.url.trim(), true);
+    const title = source.title.slice(0, 300);
+    if (!url || saved.some(row => row.url === url && row.title === title)) continue;
+    saved.push({ title, url });
+    if (saved.length === 20) break;
+  }
+  return saved;
+}
+function historyReportFields(primary: unknown, other: unknown, symbol: string, preview: JoobiPricePreview | undefined, sources: HistorySource[]) {
+  const first = savedReportedMove(primary, symbol, preview, sources);
+  const second = savedReportedMove(other, symbol, preview, sources, true);
+  return {
+    ...(first ? { savedReportedMove: first } : {}),
+    ...(second && second.url !== first?.url && second.sourceId !== first?.sourceId ? { savedOtherReportedMove: second } : {}),
+  };
 }
 /** Only the visible reply, source links and its context; no quality receipt, raw articles or model metadata. */
 export function historyAnswer(a: ConversationAnswer): ConversationAnswer {
   const prices = a.pricePreview ?? pricePreviewFromEvidence(a.assistantEvidence);
+  const primary = answerReportedMove(a), other = answerReportedMove(a, true);
+  const sources = historySources(a.savedSources ?? [primary, other, ...(a.assistantEvidence?.evidence ?? []), ...(a._meta?.sourceDetails ?? []).map(s => ({ title: s.name, url: s.url }))]);
+  const excerpts = historyReportFields(primary, other, a.symbol, prices, sources);
   return { turnId: a.turnId, historyId: a.historyId, createdAt: a.createdAt,
     question: a.question, symbol: a.symbol, market: a.market, period: a.period, local: a.local,
     currentStatus: a.currentStatus, keyAdvice: [...a.keyAdvice, ...(a.assistantInsights ?? []).map(i => i.text)],
     conclusion: { desc: a.conclusion.desc }, sessionReference: a.sessionReference, industryFocus: a.industryFocus,
     ...(prices ? { pricePreview: prices } : {}),
-    savedSources: historySources(a.savedSources ?? [...(a.assistantEvidence?.evidence ?? []), ...(a._meta?.sourceDetails ?? []).map(s => ({ title: s.name, url: s.url }))]),
+    savedSources: sources, ...excerpts, ...historyQuestions(a.followUps),
   };
 }
 export function parseHistoryTurn(value: unknown): HistoryTurn | null {
@@ -32,6 +62,8 @@ export function parseHistoryTurn(value: unknown): HistoryTurn | null {
     || typeof a.currentStatus !== 'string' || a.currentStatus.length > 12000 || !strings(a.keyAdvice, 30)
     || !conclusion || typeof conclusion.desc !== 'string' || conclusion.desc.length > 12000) return null;
   const preview = parseJoobiPricePreview(a.pricePreview);
+  const sources = historySources(a.savedSources);
+  const excerpts = a.local === true ? {} : historyReportFields(a.savedReportedMove, a.savedOtherReportedMove, a.symbol, preview ?? undefined, sources);
   const industries = a.industryFocus;
   const validIndustries = Array.isArray(industries) && industries.length <= ASSISTANT_INDUSTRIES.length
     && new Set(industries).size === industries.length
@@ -43,7 +75,7 @@ export function parseHistoryTurn(value: unknown): HistoryTurn | null {
       ...(a.period === '1d' || a.period === '5d' || a.period === '1m' ? { period: a.period } : {}),
       ...(a.sessionReference === 'latest' || a.sessionReference === 'previous' ? { sessionReference: a.sessionReference } : {}),
       ...(validIndustries ? { industryFocus: industries } : {}),
-      ...(preview ? { pricePreview: preview } : {}), savedSources: historySources(a.savedSources),
+      ...(preview ? { pricePreview: preview } : {}), savedSources: sources, ...excerpts, ...historyQuestions(a.followUps),
     } };
 }
 export function historyDayLabel(at: string, now = new Date()): string {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import JoobiAssistantLauncher from '@/components/learning/JoobiAssistantLauncher';
+import DeferredJoobiChat from '@/components/learning/DeferredJoobiChat';
 
 const state = vi.hoisted(() => ({
   now: Date.parse('2026-11-05T03:00:00Z'),
@@ -14,6 +15,12 @@ afterEach(() => {
 });
 
 describe('discoverable Joobi entry and relevant clock notices', () => {
+  it.each([[true, '주비 질문창 닫기'], [false, '질문 접기']] as const)('keeps one dismiss control on a cold chat entry (modal %s)', (embedded, label) => {
+    const html = renderToStaticMarkup(<DeferredJoobiChat embedded={embedded} onClose={() => {}} />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain(`aria-label="${label}"`);
+    expect(html.match(/<button\b/g)).toHaveLength(1);
+  });
   it('shows the default character and a named dialog button before any question is opened', () => {
     const html = renderToStaticMarkup(<JoobiAssistantLauncher />);
     expect(html).toContain('sprout-avatar-v1.png');

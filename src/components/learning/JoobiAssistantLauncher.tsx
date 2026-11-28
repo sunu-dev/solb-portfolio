@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import dynamic from 'next/dynamic';
-import { X } from 'lucide-react';
+import DeferredJoobiChat from './DeferredJoobiChat';
 import { useNow } from '@/hooks/useNow';
 import { useNoticeAcknowledgement } from '@/hooks/useNoticeAcknowledgement';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -17,30 +16,19 @@ import JoobiAvatar from './JoobiAvatar';
 import { peekPendingQuestion } from '@/lib/joobiPendingQuestion';
 import styles from './JoobiAssistantLauncher.module.css';
 
-const AskJoobi = dynamic(() => import('./AskJoobi'), {
-  loading: () => <p role="status">질문 입력창을 열고 있어요.</p>,
-});
-
 function AssistantDialog({ symbol, showUsNotice, now, onClose }: {
   symbol?: string; showUsNotice: boolean; now: number; onClose: () => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
-  const titleId = useId();
   const { owner } = usePersonalDictionary();
   useFocusTrap(true, panel, onClose);
   useModalViewport(true, viewport);
 
   return createPortal(<div ref={viewport} className={styles.overlay} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div ref={panel} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-      <header className={styles.header}>
-        <JoobiAvatar size={36} />
-        <div><h2 id={titleId} tabIndex={-1} data-dialog-initial-focus>주비에게 물어보기</h2>
-          <p>나의 AI 주식비서</p></div>
-        <button type="button" className={styles.close} aria-label="주비 질문창 닫기" onClick={onClose}><X size={22} aria-hidden="true" /></button>
-      </header>
+    <div ref={panel} className={styles.dialog} role="dialog" aria-modal="true" aria-label="주비에게 물어보기" tabIndex={-1}>
       <div className={styles.body}>
-        <AskJoobi key={`${owner}:${symbol ?? 'general'}`} symbol={symbol} embedded notice={showUsNotice ? <UsMarketClockNotice now={now} compact /> : undefined} />
+        <DeferredJoobiChat key={`${owner}:${symbol ?? 'general'}`} symbol={symbol} onClose={onClose} embedded notice={showUsNotice ? <UsMarketClockNotice now={now} compact /> : undefined} />
       </div>
     </div>
   </div>, document.body);

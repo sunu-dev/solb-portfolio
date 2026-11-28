@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement, ReactNode } from 'react';
 
 // Handler-level harness, not a substitute for browser layout or React lifecycle tests.
@@ -29,6 +30,7 @@ vi.mock('@/store/portfolioStore', () => ({ usePortfolioStore: (select: (s: unkno
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: { getSession: h.session } } }));
 import { GENERAL_SUBJECT } from '@/lib/assistantQuestion';
 import AskJoobi from '@/components/learning/AskJoobi';
+import JoobiAnswerBody from '@/components/learning/JoobiAnswerBody';
 
 type Node = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
 function nodes(tree: ReactNode): Node[] {
@@ -43,6 +45,10 @@ function text(node: ReactNode): string {
   return node && typeof node === 'object' && 'props' in node ? text((node as Node).props.children) : '';
 }
 function render() { h.cursor = 0; h.refCursor = 0; return nodes(AskJoobi({ symbol: 'MU', embedded: true })); }
+function latestReply() {
+  const body = render().findLast(node => node.type === JoobiAnswerBody);
+  return body ? renderToStaticMarkup(body) : '';
+}
 function fill(question: string) {
   const input = render().find(node => node.type === 'textarea')!;
   (input.props.onChange as (event: unknown) => void)({ target: { value: question } });
@@ -82,6 +88,7 @@ afterEach(() => vi.unstubAllGlobals());
 it('sends the first question once from the form with visible transmission notice', async () => {
   fill('마이크론을 쉽게 설명해주세요');
   expect(render().some(node => node.type === 'p' && text(node.props.children).includes('버튼이나 Enter로 보내면'))).toBe(true);
+  expect(render().find(node => node.type === 'textarea')!.props['aria-describedby']).toBe('qa-chat-consent');
   submit(); submit();
   await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(1));
   expect(h.fetch).toHaveBeenCalledTimes(1);
@@ -99,6 +106,8 @@ it('keeps the visible conversation and sends only three prior exchanges on follo
   const turns = render().filter(node => node.type === 'section' && String(node.props['aria-label']).endsWith('번째 질문과 답변'));
   expect(turns).toHaveLength(5);
   expect(turns.map(node => text(node.props.children).match(/시험 질문 \d/)?.[0])).toEqual(['시험 질문 1','시험 질문 2','시험 질문 3','시험 질문 4','시험 질문 5']);
+  expect(render().filter(node => node.type === 'h3').map(node => text(node.props.children))).toEqual(
+    ['1번째 주비 답변', '2번째 주비 답변', '3번째 주비 답변', '4번째 주비 답변', '5번째 주비 답변']);
   const payload = JSON.parse(h.fetch.mock.calls[4][1].body);
   expect(payload.questionHistory.map((item: { question: string }) => item.question)).toEqual(['시험 질문 2','시험 질문 3','시험 질문 4']);
 });
@@ -199,12 +208,16 @@ it('reports session lookup failure without implying the model rejected the quest
   expect(text(render().find(node => node.props.role === 'alert')!.props.children)).toContain('로그인 상태');
 });
 
-it('disables new follow-ups at the daily limit while keeping the existing conversation readable', async () => {
+it('shows the next question while available and keeps the answer readable when the allowance runs out', async () => {
  fill('시험 질문'); submit();
  await vi.waitFor(()=>expect(h.accept).toHaveBeenCalledOnce());
+ const choices = render().find(node => node.props['aria-labelledby'] === 'qa-chat-followup-title')!;
+ const more = nodes(choices.props.children).find(node => node.type === 'details')!;
+ expect(more.props.open).toBeFalsy();
+ expect(nodes(more.props.children).filter(node => node.type === 'button').map(node => text(node.props.children))).toEqual(['예를 들어 설명해 줘']);
  h.remaining=0;
  const tree=render();
- for(const label of ['더 쉽게 설명해 줘','예를 들어 설명해 줘'])expect(tree.find(node=>node.type==='button'&&text(node.props.children)===label)?.props.disabled).toBe(true);
+ expect(tree.some(node => node.props['aria-labelledby'] === 'qa-chat-followup-title')).toBe(false);
  expect(tree.some(node=>node.props.role==='region'&&String(node.props['aria-label']).includes('스크롤'))).toBe(true);
  expect(tree.some(node=>node.type==='section'&&String(node.props['aria-label']).endsWith('번째 질문과 답변'))).toBe(true);
 });
@@ -291,9 +304,10 @@ it('answers a greeting or thanks on screen without consent, a request, or a used
   expect(h.fetch).not.toHaveBeenCalled(); expect(h.session).not.toHaveBeenCalled(); expect(h.accept).not.toHaveBeenCalled();
   let turns = render().filter(node => node.type === 'section' && String(node.props['aria-label']).endsWith('번째 질문과 답변'));
   expect(turns).toHaveLength(1);
-  expect(render().some(node => typeof node.props.text === 'string' && node.props.text.includes('안녕하세요, 주비예요.'))).toBe(true);
+  expect(latestReply()).toContain('안녕하세요, 주비예요.');
   expect(text(turns[0].props.children)).toContain('질문 횟수는 쓰지 않았어요');
-  expect(text(turns[0].props.children)).not.toContain('답변에 제공한 자료');
+  expect(latestReply()).not.toContain('참고 자료');
+  expect(latestReply()).not.toContain('연결된 원문');
   expect(render().find(node => node.type === 'textarea')!.props.value).toBe('');
   // The first real question still needs the explicit consent button.
   expect(render().some(node => node.type === 'button' && text(node.props.children) === '물어보기')).toBe(true);
@@ -326,7 +340,7 @@ it('sends a one-word reply to the server when Joobi has just asked something, in
   // After an answer that asks nothing, the same word is small talk again and costs nothing.
   fill('네'); submit();
   expect(h.fetch).toHaveBeenCalledTimes(2);
-  expect(render().some(node => typeof node.props.text === 'string' && node.props.text.includes('더 궁금한 점이 생기면'))).toBe(true);
+  expect(latestReply()).toContain('더 궁금한 점이 생기면');
   // A puzzled "네?" is not an acknowledgement.
   fill('네?'); submit();
   await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(3));
@@ -354,7 +368,7 @@ it('answers 네 on screen when no questions are left, instead of doing nothing',
   h.remaining = 0;
   fill('네'); submit();
   expect(h.fetch).toHaveBeenCalledTimes(1);
-  expect(render().some(node => typeof node.props.text === 'string' && node.props.text.includes('더 궁금한 점이 생기면'))).toBe(true);
+  expect(latestReply()).toContain('더 궁금한 점이 생기면');
   expect(render().find(node => node.type === 'textarea')!.props.value).toBe('');
 });
 
@@ -365,14 +379,14 @@ it('treats a greeting followed by a real question as a question', async () => {
   expect(JSON.parse(h.fetch.mock.calls[0][1].body).questionText).toBe('안녕! 주식 처음인데 뭐부터 하면 돼?');
 });
 
-it('keeps the price move it showed while waiting at the top of the answer, and does not repeat it on the next turn', async () => {
+it('keeps the price move it showed while waiting with the answer, and does not repeat it on the next turn', async () => {
   const preview = { day: '2026-11-10', baselineDay: '2026-11-03', sessionState: 'closed', prices: [{ symbol: 'MU', label: '마이크론', changePercent: -3.2 }, { symbol: '^GSPC', label: '미국 대형주 시장(S&P 500)', changePercent: -0.4 }] };
   const stream = () => new Response([{ type: 'stage', stage: 'sources' }, { type: 'preview', preview }, { type: 'result', status: 200, body: { success: true, report: { currentStatus: '시험용 설명', keyAdvice: [], conclusion: { desc: '시험용 결론' } } } }]
     .map(line => JSON.stringify(line)).join('\n') + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
   h.fetch.mockImplementation(async () => stream());
   fill('마이크론은 왜 떨어졌어요?'); click('물어보기');
   await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(1));
-  const strips = () => render().filter(node => (node.props.preview as { prices?: unknown[] } | undefined)?.prices?.length === 2);
+  const strips = () => render().filter(node => node.type === JoobiAnswerBody && renderToStaticMarkup(node).includes('aria-label="마이크론 주가"'));
   expect(strips()).toHaveLength(1);
   // The same numbers are already visible in the answer above.
   fill('그게 왜 중요해요?'); submit();
@@ -398,7 +412,7 @@ it('asks for a choice locally, even with no quota, and sends the explicit choice
     fill(reply);
     expect(render().find(node => node.type === 'button' && node.props['aria-label'] === '질문 보내기')!.props.disabled).toBe(false);
     submit();
-    expect(render().some(node => node.props.text === '두 가지 중 어느 쪽인지 말씀해 주세요.')).toBe(true);
+    expect(latestReply()).toContain('두 가지 중 어느 쪽인지 말씀해 주세요.');
     expect(h.fetch).toHaveBeenCalledTimes(1);
     expect(h.accept).toHaveBeenCalledTimes(1);
   }
@@ -429,5 +443,66 @@ it('cancels the stop click default action and allows a corrected question after 
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(h.fetch).toHaveBeenCalledTimes(2);
   expect(h.accept).toHaveBeenCalledOnce();
-  expect(render().some(node => typeof node.props.text === 'string' && node.props.text.includes('폐기할 답변'))).toBe(false);
+  expect(render().some(node => node.type === 'p' && text(node.props.children).includes('폐기할 답변'))).toBe(false);
+});
+
+it('sends a labelled follow-up once with the previous exchange and keeps a typed draft intact', async () => {
+  const followUp = '계약 규모는 공개됐나요?';
+  const second = '계약 기간은 얼마나 되나요?';
+  h.fetch.mockResolvedValue({ ok: true, json: async () => ({ success: true, report: {
+    currentStatus: '공급 계약 관련 보도가 있어요.', keyAdvice: [], conclusion: { desc: '' }, followUps: [followUp, second],
+  } }) });
+  fill('시선AI가 왜 올랐어?'); submit();
+  await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(1));
+  fill('내가 작성 중인 질문');
+  click(followUp);
+  expect(h.fetch).toHaveBeenCalledTimes(1);
+  expect(render().find(node => node.type === 'textarea')!.props.value).toBe('내가 작성 중인 질문');
+  fill('');
+  expect(render().some(node => node.type === 'p' && text(node.props.children).includes('질문 1회를 사용해요'))).toBe(true);
+  const group = render().find(node => node.props['aria-labelledby'] === 'qa-chat-followup-title')!;
+  const choices = nodes(group.props.children);
+  const disclosure = choices.find(node => node.type === 'details')!;
+  expect(disclosure.props.open).toBeFalsy();
+  expect(nodes(disclosure.props.children).filter(node => node.type === 'button').map(node => text(node.props.children)))
+    .toEqual([second, '더 쉽게 설명해 줘', '예를 들어 설명해 줘']);
+  const chooseFirst = choices.find(node => node.type === 'button' && text(node.props.children) === followUp)!.props.onClick as () => void;
+  chooseFirst(); chooseFirst();
+  expect(render().some(node => node.props['aria-labelledby'] === 'qa-chat-followup-title')).toBe(false);
+  await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(2));
+  expect(h.fetch).toHaveBeenCalledTimes(2);
+  const payload = JSON.parse(h.fetch.mock.calls[1][1].body);
+  expect(payload.questionText).toBe(followUp);
+  expect(payload.questionHistory).toHaveLength(1);
+  expect(payload).not.toHaveProperty('confirmedSymbol');
+});
+
+it('lets an exhausted member send a free greeting and clearly labels the exhausted composer', () => {
+  h.remaining = 0;
+  expect(render().some(node => node.props['aria-label'] === '질문 예시')).toBe(false);
+  expect(render().find(node => node.type === 'textarea')!.props.placeholder).toContain('내일');
+  fill('안녕하세요');
+  expect(render().find(node => node.type === 'button' && node.props['aria-label'] === '질문 보내기')!.props.disabled).toBe(false);
+  submit();
+  expect(h.session).not.toHaveBeenCalled();
+  expect(h.fetch).not.toHaveBeenCalled();
+});
+
+it('anchors a completed two-day follow-up to the final evidence even without a streamed price preview', async () => {
+  const price = { symbol: 'MU', label: '마이크론', currency: 'USD', day: '2026-11-24', baselineDay: '2026-11-23',
+    price: 105, changePercent: 5, sessionState: 'closed', at: '2026-11-24T21:00:00Z' };
+  const report = { currentStatus: '11월 25일 하락 이유는 알 수 없어요.', keyAdvice: [], conclusion: { desc: '' },
+    assistantEvidence: { version: 1, symbol: 'MU', period: '1d', price, checkedAt: '2026-11-25T18:01:00Z', comparisons: [], evidence: [], gaps: [],
+      otherWindow: { reference: 'latest', period: '1d', price: { ...price, day: '2026-11-25', baselineDay: price.day,
+        sessionState: 'intraday', at: '2026-11-25T18:00:00Z', changePercent: -2, price: 102.9 } } } };
+  h.fetch.mockImplementation(async () => new Response(JSON.stringify({ success: true, report }), { headers: { 'Content-Type': 'application/json' } }));
+  for (const [index, question] of ['어제랑 오늘 왜 움직였어요?', '그 두 날 움직인 이유를 쉽게 설명해줘요.'].entries()) {
+    fill(question); submit();
+    await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(index + 1));
+    const page = latestReply();
+    expect(page).toContain('오늘 장중');
+    expect(page).toContain('11월 25일 오후 1시 가격은 11월 24일 종가보다 2.00% 낮았어요.');
+    expect(page.replace(/<[^>]*>/g, '').split('11월 25일 하락 이유는 알 수 없어요.')).toHaveLength(2);
+  }
+  expect(h.fetch).toHaveBeenCalledTimes(2);
 });

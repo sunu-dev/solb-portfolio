@@ -20,6 +20,15 @@ it('distinguishes Korean conjunctions from an unsupported claim that only one co
     expect(assistantPriceClaimsMatch({ currentStatus: text }, evidence)).toBe(false);
   }
 });
+it('requires an actual answer after removing the copied question before the usage gate', () => {
+  const question = 'ETF가 뭐야?';
+  const report = { currentStatus: question, keyAdvice: [], conclusion: { signal: 'neutral', desc: '' } };
+  expect(validAssistantReport(cleanAssistantAnswer(report, undefined, question))).toBe(false);
+  const prose = '여러 자산을 묶어 주식처럼 거래하는 펀드예요.';
+  const cleaned = cleanAssistantAnswer({ ...report, currentStatus: question + '\n' + prose }, undefined, question);
+  expect(cleaned.currentStatus).toBe(prose);
+  expect(validAssistantReport(cleaned)).toBe(true);
+});
 describe('comparable market evidence', () => {
   it('selects the requested completed day and its own range after a new session appears', () => {
     const data = chart();

@@ -1,4 +1,5 @@
 import { CHART_VIEWS, type ChartView } from './chartTechnicalContext';
+import { ASSISTANT_SOURCE_NOTE } from './joobiConversation';
 /** A usable answer must match the UI contract before it can consume daily usage. */
 export class InvalidAnalysisResponse extends Error {
   constructor() { super('invalid_ai_response'); }
@@ -64,7 +65,7 @@ export function parseAnalysisResponse(raw: string, mentor: boolean, finishReason
   const source = raw.replace(/^\uFEFF/, '').trim().replace(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i, '$1').trim();
   let value: unknown;
   try { value = JSON.parse(source); } catch { throw new InvalidAnalysisResponse(); }
-  if (assistant && object(value)) value.conclusion = { label: '이어서 알아보기', signal: 'neutral', desc: '표시한 출처에서 자료의 시점과 범위를 확인할 수 있어요.' };
+  if (assistant && object(value)) value.conclusion = { label: '이어서 알아보기', signal: 'neutral', desc: ASSISTANT_SOURCE_NOTE };
   if (!object(value) || !readable(value.currentStatus) || !object(value.conclusion)
     || !readable(value.conclusion.label) || !readable(value.conclusion.desc) || !validSignal(value.conclusion.signal)) throw new InvalidAnalysisResponse();
   if (allowedChartViews) {

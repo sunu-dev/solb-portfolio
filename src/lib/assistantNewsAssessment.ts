@@ -1,11 +1,31 @@
 import { industryQuotes, INDUSTRY_TOPICS, type AssistantIndustry, type AssistantEvidence, type AssistantEvidencePacket } from './assistantEvidence';
 import { companyNewsIdentity, mentionsCompanyInEnglish } from './companyNewsIdentity';
 import { fundProfile } from './fundExploration';
+import { articleMatchesPriceTime, dailyPriceForMove, reportedDirectionMatches, sourceDay } from './joobiCitation';
 
 export const newsEngineEnabled = () => process.env.JOOBI_NEWS_ENGINE !== 'legacy';
 export type NewsState = 'reported_driver' | 'relevant_event' | 'context_only' | 'unavailable';
 interface ReportedMove { sourceId: string; passage: string }
 export interface NewsAssessment { drivers: ReportedMove[]; state: NewsState; sourceIds: string[]; contextIds: string[]; missing: string[] }
+
+/** Publish one short, complete sentence only when a company article tied this move to an event. */
+export function reportedMoveForDisplay(packet: AssistantEvidencePacket, other = false): AssistantEvidencePacket['reportedMove'] {
+  const price = dailyPriceForMove(packet, other);
+  if (!price || packet.companyResearch || packet.sessionUnavailable
+    || packet.symbol.startsWith('^') || packet.industryFocus?.length || fundProfile(packet.symbol)) return;
+  // Reuse only reporting already read. Re-evaluate its time and its stated direction for this row.
+  const datedPacket = other ? { ...packet, price, evidence: packet.evidence
+    .filter(source => articleMatchesPriceTime(source, price, true))
+    .map(source => ({ ...source, timing: 'before-price' as const })) } : packet;
+  const { state, drivers } = assessAssistantNews(datedPacket);
+  if (state !== 'reported_driver' || drivers.length !== 1) return;
+  const [{ sourceId, passage }] = drivers;
+  const matchingSources = packet.evidence.filter(item => item.id === sourceId);
+  if (matchingSources.length !== 1 || passage.length > 160 || passage.trim().split(/\s+/).length > 20) return;
+  const [source] = matchingSources;
+  if (source.kind !== 'article' || source.scope !== 'company' || !articleMatchesPriceTime(source, price, other) || !source.text.includes(passage)) return;
+  return { sourceId, passage, symbol: packet.symbol, day: price.day };
+}
 // These are conservative retrieval signals, not proof of an event or causality.
 const eventWords = /계약|수주|인증|탐지|공급|출시|개발|승인|공장|가동|지연|실적|매출|정책|규제|관세|사임|조사|투자|수요|수출|금리|earnings|export|restriction|regulation|rate cut|rate hike|demand|orders?|contract|launch|approval|policy|tariff|resign|investigation|production|security|sales/i;
 const causalHeadline = /(?:소식|기대|우려|발표|수주|계약|실적|규제).{0,28}(?:에|로|따라|힘입어).{0,16}(?:급등|상승|하락|급락)|(?:shares?|stocks?).{0,12}(?:rise|rose|jump|surge|fall|fell|drop).{0,12}(?:after|as|on|because)/i;
@@ -39,8 +59,6 @@ function assessIndustryNews(packet: AssistantEvidencePacket) {
   }));
 }
 
-const upward = /급등|상승|상한가|반등|올랐|뛰었다|\b(?:rose|rise[sd]?|jump(?:s|ed)?|surg(?:e[sd]?|ing)|rallied|climbed|gained)\b/i;
-const downward = /하락|급락|하한가|내렸다|밀렸다|떨어졌|\b(?:fell|falls?|drop(?:s|ped)?|slid|slumped|tumbled|declined)\b/i;
 const uncertainMove = /부인|미확인|루머|가능성|(?:급등|급락|상승|하락|반등)(?:할|하겠|하지|한다면|하면)|전망했다|예상했다|것으로\s*예상|아니|rumou?r|denies|denied|\b(?:not|could|might|would|may|forecast|expected to)\b/i;
 const periodMismatch = /어제|전날|직전\s*거래일|지난\s*(?:주|달|\d+일)|\byesterday\b|\b(?:prior|previous) (?:day|session)\b/i;
 const weekly = /(?:최근|지난)\s*(?:5|다섯)\s*거래일|(?:past|last) five (?:trading days|sessions)\b/i;
@@ -50,12 +68,12 @@ const attributedInBody = /(?:소식에|기대(?:감)?에|우려(?:감)?에|영�
 function matchingMove(text: string, packet: AssistantEvidencePacket, direction: number | undefined, periodText = text) {
   if (!direction || uncertainMove.test(text)) return false;
   if (packet.period === '1d') {
-    if (periodMismatch.test(text)) return false;
+    if (periodMismatch.test(text) || weekly.test(text) || monthly.test(text)) return false;
     const day = packet.price?.day;
     if (day && [...text.matchAll(/(?:(\d{1,2})월\s*)?(\d{1,2})일(?!간|째|선)/g)].some(([, month, date]) =>
       (month && Number(month) !== Number(day.slice(5, 7))) || Number(date) !== Number(day.slice(8, 10)))) return false;
   } else if (!(packet.period === '5d' ? weekly : monthly).test(periodText) || /오늘|이날|\btoday\b/i.test(text)) return false;
-  return direction > 0 ? upward.test(text) && !downward.test(text) : downward.test(text) && !upward.test(text);
+  return reportedDirectionMatches(text, direction);
 }
 
 /** Keep the grammatical subject and attribution in one original sentence of a wrap. */
@@ -87,11 +105,14 @@ function bodyDriver(packet: AssistantEvidencePacket, article: AssistantEvidence,
 }
 
 function assessTopic(packet: AssistantEvidencePacket, industries: AssistantIndustry[] | undefined, direction: number | undefined): NewsAssessment {
-  const end = packet.price?.day ?? packet.session?.throughDay ?? packet.checkedAt.slice(0, 10);
+  // A price fixes the comparison to its exchange session. A news-only search keeps its original retrieval window.
+  const dateFor = (at: string) => sourceDay(at, packet.price ? packet.symbol : undefined);
+  const end = packet.price?.day ?? packet.session?.throughDay ?? dateFor(packet.checkedAt);
   const start = packet.price?.baselineDay;
-  const articles = packet.evidence.filter(e => (e.kind === 'article' || e.kind === 'publication') && e.text.length >= 80
-    && /^\d{4}-\d{2}-\d{2}/.test(e.publishedAt) && e.publishedAt.slice(0, 10) <= end
-    && (!start || e.publishedAt.slice(0, 10) >= start));
+  const articles = packet.evidence.filter(e => {
+    const day = dateFor(e.publishedAt);
+    return (e.kind === 'article' || e.kind === 'publication') && e.text.length >= 80 && day && end && day <= end && (!start || day >= start);
+  });
   const market = packet.symbol.startsWith('^');
   const context = articles.filter(e => e.scope === 'market' || e.scope === 'industry');
   const themedCompanyReport = (e: typeof articles[number]) => /테마주|관련주|관련 종목|관련 기업|sector stocks|theme stocks/i.test(e.title)
@@ -107,7 +128,7 @@ function assessTopic(packet: AssistantEvidencePacket, industries: AssistantIndus
     });
   const drivers: ReportedMove[] = [];
   const relevant = articles.filter(source => {
-    const coversEnd = source.publishedAt.slice(0, 10) === end;
+    const coversEnd = dateFor(source.publishedAt) === end;
     const directlyNamed = (market ? source.scope === 'market' || source.scope === 'industry'
       : source.scope === 'company' && newsCompanyMatches(packet, source.title)) && sectorReporting(source);
     // ‘닷새’ in a headline can mean calendar days. A sentence about this same subject
@@ -123,7 +144,7 @@ function assessTopic(packet: AssistantEvidencePacket, industries: AssistantIndus
     if (passage) drivers.push({ sourceId: source.id, passage });
     return Boolean(passage) || eventWords.test(source.text) && (directlyNamed || !market && source.scope === 'company' && themedCompanyReport(source));
   });
-  const current = relevant.filter(e => packet.period !== '1d' || e.publishedAt.slice(0, 10) === end);
+  const current = relevant.filter(e => packet.period !== '1d' || dateFor(e.publishedAt) === end);
   return { state: current.length ? drivers.length ? 'reported_driver' : 'relevant_event' : articles.length ? 'context_only' : 'unavailable',
     drivers, sourceIds: current.map(e => e.id), contextIds: [...new Set([...context, ...relevant].filter(e => !current.includes(e)).map(e => e.id))],
     missing: current.length ? [] : [market ? 'target_period_event' : 'company_event'] };
