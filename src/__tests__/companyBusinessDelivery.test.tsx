@@ -5,12 +5,30 @@ const reader=vi.hoisted(()=>vi.fn());
 vi.mock('@/lib/companyBusiness/store',()=>({readPublishedBusiness:reader}));
 import { GET } from '@/app/api/company-profile/route';
 import StockCompanyOverview from '@/components/analysis/StockCompanyOverview';
-import { companyBusinessProfile } from '@/lib/companyBusinessProfile';
+import { companyBusinessProfile, readDetailCompanyProfile } from '@/lib/companyBusinessProfile';
 import type { CompanyBusinessProfile } from '@/lib/companyBusinessProfile';
 const source={label:'공식 사업보고서',url:'https://www.sec.gov/Archives/edgar/data/123/000000012326000001/report.htm',reviewedAt:'2026-11-01'};
 const business:CompanyBusinessProfile={symbol:'JOOBITEST',level:'detailed',origin:'engine',version:'v1',validUntil:'2099-01-01T00:00:00Z',summary:'기업의 업무 데이터를 정리하는 소프트웨어와 지원 서비스를 제공하는 회사예요.',customers:'업무 정보를 관리해야 하는 기업이 고객이에요. 조직의 여러 담당자가 함께 정보를 이용해요.',revenue:'기업이 소프트웨어를 사용하는 구독료와 관련 지원 서비스 비용에서 매출을 얻어요.',watch:'구독료 매출과 서비스를 제공하는 비용을 함께 확인해요. 매출 증가만으로 이익을 판단하지 않아요.',sources:[source]};
 beforeEach(()=>reader.mockReset());
 describe('business engine delivery',()=>{
+ it('retains the matching exchange name from a real 503 response but does not publish its business profile', async () => {
+   reader.mockResolvedValue({ status: 'unavailable' });
+   const failed = await GET(new NextRequest('https://joobi.kr/api/company-profile?symbol=340810'));
+   expect(failed.status).toBe(503);
+   const { data } = await failed.json();
+   expect(data.classification.symbol).toBe('340810.KQ');
+   expect(data.classification.name).toBe('시선AI');
+   const profile = readDetailCompanyProfile('340810', failed.status, data);
+   expect(profile.identityName).toBe('시선AI');
+   expect(profile.business).toMatchObject({ symbol: '340810', level: 'missing', availability: 'unavailable' });
+   expect(profile.business?.summary).toBeUndefined();
+   for (const status of [200, 503]) {
+     expect(readDetailCompanyProfile('005930.KS', status, data).business?.availability).toBe('unavailable');
+     expect(readDetailCompanyProfile('005930.KS', status, data).identityName).toBeUndefined();
+     expect(readDetailCompanyProfile('340810', status, { ...data, resolvedSymbol: '340810.KS' }).classification).toBeUndefined();
+     expect(readDetailCompanyProfile('340810', status, { ...data, resolvedSymbol: '340810.KS' }).identityName).toBeUndefined();
+   }
+ });
  it('keeps an ETF restricted even if a stale company projection is returned',async()=>{reader.mockResolvedValue({status:'published',profile:{...business,symbol:'SOXL'}});const {data}=await(await GET(new NextRequest('https://joobi.kr/api/company-profile?symbol=SOXL'))).json();expect(data.business.level).toBe('restricted');expect(data.business.summary).toBeUndefined();});
  it('serves only the public projection and does no generation on a read',async()=>{reader.mockResolvedValue({status:'published',profile:business});const response=await GET(new NextRequest('https://joobi.kr/api/company-profile?symbol=JOOBITEST'));const {data}=await response.json();expect(data.business.customers).toBe(business.customers);expect(data.business.origin).toBe('engine');expect(data.business).not.toHaveProperty('evidence');expect(data.business).not.toHaveProperty('review');expect(response.headers.get('cache-control')).toBe('public, s-maxage=60');expect(reader).toHaveBeenCalledExactlyOnceWith('JOOBITEST');});
  it('does not resurrect the old static company story after evidence is withdrawn',async()=>{reader.mockResolvedValue({status:'withheld'});const {data}=await(await GET(new NextRequest('https://joobi.kr/api/company-profile?symbol=NFLX'))).json();expect(data.business.level).toBe('missing');expect(data.business.origin).toBe('engine');expect(data.business.availability).toBe('rechecking');expect(data.business.summary).toBeUndefined();});

@@ -45,7 +45,7 @@ const samePricePreview = (a?: JoobiPricePreview | null, b?: JoobiPricePreview | 
   && a.otherWindow?.day === b.otherWindow?.day && a.otherWindow?.baselineDay === b.otherWindow?.baselineDay
   && a.otherWindow?.sessionState === b.otherWindow?.sessionState && a.otherWindow?.changePercent === b.otherWindow?.changePercent
   && a.prices.length === b.prices.length && a.prices.every((price, index) => price.symbol === b.prices[index].symbol && price.label === b.prices[index].label && price.changePercent === b.prices[index].changePercent);
-export default function AskJoobi({ symbol: initialSymbol, embedded = false, notice, onClose }: { symbol?: string; embedded?: boolean; notice?: ReactNode; onClose?: () => void }) {
+export default function AskJoobi({ symbol: initialSymbol, name: initialName, embedded = false, notice, onClose }: { symbol?: string; name?: string; embedded?: boolean; notice?: ReactNode; onClose?: () => void }) {
   const { owner, entries } = usePersonalDictionary();
   const stocks = usePortfolioStore(state => state.stocks);
   const available = [...new Map([...stocks.investing, ...stocks.watching].filter(stock => !stock.demo).map(stock => [stock.symbol, stock])).values()];
@@ -73,7 +73,12 @@ export default function AskJoobi({ symbol: initialSymbol, embedded = false, noti
   const clarifiesChoice = (text: string) => !!assistantChoiceClarification(text, answer?.currentStatus);
   const tooShort = (text: string) => text.length < 2 && !repliesToJoobi(text) && !clarifiesChoice(text);
   const starters = symbol === GENERAL_SUBJECT ? ['오늘 시장에 무슨 일이 있었어요?', 'ETF는 주식과 뭐가 달라요?'] : ['최근 주가가 왜 움직였어요?', '이 종목을 쉽게 설명해 주세요'];
-  const subject = symbol === GENERAL_SUBJECT ? `${market === 'kr' ? '한국' : '미국'} 시장` : STOCK_KR[symbol] || available.find(stock => stock.symbol === symbol)?.name || symbol;
+  const entryName = initialName?.trim();
+  const stockLabel = (ticker: string, alternate?: string) => {
+    if (ticker === initialSymbol && entryName && entryName.toUpperCase() !== ticker.toUpperCase()) return entryName;
+    return STOCK_KR[ticker] || alternate || ticker;
+  };
+  const subject = symbol === GENERAL_SUBJECT ? `${market === 'kr' ? '한국' : '미국'} 시장` : stockLabel(symbol, available.find(stock => stock.symbol === symbol)?.name);
   const transcript = useRef<HTMLDivElement>(null);
   const transcriptContent = useRef<HTMLDivElement>(null);
   const [showLatestQuestion, setShowLatestQuestion] = useState(false);
@@ -402,13 +407,13 @@ export default function AskJoobi({ symbol: initialSymbol, embedded = false, noti
         <div><label htmlFor={`${id}-stock`}>이야기할 종목</label>
           <div className={chat.selectWrap}><select id={`${id}-stock`} value={symbol} disabled={loading} onChange={event => chooseSymbol(event.target.value)}>
             <option value={GENERAL_SUBJECT}>{`${market === 'kr' ? '한국' : '미국'} 시장에 대해 물어보기`}</option>
-            {initialSymbol && !available.some(stock => stock.symbol === initialSymbol) && <option value={initialSymbol}>{STOCK_KR[initialSymbol] || initialSymbol} · 지금 보고 있는 종목</option>}
-            {available.map(stock => <option key={stock.symbol} value={stock.symbol}>{STOCK_KR[stock.symbol] || stock.name || stock.symbol} ({stock.symbol})</option>)}
+            {initialSymbol && !available.some(stock => stock.symbol === initialSymbol) && <option value={initialSymbol}>{stockLabel(initialSymbol)} · 지금 보고 있는 종목</option>}
+            {available.map(stock => <option key={stock.symbol} value={stock.symbol}>{stockLabel(stock.symbol, stock.name)} ({stock.symbol})</option>)}
           </select><ChevronDown size={16} aria-hidden="true" /></div>
         </div>
         {symbol === GENERAL_SUBJECT && <div className={chat.optionField}><span id={`${id}-market`}>이야기할 시장</span><div className={chat.segments} role="group" aria-labelledby={`${id}-market`}>{(['kr', 'us'] as const).map(value => <button type="button" key={value} aria-pressed={market === value} disabled={loading} onClick={() => changeContext(GENERAL_SUBJECT, value)}>{value === 'kr' ? '한국 시장' : '미국 시장'}</button>)}</div></div>}
         <div className={chat.optionField}><span id={`${id}-period`}>주가를 비교할 기간</span><div className={chat.segments} role="group" aria-labelledby={`${id}-period`}>{ASSISTANT_PERIODS.map(value => <button type="button" key={value} aria-pressed={period === value} disabled={loading} onClick={() => changeContext(symbol, market, value)}>{ASSISTANT_PERIOD_LABELS[value]}</button>)}</div></div>
-        {!!available.length && <div className={chat.optionField}><span>내 종목에서 고르기</span><div className={chat.optionStocks}>{available.map(stock => <button key={stock.symbol} type="button" disabled={loading} aria-pressed={symbol === stock.symbol} onClick={() => chooseSymbol(stock.symbol)}>{STOCK_KR[stock.symbol] || stock.name || stock.symbol}{(STOCK_KR[stock.symbol] || stock.name) !== stock.symbol && <small>{stock.symbol}</small>}</button>)}</div></div>}
+        {!!available.length && <div className={chat.optionField}><span>내 종목에서 고르기</span><div className={chat.optionStocks}>{available.map(stock => <button key={stock.symbol} type="button" disabled={loading} aria-pressed={symbol === stock.symbol} onClick={() => chooseSymbol(stock.symbol)}>{stockLabel(stock.symbol, stock.name)}{stockLabel(stock.symbol, stock.name) !== stock.symbol && <small>{stock.symbol}</small>}</button>)}</div></div>}
         <p className={chat.settingsNote}>종목·시장·기간별로 대화를 나눠요. 다른 대화를 보고 돌아와도 이 탭에서는 이어갈 수 있어요.</p>
         {!!answers.length && <div className={chat.sessionNote}>
           {confirmClear ? <div className={chat.confirmation}><p>이 화면과 작성 중인 질문을 비울까요? 계정에 저장된 기록은 이전 대화에서 삭제할 수 있어요.</p><div><button type="button" onClick={() => setConfirmClear(false)}>계속 이야기하기</button><button type="button" disabled={loading} onClick={() => { resetConversation(); setOptions(null); }}>지우고 새로 시작</button></div></div> : <button type="button" disabled={loading} onClick={() => setConfirmClear(true)}>화면 비우기</button>}

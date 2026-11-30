@@ -16,8 +16,8 @@ import JoobiAvatar from './JoobiAvatar';
 import { peekPendingQuestion } from '@/lib/joobiPendingQuestion';
 import styles from './JoobiAssistantLauncher.module.css';
 
-function AssistantDialog({ symbol, showUsNotice, now, onClose }: {
-  symbol?: string; showUsNotice: boolean; now: number; onClose: () => void;
+function AssistantDialog({ symbol, name, showUsNotice, now, onClose }: {
+  symbol?: string; name?: string; showUsNotice: boolean; now: number; onClose: () => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -28,7 +28,7 @@ function AssistantDialog({ symbol, showUsNotice, now, onClose }: {
   return createPortal(<div ref={viewport} className={styles.overlay} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div ref={panel} className={styles.dialog} role="dialog" aria-modal="true" aria-label="주비에게 물어보기" tabIndex={-1}>
       <div className={styles.body}>
-        <DeferredJoobiChat key={`${owner}:${symbol ?? 'general'}`} symbol={symbol} onClose={onClose} embedded notice={showUsNotice ? <UsMarketClockNotice now={now} compact /> : undefined} />
+        <DeferredJoobiChat key={`${owner}:${symbol ?? 'general'}`} symbol={symbol} name={name} onClose={onClose} embedded notice={showUsNotice ? <UsMarketClockNotice now={now} compact /> : undefined} />
       </div>
     </div>
   </div>, document.body);
@@ -61,6 +61,6 @@ export default function JoobiAssistantLauncher({ symbol, name, inline = false, i
       <span className={styles.label}><strong>{inline ? '질문하기' : '주비에게 물어보기'}</strong>
         <span className={inline && (!notice || acknowledged) ? 'sr-only' : undefined}>{notice && !acknowledged ? notice.title : symbol ? `${name || symbol}, 어떤 점이 궁금하세요?` : '궁금한 주식 이야기를 들려주세요'}</span></span>
     </button>
-    {open && <AssistantDialog symbol={symbol ?? resumedSymbol} showUsNotice={showUsNotice} now={now} onClose={() => { setOpen(false); setResumedSymbol(undefined); }} />}
+    {open && <AssistantDialog symbol={symbol ?? resumedSymbol} name={symbol ? name : undefined} showUsNotice={showUsNotice} now={now} onClose={() => { setOpen(false); setResumedSymbol(undefined); }} />}
   </>;
 }

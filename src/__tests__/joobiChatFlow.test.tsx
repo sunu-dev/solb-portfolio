@@ -45,7 +45,10 @@ function text(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   return node && typeof node === 'object' && 'props' in node ? text((node as Node).props.children) : '';
 }
-function render() { h.cursor = 0; h.refCursor = 0; return nodes(AskJoobi({ symbol: 'MU', embedded: true })); }
+function render(props: { symbol?: string; name?: string } = { symbol: 'MU' }) {
+  h.cursor = 0; h.refCursor = 0;
+  return nodes(AskJoobi({ ...props, embedded: true }));
+}
 function latestReply() {
   const body = render().findLast(node => node.type === JoobiAnswerBody);
   return body ? renderToStaticMarkup(body) : '';
@@ -85,6 +88,23 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (callback: () => void) => { callback(); return 1; });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('keeps a verified detail name for the initial chat only, including its scope, greeting and selector', () => {
+  const entry = { symbol: '340810.KQ', name: '시선AI' };
+  h.stocks = [{ symbol: '005930.KS', name: '삼성전자' }];
+  const first = render(entry);
+  expect(text(first.find(node => node.props.id === 'qa-chat-scope'))).toContain('시선AI');
+  expect(text(first.find(node => node.type === 'h3'))).toContain('시선AI, 어떤 점이 궁금하세요?');
+  const trigger = first.find(node => node.props['aria-label'] === '대화 설정')!;
+  (trigger.props.onClick as () => void)();
+  const options = render(entry);
+  expect(text(options.find(node => node.type === 'option' && node.props.value === entry.symbol))).toContain('시선AI');
+  const select = options.find(node => node.type === 'select' && node.props.id === 'qa-chat-stock')!;
+  (select.props.onChange as (event: unknown) => void)({ target: { value: '005930.KS' } });
+  const switched = render(entry);
+  expect(text(switched.find(node => node.props.id === 'qa-chat-scope'))).toContain('삼성전자');
+  expect(text(switched.find(node => node.type === 'h3'))).not.toContain('시선AI');
+});
 
 it('preserves a saved rating and reason while opening, closing and retrying the feedback editor', async () => {
   vi.stubGlobal('document', { activeElement: null });

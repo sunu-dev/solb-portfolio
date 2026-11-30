@@ -40,7 +40,7 @@ import { newsKey } from '@/lib/stockDiscovery';
 import StockReturnBrief from './StockReturnBrief';
 import StockDailyBrief from './StockDailyBrief';
 import StockCompanyOverview from './StockCompanyOverview';
-import { companyDisplayName } from '@/lib/companyBusinessProfile';
+import { companyDisplayName, readDetailCompanyProfile, type DetailCompanyProfile } from '@/lib/companyBusinessProfile';
 import StockDetailResources from './StockDetailResources';
 import StockVisitSummary from './StockVisitSummary';
 import CompanyMark from '../common/CompanyMark';
@@ -98,15 +98,6 @@ interface MentorReport extends AnalysisReport {
   mentorVerdict?: string;
   keyAdvice?: string[];
   quote?: string;
-}
-
-interface CompanyProfile {
-  business?: import('@/lib/companyBusinessProfile').CompanyBusinessProfile;
-  classification?: import('@/lib/industryRegistry').StoredIndustryProfile;
-  sector?: string | null;
-  industry?: string | null;
-  currency?: 'KRW' | 'USD';
-  resolvedSymbol?: string;
 }
 
 const aiReportCache: Record<string, { report: AnalysisReport; timestamp: number }> = {};
@@ -221,7 +212,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   const mentorRequestRef = useRef<AbortController | null>(null);
   const { quota: aiQuota, remaining: aiRemaining, status: quotaStatus, acceptResponse: acceptQuotaResponse } = useAnalysisQuota(!!analysisSymbol);
   const now = useNow();
-  const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null);
+  const [companyProfile, setCompanyProfile] = useState<DetailCompanyProfile | null>(null);
   const [companyProfileRequest, setCompanyProfileRequest] = useState(0);
   const wideMode = useSyncExternalStore(subscribeWideMode, readWideMode, serverWideMode);
 
@@ -274,10 +265,9 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
       try {
         const r = await fetch(`/api/company-profile?symbol=${encodeURIComponent(symbol)}`, {signal:AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])});
         const d = await r.json();
-        if (!r.ok || !d?.data?.business) throw new Error('profile_unavailable');
-        if (active) setCompanyProfile(d.data);
+        if (active) setCompanyProfile(readDetailCompanyProfile(symbol, r.status, d?.data));
       } catch {
-        if (active) setCompanyProfile({ business: { symbol, level: 'missing', sources: [], origin: 'engine', availability: 'unavailable' } });
+        if (active) setCompanyProfile(readDetailCompanyProfile(symbol, 0));
       }
     };
 
@@ -300,7 +290,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
   // 단일종목 레버리지·인버스: 매수 매력도·매매 방향(차트 신호·기술 지표 '매수' 배지)을 가리고
   // 위험 해설만 — §6 자문업 차단. 영속 종목명(stockData.name) 우선 → 한국 ETF 16종 키워드 탐지.
-  const displayName = symbol ? companyDisplayName(symbol, [records[0]?.stock.name, explorationCompany(symbol)?.name, kr, companyProfile?.classification?.name]) : '';
+  const displayName = symbol ? companyDisplayName(symbol, [records[0]?.stock.name, explorationCompany(symbol)?.name, kr, companyProfile?.classification?.name, companyProfile?.identityName]) : '';
   const isLev = isSingleStockLeverage(symbol || '', displayName);
   const isFund = isLev || !!fundProfile(symbol || '') || companyProfile?.classification?.status === 'etp';
 

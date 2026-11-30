@@ -32,5 +32,35 @@ export function companyBusinessProfile(symbol: string, profile?: StoredIndustryP
 }
 
 export function companyDisplayName(symbol: string, candidates: (string | null | undefined)[]): string {
-  return candidates.map(name => name?.trim()).find(name => name && getStockIdentityKey(name) !== getStockIdentityKey(symbol)) ?? symbol;
+  return candidates.map(name => typeof name === 'string' ? name.trim() : undefined).find(name => name && getStockIdentityKey(name) !== getStockIdentityKey(symbol)) ?? companyStory(symbol)?.name ?? symbol;
+}
+
+export interface DetailCompanyProfile {
+  business?: CompanyBusinessProfile;
+  classification?: StoredIndustryProfile;
+  sector?: string | null;
+  industry?: string | null;
+  currency?: 'KRW' | 'USD';
+  resolvedSymbol?: string;
+  identityName?: string;
+}
+
+export function readDetailCompanyProfile(symbol: string, status: number, data?: DetailCompanyProfile | null): DetailCompanyProfile {
+  const unavailable: DetailCompanyProfile = { business: { symbol, level: 'missing', sources: [], origin: 'engine', availability: 'unavailable' } };
+  if (!data?.business) return unavailable;
+  // The API may resolve a bare KRX code to one listing. Two explicit exchanges must agree.
+  const identities = [symbol, data.business.symbol];
+  if (data.classification) identities.push(data.classification.symbol);
+  if (data.resolvedSymbol !== undefined) identities.push(data.resolvedSymbol);
+  if (!identities.every(value => typeof value === 'string' && value.trim())) return unavailable;
+  const normalized = identities.map(value => value.trim().toUpperCase());
+  const listing = normalized.find(value => /^[0-9A-Z]{6}\.(?:KS|KQ)$/.test(value) && /\d/.test(value));
+  const resolved = listing ?? normalized[0];
+  if (normalized.some(value => value !== resolved && !(listing && value === listing.slice(0, 6)))) return unavailable;
+  if (status >= 200 && status < 300) return data;
+  const classification = data.classification;
+  if (status === 503 && classification && data.resolvedSymbol && typeof classification.name === 'string') {
+    return { ...unavailable, identityName: classification.name.trim() };
+  }
+  return unavailable;
 }

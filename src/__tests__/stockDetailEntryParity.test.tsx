@@ -19,6 +19,15 @@ import { getDetailRecords, selectDetailRecord } from '@/lib/stockDetailRecords';
 const original=usePortfolioStore.getState();
 afterEach(()=>{ usePortfolioStore.setState(original); renderState.loading = false; });
 describe('stock detail entry parity',()=>{
+  it('names the detail and chat entry for a bare or exchange-qualified Siseon link before a profile arrives', () => {
+    for (const symbol of ['340810', '340810.KQ']) {
+      usePortfolioStore.setState({ analysisSymbol: symbol, macroData: {}, stocks: { investing: [], watching: [], sold: [] } });
+      const html = renderToStaticMarkup(<AnalysisPanel />);
+      expect(html).toContain('aria-label="시선AI 살펴보기"');
+      expect(html).toContain('시선AI, 어떤 점이 궁금하세요?');
+    }
+  });
+
   function personalText({
     symbol = 'MSFT', avgCost = 100_000, costCurrency = 'KRW', displayCurrency = 'KRW',
     price = 110, rate, purchaseRate,
