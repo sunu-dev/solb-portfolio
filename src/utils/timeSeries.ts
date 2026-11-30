@@ -6,7 +6,7 @@
  *
  * 예: "RSI 71" → "RSI 71 (과매수 4거래일째)"
  *     "20일선 위" → "20일선 위 12거래일째 (직전 5거래일 누적 +8.2%)"
- *     "52주 고점 근처" → "52주 고점 대비 -3.2% (28일 전 도달)"
+ *     "고점 근처" → "확인된 30거래일 중 최고 종가 대비 -3.2%"
  */
 
 import type { CandleRaw } from '@/config/constants';
@@ -15,31 +15,22 @@ import { formatKrw } from './koreanNumber';
 import type { StockCurrency } from './stockCurrency';
 
 /**
- * 20/60/200일 이동평균선 대비 현재가 위치 + 연속 일수
+ * 마지막 일봉 가격과 같은 날의 20일 이동평균을 비교한다.
  */
 export function extractMaPosition(candles: CandleRaw | undefined): string | null {
-  if (!candles?.c?.length || candles.c.length < 25) return null;
+  if (!candles?.c?.length || candles.c.length < 20) return null;
   const closes = candles.c;
+  if (!closes.every(value => Number.isFinite(value) && value > 0)) return null;
   const sma20 = calcSMA(closes, 20);
-
-  // 마지막 N일간 가격이 sma20 위/아래에 있었는지 카운트
-  let aboveDays = 0;
-  let belowDays = 0;
-  for (let i = closes.length - 1; i >= 0; i--) {
-    const ma = sma20[i];
-    if (!ma) break;
-    if (closes[i] > ma) {
-      if (belowDays > 0) break;
-      aboveDays++;
-    } else if (closes[i] < ma) {
-      if (aboveDays > 0) break;
-      belowDays++;
-    } else break;
+  const offset = closes.length - sma20.length;
+  const direction = Math.sign(closes.at(-1)! - sma20.at(-1)!);
+  if (direction === 0) return '마지막 일봉 가격은 20일 평균과 같음';
+  let streak = 0;
+  for (let i = sma20.length - 1; i >= 0; i--) {
+    if (Math.sign(closes[i + offset] - sma20[i]) !== direction) break;
+    streak++;
   }
-
-  if (aboveDays >= 2) return `20일선 위 ${aboveDays}거래일째 (상승 추세 지속)`;
-  if (belowDays >= 2) return `20일선 아래 ${belowDays}거래일째 (하락 추세 지속)`;
-  return '20일선 부근 (방향 미정)';
+  return `마지막 일봉 기준 20일선 ${direction > 0 ? '위' : '아래'} ${streak}거래일째`;
 }
 
 /**
@@ -53,59 +44,48 @@ export function extractRsiTrend(candles: CandleRaw | undefined): string | null {
   const current = rsi[lastIdx];
   if (current === null || current === undefined || isNaN(current)) return null;
 
-  // 과매수(70+) 또는 과매도(30-) 연속 일수
+  // 상세 화면과 같은 70 초과, 30 미만 기준.
   let overboughtDays = 0;
   let oversoldDays = 0;
   for (let i = lastIdx; i >= 0; i--) {
     const v = rsi[i];
     if (v === null || v === undefined || isNaN(v)) break;
-    if (v >= 70) {
+    if (v > 70) {
       if (oversoldDays > 0) break;
       overboughtDays++;
-    } else if (v <= 30) {
+    } else if (v < 30) {
       if (overboughtDays > 0) break;
       oversoldDays++;
     } else break;
   }
 
-  if (overboughtDays >= 1) return `RSI ${current.toFixed(0)} (과매수 ${overboughtDays}거래일째)`;
-  if (oversoldDays >= 1) return `RSI ${current.toFixed(0)} (과매도 ${oversoldDays}거래일째)`;
-  return `RSI ${current.toFixed(0)} (적정 구간)`;
+  if (overboughtDays >= 1) return `RSI ${current.toFixed(2)} (과매수 ${overboughtDays}거래일째)`;
+  if (oversoldDays >= 1) return `RSI ${current.toFixed(2)} (과매도 ${oversoldDays}거래일째)`;
+  return `RSI ${current.toFixed(2)} (중간 구간)`;
 }
 
 /**
- * 52주 고/저점 대비 현재 위치 + 그 시점 며칠 전
+ * 받은 일봉의 종가끼리 비교한다. 관측 수만으로 52주 전체의 장중 고저를 알 수 없다.
  */
 export function extract52wPosition(
   candles: CandleRaw | undefined,
   currency: StockCurrency = 'USD',
 ): string | null {
-  if (!candles?.c?.length || candles.c.length < 30) return null;
-  const closes = candles.c;
-  // 마지막 252거래일(약 1년) 또는 가용 데이터
-  const window = closes.slice(-252);
+  if (!candles?.c || candles.c.length < 2) return null;
+  const window = candles.c.slice(-252);
+  if (!window.every(value => Number.isFinite(value) && value > 0)) return null;
   const high = Math.max(...window);
   const low = Math.min(...window);
-  const current = closes[closes.length - 1];
-  if (current <= 0) return null;
-
-  const offsetFromEnd = (val: number): number =>
-    window.length - 1 - window.lastIndexOf(val);
-  const daysSinceHigh = offsetFromEnd(high);
-  const daysSinceLow = offsetFromEnd(low);
-
-  const highDistPct = ((high - current) / current) * 100;
-  const lowDistPct = ((current - low) / current) * 100;
-  const highText = currency === 'KRW' ? formatKrw(high) : `$${high.toFixed(2)}`;
-  const lowText = currency === 'KRW' ? formatKrw(low) : `$${low.toFixed(2)}`;
-
-  if (highDistPct < 3) {
-    return `52주 고점 근접 (${daysSinceHigh}거래일 전 ${highText} 도달, 현재 -${highDistPct.toFixed(1)}%)`;
-  }
-  if (lowDistPct < 3) {
-    return `52주 저점 근접 (${daysSinceLow}거래일 전 ${lowText}, 현재 +${lowDistPct.toFixed(1)}%)`;
-  }
-  return `52주 범위 중간 (고점 -${highDistPct.toFixed(1)}% / 저점 +${lowDistPct.toFixed(1)}%)`;
+  const current = window.at(-1)!;
+  const label = `확인된 최근 ${window.length}거래일의 종가`;
+  const money = (price: number) => currency === 'KRW' ? formatKrw(price, {short: false, suffix: '원', prefix: false}) : `$${price.toLocaleString('en-US', {maximumSignificantDigits: 10})}`;
+  if (high === low) return `${label}는 변동 없음 (모두 ${money(current)})`;
+  const changeFrom = (reference: number) => {
+    if (current === reference) return '0.0%';
+    const percent = (current - reference) / reference * 100;
+    return `${percent > 0 ? '+' : ''}${percent.toFixed(1)}%`;
+  };
+  return `${label} 중 최고 ${money(high)}, 최저 ${money(low)}. 마지막 일봉 ${money(current)}은 최고 종가 대비 ${changeFrom(high)}, 최저 종가 대비 ${changeFrom(low)}`;
 }
 
 /**

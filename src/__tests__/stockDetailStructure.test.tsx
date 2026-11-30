@@ -7,7 +7,6 @@ import { companyStory } from '@/lib/companyStories';
 import { getStoredIndustry } from '@/lib/storedIndustry';
 import type { SectorProfile } from '@/lib/sectorExploration';
 
-const noop = () => {};
 const plain = (html: string) => html.replace(/<[^>]*>/g, '');
 describe('common detail reading structure', () => {
   it('links directly to news while retaining price, company and personal destinations', () => {
@@ -22,18 +21,23 @@ describe('common detail reading structure', () => {
     expect(html.match(/<button/g)).toHaveLength(3); expect(html).toContain('상품 이해'); expect(html).not.toContain('회사 이해');
     expect(html).not.toContain('anchor-personal');
   });
-  it('shows a known company headline and a reachable reading destination before the chart', () => {
-    const html = renderToStaticMarkup(<StockDetailIntroduction symbol="340810.KQ" name="시선AI" isFund={false} onOpen={noop} />);
-    expect(html).toContain('PC 화면을 보호하는 회사'); expect(html).toContain('시선AI 회사 이해로 이동');
+  it('shows a known company headline without repeating the company tab', () => {
+    const html = renderToStaticMarkup(<StockDetailIntroduction symbol="340810.KQ" isFund={false} />);
+    expect(html).toContain('PC 화면을 보호하는 회사');
+    expect(html).not.toContain('회사 정보');
   });
-  it.each(['loading', 'rechecking', 'unavailable'] as const)('never resurrects a static headline while company evidence is %s', availability => {
+  it.each(['loading', 'rechecking', 'unavailable'] as const)('omits the optional intro while company evidence is %s', availability => {
     const profile: SectorProfile = { business: { symbol: '340810.KQ', level: 'missing', origin: 'engine', availability, sources: [] } };
-    const html = renderToStaticMarkup(<StockDetailIntroduction symbol="340810.KQ" name="시선AI" isFund={false} profile={profile} onOpen={noop} />);
-    expect(html).not.toContain('PC 화면을 보호하는 회사'); expect(html).not.toContain('얼굴인식');
+    expect(renderToStaticMarkup(<StockDetailIntroduction symbol="340810.KQ" isFund={false} profile={profile} />)).toBe('');
+    const section = renderToStaticMarkup(<StockCompanyOverview symbol="340810.KQ" name="시선AI" profile={profile} onRetry={() => {}} />);
+    expect(section.includes('회사 설명 다시 불러오기')).toBe(availability === 'unavailable');
+  });
+  it.each([false, true])('omits the optional intro when the instrument has no description (isFund=%s)', isFund => {
+    expect(renderToStaticMarkup(<StockDetailIntroduction symbol="UNKNOWN" isFund={isFund} />)).toBe('');
   });
   it('reuses the known fund structure without describing SOXL as an operating company', () => {
-    const html = renderToStaticMarkup(<StockDetailIntroduction symbol="SOXL" name="SOXL" isFund onOpen={noop} />);
-    expect(plain(html)).toContain('반도체 기업'); expect(html).toContain('SOXL 상품 이해로 이동');
+    const html = renderToStaticMarkup(<StockDetailIntroduction symbol="SOXL" isFund />);
+    expect(plain(html)).toContain('반도체 기업'); expect(html).not.toContain('상품 구조');
     expect(html).not.toContain('어떻게 돈을 버나요');
   });
   it('shows each sourced customer and revenue paragraph once and does not create an empty diagram disclosure', () => {

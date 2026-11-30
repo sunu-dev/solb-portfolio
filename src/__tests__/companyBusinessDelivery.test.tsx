@@ -5,7 +5,8 @@ const reader=vi.hoisted(()=>vi.fn());
 vi.mock('@/lib/companyBusiness/store',()=>({readPublishedBusiness:reader}));
 import { GET } from '@/app/api/company-profile/route';
 import StockCompanyOverview from '@/components/analysis/StockCompanyOverview';
-import { companyBusinessProfile, readDetailCompanyProfile } from '@/lib/companyBusinessProfile';
+import { companyBusinessProfile, isDetailEtp, readDetailCompanyProfile } from '@/lib/companyBusinessProfile';
+import { getStockReadingPage } from '@/lib/stockReadingGraph';
 import type { CompanyBusinessProfile } from '@/lib/companyBusinessProfile';
 const source={label:'공식 사업보고서',url:'https://www.sec.gov/Archives/edgar/data/123/000000012326000001/report.htm',reviewedAt:'2026-11-01'};
 const business:CompanyBusinessProfile={symbol:'JOOBITEST',level:'detailed',origin:'engine',version:'v1',validUntil:'2099-01-01T00:00:00Z',summary:'기업의 업무 데이터를 정리하는 소프트웨어와 지원 서비스를 제공하는 회사예요.',customers:'업무 정보를 관리해야 하는 기업이 고객이에요. 조직의 여러 담당자가 함께 정보를 이용해요.',revenue:'기업이 소프트웨어를 사용하는 구독료와 관련 지원 서비스 비용에서 매출을 얻어요.',watch:'구독료 매출과 서비스를 제공하는 비용을 함께 확인해요. 매출 증가만으로 이익을 판단하지 않아요.',sources:[source]};
@@ -27,6 +28,26 @@ describe('business engine delivery',()=>{
      expect(readDetailCompanyProfile('005930.KS', status, data).identityName).toBeUndefined();
      expect(readDetailCompanyProfile('340810', status, { ...data, resolvedSymbol: '340810.KS' }).classification).toBeUndefined();
      expect(readDetailCompanyProfile('340810', status, { ...data, resolvedSymbol: '340810.KS' }).identityName).toBeUndefined();
+   }
+ });
+ it('retains only a verified ETP identity on 503, including bare Korean listing codes', async () => {
+   reader.mockResolvedValue({ status: 'unavailable' });
+   const response = await GET(new NextRequest('https://joobi.kr/api/company-profile?symbol=069500'));
+   const { data } = await response.json();
+   expect(response.status).toBe(503);
+   const profile = readDetailCompanyProfile('069500', 503, data);
+   expect(isDetailEtp(profile)).toBe(true);
+   expect(profile.identityName).toBe('KODEX 200');
+   expect(profile.classification).toBeUndefined();
+   expect(profile.business?.availability).toBe('unavailable');
+   const page = getStockReadingPage({ kind: 'stock', id: '069500.KS' }, { symbol: '069500.KS', profile });
+   expect(page?.kindLabel).toBe('상장상품');
+   expect(page?.sections).toEqual([]);
+   expect(page?.sources).toEqual([]);
+   for (const mismatch of ['069500.KQ', '005930.KS']) {
+     const rejected = readDetailCompanyProfile(mismatch, 503, data);
+     expect(isDetailEtp(rejected)).toBe(false);
+     expect(rejected.identityName).toBeUndefined();
    }
  });
  it('keeps an ETF restricted even if a stale company projection is returned',async()=>{reader.mockResolvedValue({status:'published',profile:{...business,symbol:'SOXL'}});const {data}=await(await GET(new NextRequest('https://joobi.kr/api/company-profile?symbol=SOXL'))).json();expect(data.business.level).toBe('restricted');expect(data.business.summary).toBeUndefined();});

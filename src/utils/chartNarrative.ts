@@ -29,6 +29,12 @@ export interface ChartNarrative {
 
 export type BollingerPos = 'upper' | 'lower' | 'middle';
 
+export function dailyAverageReading(price: number, average: number | undefined, days: number): string {
+  if (average === undefined) return `${days}거래일의 가격이 필요해요.`;
+  if (price === average) return `마지막 일봉 가격은 ${days}일 평균과 같아요.`;
+  return `마지막 일봉 가격은 ${days}일 평균보다 ${price > average ? '높아요' : '낮아요'}.`;
+}
+
 export interface NarrativeInput {
   rsiVal: number | null;
   bollingerPos: BollingerPos | null;   // 데이터 부족이면 null
@@ -104,12 +110,12 @@ export function buildChartNarrative(i: NarrativeInput): ChartNarrative {
 
   if (i.sma20 != null || i.sma60 != null) {
     const parts: string[] = [];
-    if (i.sma20 != null) parts.push(`20일 평균보다 ${i.price >= i.sma20 ? '위' : '아래'}`);
-    if (i.sma60 != null) parts.push(`60일 평균보다 ${i.price >= i.sma60 ? '위' : '아래'}`);
+    if (i.sma20 != null) parts.push(dailyAverageReading(i.price, i.sma20, 20));
+    if (i.sma60 != null) parts.push(dailyAverageReading(i.price, i.sma60, 60));
     cards.push({
       emoji: '〽️', term: '이동평균선',
       whatIsIt: '최근 며칠간의 평균 가격을 이어 그린 선이에요(20일선·60일선). 들쭉날쭉한 주가를 부드럽게 펴서 큰 흐름을 보기 쉽게 해줘요.',
-      nowMeans: `지금 현재가는 ${parts.join(', ')}에 있어요. 평균선보다 위에 있다고 꼭 더 오르는 건 아니에요 — 흐름을 가늠하는 참고선이에요.`,
+      nowMeans: parts.join(' '),
     });
   }
 

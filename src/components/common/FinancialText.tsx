@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useId, useRef, useState } from 'react';
 import { BookOpen, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { financialTerm, financialTermMatches } from '@/lib/financialTerms';
@@ -11,6 +11,7 @@ import theme from '@/components/learning/DictionaryTheme.module.css';
 import JoobiAvatar from '@/components/learning/JoobiAvatar';
 import { openStockDictionary } from '@/lib/dictionaryNavigation';
 import { useModalViewport } from '@/hooks/useModalViewport';
+import { StockReadingContext } from '../analysis/StockReadingContext';
 
 function TermDialog({id,onClose}:{id:string;onClose:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null),titleId=useId();
@@ -46,6 +47,7 @@ function TermDialog({id,onClose}:{id:string;onClose:()=>void}) {
 
 /** Use in prose, never inside another button, link or disclosure summary. */
 export default function FinancialText({children,current,onOpen}:{children:string;current?:string;onOpen?:(id:string)=>void}) {
+  const reader=useContext(StockReadingContext);
   const [active,setActive]=useState<string|null>(null);
   const trigger=useRef<HTMLButtonElement|null>(null);
   const matches=financialTermMatches(children,current);
@@ -54,7 +56,11 @@ export default function FinancialText({children,current,onOpen}:{children:string
     {matches.map((match,index)=><Fragment key={match.index}>
       <ReadingText>{children.slice(index?matches[index-1].index+matches[index-1].word.length:0,match.index)}</ReadingText>
       <button type="button" className={styles.term} data-financial-term={match.id} aria-haspopup="dialog"
-        aria-label={`${match.word} 뜻 보기`} onClick={event=>{if(onOpen)onOpen(match.id);else {trigger.current=event.currentTarget;setActive(match.id);}}}>{match.word}</button>
+        aria-label={`${match.word} 뜻 보기`} onClick={event=>{
+          if(onOpen) onOpen(match.id);
+          else if(reader) reader.open({kind:'term',id:match.id},event.currentTarget);
+          else {trigger.current=event.currentTarget;setActive(match.id);}
+        }}>{match.word}</button>
     </Fragment>)}
     <ReadingText>{children.slice(matches.length?matches[matches.length-1].index+matches[matches.length-1].word.length:0)}</ReadingText>
     {active&&<TermDialog id={active} onClose={close}/>}

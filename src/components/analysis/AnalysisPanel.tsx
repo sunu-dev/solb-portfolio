@@ -6,8 +6,10 @@ import dynamic from 'next/dynamic';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { lockBodyScroll } from '@/lib/bodyScrollLock';
+import FinancialText from '../common/FinancialText';
 import ShortPriceHistory from './ShortPriceHistory';
 import StockDetailIntroduction from './StockDetailIntroduction';
+import { StockReadingEntry, StockReadingProvider } from './StockReading';
 import { useCandleData } from '@/hooks/useStockData';
 import { fetchCompanyNews } from '@/lib/newsFeed';
 import { useAnalysisQuota } from '@/hooks/useAnalysisQuota';
@@ -19,12 +21,13 @@ import {
   detectTrend, detectCross, detectPattern, generateSummary,
   getBollingerStatus, getMACDStatus, getChartShapeSummary, generateAIReport,
 } from '@/utils/technical';
-import { buildChartNarrative } from '@/utils/chartNarrative';
+import { buildChartNarrative, dailyAverageReading } from '@/utils/chartNarrative';
 import { STOCK_KR } from '@/config/constants';
 import { selectDetailPrice, withChartPrice, type ChartDetailPrice } from '@/lib/stockDetailQuote';
 import StockDetailQuote from './StockDetailQuote';
 import StockDetailHolding from './StockDetailHolding';
 import { detailAmountIn } from '@/lib/stockDetailAmount';
+import { holdingPrice } from '@/utils/mergedHoldings';
 import { getDetailRecords, selectDetailRecord } from '@/lib/stockDetailRecords';
 import type { AIReport, QuoteData, NewsItem } from '@/config/constants';
 import { BarChart3, ChevronLeft, ChevronRight, Maximize2, Minimize2, ShieldAlert, Sparkles, X } from 'lucide-react';
@@ -40,8 +43,8 @@ import { newsKey } from '@/lib/stockDiscovery';
 import StockReturnBrief from './StockReturnBrief';
 import StockDailyBrief from './StockDailyBrief';
 import StockCompanyOverview from './StockCompanyOverview';
-import { companyDisplayName, readDetailCompanyProfile, type DetailCompanyProfile } from '@/lib/companyBusinessProfile';
-import StockDetailResources from './StockDetailResources';
+import { companyDisplayName, isDetailEtp, type DetailCompanyProfile } from '@/lib/companyBusinessProfile';
+import { fetchDetailCompanyProfile } from '@/lib/fetchDetailCompanyProfile';
 import StockVisitSummary from './StockVisitSummary';
 import CompanyMark from '../common/CompanyMark';
 import { usageEvent } from '@/lib/usageTelemetry';
@@ -67,6 +70,7 @@ import AiResultMeta from '@/components/common/AiResultMeta';
 import type { AiResultMeta as AiResultMetaValue } from '@/lib/aiResultMeta';
 import {
   getStockCurrency,
+  getStockIdentityKey,
   isKoreanStockSymbol,
 } from '@/utils/stockCurrency';
 
@@ -259,20 +263,11 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
   useEffect(() => {
     if (!symbol) return;
-    let active = true;
     const controller = new AbortController();
-    const fetchCompanyProfile = async () => {
-      try {
-        const r = await fetch(`/api/company-profile?symbol=${encodeURIComponent(symbol)}`, {signal:AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])});
-        const d = await r.json();
-        if (active) setCompanyProfile(readDetailCompanyProfile(symbol, r.status, d?.data));
-      } catch {
-        if (active) setCompanyProfile(readDetailCompanyProfile(symbol, 0));
-      }
-    };
-
-    void fetchCompanyProfile();
-    return () => { active = false; controller.abort(); };
+    void fetchDetailCompanyProfile(symbol, controller.signal).then(profile => {
+      if (!controller.signal.aborted) setCompanyProfile(profile);
+    });
+    return () => controller.abort();
   }, [symbol, owner, companyProfileRequest]);
 
   useEffect(() => {
@@ -287,12 +282,13 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   const records = useMemo(() => getDetailRecords(stocks, symbol), [stocks, symbol]);
   const record = selectDetailRecord(records, holdingKey);
   const stockData = record?.stock;
+  const currentHolding = record?.category === 'investing' ? record.stock : undefined;
 
   // 단일종목 레버리지·인버스: 매수 매력도·매매 방향(차트 신호·기술 지표 '매수' 배지)을 가리고
   // 위험 해설만 — §6 자문업 차단. 영속 종목명(stockData.name) 우선 → 한국 ETF 16종 키워드 탐지.
   const displayName = symbol ? companyDisplayName(symbol, [records[0]?.stock.name, explorationCompany(symbol)?.name, kr, companyProfile?.classification?.name, companyProfile?.identityName]) : '';
   const isLev = isSingleStockLeverage(symbol || '', displayName);
-  const isFund = isLev || !!fundProfile(symbol || '') || companyProfile?.classification?.status === 'etp';
+  const isFund = isLev || !!fundProfile(symbol || '') || isDetailEtp(companyProfile);
 
   const analysis = useMemo(() => {
     const raw = symbol ? rawCandles[symbol] : null;
@@ -342,8 +338,9 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const analysisBodyRef = useRef<HTMLDivElement>(null);
   const readingPositions = useRef(new Map<string, { top: number; range: number; kind: "company" | "position"; anchor?: ReadingAnchor }>());
-  const [readingVisits, setReadingVisits] = useState(() => new Map<string, { reading: ExplorationReadingState; companyOffset: number }>());
-  const [companyExplorations, setCompanyExplorations] = useState<Record<string, { open?: boolean; reading?: ExplorationReadingState }>>({});
+  const [readingVisits, setReadingVisits] = useState(() => new Map<string, {
+    open?: boolean; reading?: ExplorationReadingState; peer?: string; linkOffset?: number;
+  }>());
 
   const restoredReadingKey = useRef<string | null>(null);
   const markReadingHandled = useCallback(() => { restoredReadingKey.current = readingKey; }, [readingKey]);
@@ -361,6 +358,8 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     const visit = position?.kind === 'company' ? readingVisits.get(readingKey) : undefined;
     if (position) setChartRange(position.range);
     let frame = 0;
+    let appliedFallback = false;
+    const stopRestoring = () => { restoredReadingKey.current = readingKey; cancelAnimationFrame(frame); };
     const restore = () => {
       if (restoredReadingKey.current === readingKey) return;
       const reader = learningEntry ? body.querySelector<HTMLElement>(`[data-inline-origin="${CSS.escape(learningEntry.originId)}"]`) : null;
@@ -369,24 +368,35 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
       cancelAnimationFrame(frame);
       // Let the restored chart period commit before measuring the reading anchor.
       frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
-        const companyIntro = body.querySelector<HTMLElement>('[data-company-exploration-anchor]');
-        const anchor = position?.anchor ? body.querySelector<HTMLElement>(position.anchor.selector) : null;
-        body.scrollTop = visit && companyIntro
-          ? body.scrollTop + companyIntro.getBoundingClientRect().top - body.getBoundingClientRect().top - visit.companyOffset
-          : anchor && position?.anchor
+        if (restoredReadingKey.current === readingKey) return;
+        const peerLink = visit?.peer ? body.querySelector<HTMLElement>(
+          `[data-company-exploration-anchor] [data-exploration-stock="${CSS.escape(visit.peer)}"]`
+        ) : null;
+        if (appliedFallback && !peerLink) return;
+        const anchor = position.anchor ? body.querySelector<HTMLElement>(position.anchor.selector) : null;
+        body.scrollTop = peerLink && visit?.linkOffset !== undefined
+          ? restoredAnchorTop(body.scrollTop, peerLink.getBoundingClientRect().top - body.getBoundingClientRect().top, visit.linkOffset)
+          : anchor && position.anchor
             ? restoredAnchorTop(body.scrollTop, anchor.getBoundingClientRect().top - body.getBoundingClientRect().top, position.anchor.offset)
-            : position?.top ?? 0;
-        const anchorHeading = anchor?.matches('h2,h3') ? anchor : anchor?.querySelector<HTMLElement>('h2,h3');
-        const target = anchorHeading ?? reader?.querySelector<HTMLElement>('h3') ?? (visit ? body.querySelector<HTMLElement>('[data-company-exploration-anchor] h3') : dialogRef.current?.querySelector<HTMLElement>('[data-dialog-initial-focus]'));
-        if (target && !target.hasAttribute('tabindex')) target.tabIndex = -1;
+            : position.top;
+        const heading = anchor?.matches('h2,h3') ? anchor : anchor?.querySelector<HTMLElement>('h2,h3');
+        const target = peerLink ?? heading ?? reader?.querySelector<HTMLElement>('h3') ?? dialogRef.current?.querySelector<HTMLElement>('[data-dialog-initial-focus]');
+        if (target && !target.hasAttribute('tabindex') && !target.matches('a,button')) target.tabIndex = -1;
         target?.focus({ preventScroll: true });
-        restoredReadingKey.current = readingKey;
+        if (peerLink || !visit?.peer) stopRestoring();
+        else appliedFallback = true;
       }); });
     };
     const observer = new MutationObserver(restore);
     observer.observe(body, { childList: true, subtree: true });
+    const interactions = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+    for (const event of interactions) body.addEventListener(event, stopRestoring, { passive: true });
     restore();
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      for (const event of interactions) body.removeEventListener(event, stopRestoring);
+    };
   }, [symbol, loading, readingVisits, owner, readingKey, newsState, learningEntry, tickerNews]);
 
   const close = useCallback(() => {
@@ -498,7 +508,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
           symbol, koreanName: displayName, currency: profileCurrency,
           price: requestPrice, change: requestedPrice.change,
           changePercent: requestedPrice.percent,
-          rsi: analysis?.rsiVal?.toFixed(0), trend: analysis?.trend,
+          rsi: analysis?.rsiVal?.toFixed(2), trend: analysis?.trend,
           cross: analysis?.cross, pattern: analysis?.pattern?.name,
           bollingerStatus: analysis?.bollingerStatus?.status,
           macdStatus: analysis?.macdStatus?.status,
@@ -612,7 +622,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
           price: latestPrice,
           change: latestChange,
           changePercent: latestCp,
-          rsi: analysis?.rsiVal?.toFixed(0),
+          rsi: analysis?.rsiVal?.toFixed(2),
           trend: analysis?.trend,
           cross: analysis?.cross,
           pattern: analysis?.pattern?.name,
@@ -722,6 +732,21 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     readingPositions.current.set(readingKey, { top: body?.scrollTop ?? 0, range: chartRange, kind,
       anchor: selectReadingAnchor(candidates, body?.clientHeight ?? 0) });
     if (readingPositions.current.size > 40) readingPositions.current.delete(readingPositions.current.keys().next().value!);
+  };
+  const saveExploration = (state: { open?: boolean; reading?: ExplorationReadingState; peer?: string; linkOffset?: number }) =>
+    setReadingVisits(visits => new Map(visits).set(readingKey, { ...visits.get(readingKey), ...state }));
+  const openExploredStock = (next: string, reading: ExplorationReadingState) => {
+    if (next === symbol) {
+      goTo('anchor-overview');
+      dialogRef.current?.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus({ preventScroll: true });
+      return;
+    }
+    const body = analysisBodyRef.current;
+    const link = body?.querySelector<HTMLElement>(`[data-company-exploration-anchor] [data-exploration-stock="${CSS.escape(next)}"]`);
+    const linkOffset = body && link ? link.getBoundingClientRect().top - body.getBoundingClientRect().top : undefined;
+    rememberPosition('company');
+    saveExploration({ open: true, reading, peer: next, linkOffset });
+    setAnalysisSymbol(next);
   };
   const renderInline = (originId: string) => learningEntry?.originId === originId ? (
     <div className={panelStyles.inlineReading} data-inline-explanation data-inline-origin={originId}>
@@ -890,7 +915,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                         )}
                         {aiReport.historicalNote && (
                           <div style={{ marginBottom: 20 }}>
-                            <div style={{ fontSize: 13, fontWeight: 600, color: '#8B95A1', marginBottom: 8 }}>52주 가격 범위에서의 위치</div>
+                            <div style={{ fontSize: 13, fontWeight: 600, color: '#8B95A1', marginBottom: 8 }}>이전 가격과 비교</div>
                             <div style={{ fontSize: 14, color: '#191F28', lineHeight: 1.7 }}>{aiReport.historicalNote}</div>
                           </div>
                         )}
@@ -952,7 +977,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
               <CompanyMark key={symbol} symbol={symbol} />
               <div>
                 <h2 className={panelStyles.name} tabIndex={-1} data-dialog-initial-focus>{displayName}</h2>
-                <div className={panelStyles.symbol}>{symbol} · {isKoreanStock ? '한국' : '미국'} · {isLev ? '레버리지·인버스 ETF' : isFund ? 'ETF·펀드' : '주식'}</div>
+                <div className={panelStyles.symbol}>{symbol} · {isKoreanStock ? '한국' : '미국'} · {isLev ? '레버리지·인버스 상품' : isFund ? '상장상품' : companyProfile?.classification?.status === 'classified' ? '주식' : '종목'}</div>
               </div>
             </div>
             <div className={panelStyles.controls}>
@@ -1010,15 +1035,18 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
             layoutKey={`${readingKey}-${wideMode}`} />
 
           {/* Scrollable body */}
+          <StockReadingProvider context={{ symbol, name: displayName, isFund, profile: companyProfile ?? undefined }}
+            scrollRef={analysisBodyRef} onReturn={markReadingHandled}
+            onStock={next => { rememberPosition(); setAnalysisSymbol(next); }}>
           <div key={readingKey} ref={analysisBodyRef} className={`flex-1 analysis-body ${panelStyles.body}`}>
             {(
               <>
                 <StockDetailQuote quote={detailPrice} currency={quoteCurrency} fx={fx} loading={loading}
                   onRetry={() => { setLoading(true); setQuoteRequest(request => request + 1); }} />
 
-                <StockDetailIntroduction symbol={symbol} name={displayName} isFund={isFund}
-                  profile={companyProfile ?? { business: { symbol, level: 'missing', sources: [], origin: 'engine', availability: 'loading' } }}
-                  onOpen={() => goTo('anchor-company')} />
+                <StockDetailIntroduction symbol={symbol} isFund={isFund}
+                  profile={companyProfile ?? { business: { symbol, level: 'missing', sources: [], origin: 'engine', availability: 'loading' } }} />
+                <StockReadingEntry />
 
                 {
                   <div className="detail-chart-col">
@@ -1057,7 +1085,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                     {chartRange === 1 ? <IntradayStockChart key={`${owner}:${symbol}`} symbol={symbol} currency={quoteCurrency} onPrice={setChartPrice} level={isLev ? 'basic' : chartLevel}
                       analysisQuota={{ status: quotaStatus, remaining: aiRemaining, acceptResponse: acceptQuotaResponse }} allowAnalysis={!isLev}
                       onNews={() => goTo('anchor-news')} /> : !analysis ? (
-                      <ShortPriceHistory raw={rawCandles[symbol]} currency={quoteCurrency} status={candleStatus} onRetry={() => void fetchCandle()} />
+                      <ShortPriceHistory raw={rawCandles[symbol]} currency={quoteCurrency} visibleBars={chartRange} status={candleStatus} onRetry={() => void fetchCandle()} />
                     ) : <>
                     {chartRange === 5 && <p style={{ marginBottom: 12, fontSize: 12, color: 'var(--text-secondary)' }}>최근 5거래일 기준이에요. 주말·휴장일은 제외해요.</p>}
                     {/* Daily chart and indicators stay on daily data. */}
@@ -1089,15 +1117,10 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                     {/* 이 차트, 지금 이런 상태예요 — 초보 해설(chartNarrative SSOT, §6 안전). 차트 직하 약어 범례 대체.
                         level 바인딩 — basic 차트엔 볼린저 띠 미렌더라 볼린저 설명 생략(화면-설명 일치). */}
                     {(() => {
-                      const recentCloses = analysis.closes.slice(-Math.min(chartRange, analysis.closes.length));
+                      const recentCloses = chartRange === 0 ? analysis.closes : analysis.closes.slice(-chartRange);
                       const recentHigh = recentCloses.length ? Math.max(...recentCloses) : 0;
                       const recentLow = recentCloses.length ? Math.min(...recentCloses) : 0;
-                      // chartRange(거래일) → 여정 기간 라벨. 0=1Y(전체)
-                      const periodLabel = chartRange === 5 ? '최근 일주일(5거래일)'
-                        : chartRange === 22 ? '최근 한 달'
-                        : chartRange === 120 ? '최근 여섯 달'
-                        : chartRange === 0 ? '최근 1년'
-                        : '최근 석 달';
+                      const periodLabel = `최근 ${recentCloses.length}거래일`;
                       const narrative = buildChartNarrative({
                         rsiVal: analysis.rsiVal,
                         bollingerPos: analysis.bollingerStatus
@@ -1162,8 +1185,8 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                           {analysis.rsiVal != null ? analysis.rsiVal.toFixed(1) : '--'}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.4 }}>
-                          {analysis.rsiVal != null && analysis.rsiVal < 30 ? '30 아래\n과매도 구간' :
-                           analysis.rsiVal != null && analysis.rsiVal > 70 ? '70 위\n과열 구간' : '30~70\n중간 구간'}
+                          {analysis.rsiVal == null ? '가격 변화가 없어 계산할 수 없어요.' : analysis.rsiVal < 30 ? '30 아래\n과매도 구간' :
+                           analysis.rsiVal > 70 ? '70 위\n과열 구간' : '30~70\n중간 구간'}
                         </div>
                       </div>
 
@@ -1174,9 +1197,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                           {analysis.sma20.length ? fmtNativePrice(analysis.sma20[analysis.sma20.length - 1], quoteCurrency) : '--'}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.4 }}>
-                          {analysis.sma20.length && price > analysis.sma20[analysis.sma20.length - 1]
-                            ? '현재가가 20일\n평균보다 위'
-                            : '현재가가 20일\n평균보다 아래'}
+                          {dailyAverageReading(analysis.closes.at(-1)!, analysis.sma20.at(-1), 20)}
                         </div>
                       </div>
 
@@ -1187,9 +1208,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                           {analysis.sma60.length ? fmtNativePrice(analysis.sma60[analysis.sma60.length - 1], quoteCurrency) : '--'}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.4 }}>
-                          {analysis.sma60.length && price > analysis.sma60[analysis.sma60.length - 1]
-                            ? '현재가가 60일\n평균보다 위'
-                            : '현재가가 60일\n평균보다 아래'}
+                          {dailyAverageReading(analysis.closes.at(-1)!, analysis.sma60.at(-1), 60)}
                         </div>
                       </div>
                     </div>
@@ -1253,7 +1272,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                     {/* Volume interpretation */}
                     <div style={{ padding: '16px 20px', borderRadius: 14, background: 'var(--bg-subtle)', marginBottom: 24 }}>
                       <div className="flex items-center" style={{ gap: 8, marginBottom: 8 }}>
-                        <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>거래량</span>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}><FinancialText>거래량</FinancialText></span>
                         <span style={{
                           fontSize: 11,
                           fontWeight: 600,
@@ -1307,35 +1326,13 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
                 <div id="anchor-company" style={{ scrollMarginTop: 56 }}>
                   {!isFund && <StockCompanyOverview symbol={symbol} name={displayName} profile={companyProfile ?? { business: { symbol, level: 'missing', sources: [], origin: 'engine', availability: 'loading' } }} onRetry={() => { setCompanyProfile(null); setCompanyProfileRequest(n => n + 1); }}
-                    exploration={companyExplorations[readingKey]}
-                    onExplorationChange={state => setCompanyExplorations(previous => ({ ...previous, [readingKey]: { ...previous[readingKey], ...state } }))}
-                    onOpenStock={(next, reading) => {
-                      rememberPosition();
-                      setCompanyExplorations(previous => ({ ...previous, [readingKey]: { open: true, reading } }));
-                      setAnalysisSymbol(next);
-                    }} />}
+                    exploration={readingVisits.get(readingKey)} onExplorationChange={saveExploration} onOpenStock={openExploredStock} />}
                   {isFund && <div data-company-exploration-anchor>
-                  <ContextExploration key={`exploration:${symbol}`} symbol={symbol} profile={companyProfile ?? undefined} topics={stockExploration(symbol, companyProfile ?? undefined)} context={`${displayName} 살펴보기`}
-                    initialReadingState={readingVisits.get(`${owner}:${symbol}`)?.reading}
-                    onReadingChange={reading => setReadingVisits(visits => {
-                      const next = new Map(visits);
-                      next.set(readingKey, { reading, companyOffset: visits.get(readingKey)?.companyOffset ?? 0 });
-                      return next;
-                    })}
-                    onNews={() => analysisBodyRef.current?.querySelector('#anchor-news')?.scrollIntoView({block:'start'})}
-                    onOpenStock={(next, reading) => {
-                      if (next === symbol) {
-                        analysisBodyRef.current?.scrollTo({ top: 0 });
-                        dialogRef.current?.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus({ preventScroll: true });
-                        return;
-                      }
-                      const body = analysisBodyRef.current;
-                      const companyIntro = body?.querySelector<HTMLElement>('[data-company-exploration-anchor]');
-                      const companyOffset = body && companyIntro ? companyIntro.getBoundingClientRect().top - body.getBoundingClientRect().top : 0;
-                      rememberPosition('company');
-                      setReadingVisits(visits => new Map(visits).set(readingKey, { reading, companyOffset }));
-                      setAnalysisSymbol(next);
-                    }} />
+                    <ContextExploration key={readingKey} symbol={symbol} profile={companyProfile ?? undefined}
+                      topics={stockExploration(symbol, companyProfile ?? undefined)} context={`${displayName} 살펴보기`}
+                      initialReadingState={readingVisits.get(readingKey)?.reading}
+                      onReadingChange={reading => saveExploration({ reading })}
+                      onNews={() => goTo('anchor-news')} onOpenStock={openExploredStock} />
                   </div>}
                 </div>
 
@@ -1397,36 +1394,10 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                   </div>
                 )}
 
-                <StockDetailResources key={`resources:${owner}:${symbol}`}
-                  initialId={readingVisits.get(readingKey)?.reading.trail.length ? 'industry' : undefined}
-                  items={[
-                    ...(!isFund ? [{ id:'industry', title:'산업과 다른 기업', description:'같은 산업에서 맡는 역할 비교', content:(<div data-company-exploration-anchor>
-                  <ContextExploration industryOnly key={`exploration:${symbol}`} symbol={symbol} profile={companyProfile ?? undefined} topics={stockExploration(symbol, companyProfile ?? undefined)} context={`${displayName} 살펴보기`}
-                    initialReadingState={readingVisits.get(`${owner}:${symbol}`)?.reading}
-                    onReadingChange={reading => setReadingVisits(visits => {
-                      const next = new Map(visits);
-                      next.set(readingKey, { reading, companyOffset: visits.get(readingKey)?.companyOffset ?? 0 });
-                      return next;
-                    })}
-                    onNews={() => analysisBodyRef.current?.querySelector('#anchor-news')?.scrollIntoView({block:'start'})}
-                    onOpenStock={(next, reading) => {
-                      if (next === symbol) {
-                        analysisBodyRef.current?.scrollTo({ top: 0 });
-                        dialogRef.current?.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus({ preventScroll: true });
-                        return;
-                      }
-                      const body = analysisBodyRef.current;
-                      const companyIntro = body?.querySelector<HTMLElement>('[data-company-exploration-anchor]');
-                      const companyOffset = body && companyIntro ? companyIntro.getBoundingClientRect().top - body.getBoundingClientRect().top : 0;
-                      rememberPosition('company');
-                      setReadingVisits(visits => new Map(visits).set(readingKey, { reading, companyOffset }));
-                      setAnalysisSymbol(next);
-                    }} />
-                </div>) }] : []),
-                    ...(!isLev ? [{ id:'report', title:'종합 분석', description:'여러 관점으로 정리한 AI 분석', content:analysisReportControls }] : []),
-                  ]} />
-
-                {isLev && analysisReportControls}
+                {isLev ? analysisReportControls : <details key={readingKey} id="anchor-resources" className={panelStyles.reportReference}>
+                  <summary className={panelStyles.referenceSummary}>주비 AI 종합 분석</summary>
+                  {analysisReportControls}
+                </details>}
 
                 <div id="anchor-learning" className={panelStyles.library}>
                   {isFund ? <section aria-labelledby="fund-library-title">
@@ -1458,33 +1429,39 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                 {symbol && (stockData || (!isLev && price > 0)) && (
                   <section id="anchor-personal" className={panelStyles.personal} aria-labelledby="personal-title">
                     <h2 id="personal-title">내 투자에 연결하기</h2>
-                    {stockData && <p className={panelStyles.sectionIntro}>살펴본 내용을 바탕으로 이 종목을 보는 이유와 앞으로 확인할 점을 남겨보세요.</p>}
+                    {stockData && <p className={panelStyles.sectionIntro}>{record?.category === 'sold'
+                      ? '매도 완료 기록이에요. 매도 당시 남긴 메모를 확인할 수 있어요.'
+                      : '살펴본 내용을 바탕으로 이 종목을 보는 이유와 앞으로 확인할 점을 남겨보세요.'}</p>}
 
                     {records.length > 1 && record && <label className={panelStyles.recordSelect}>
-                      <span>보유 기록</span>
+                      <span>{records.every(item => item.category === 'investing') ? '보유 기록' : '종목 기록'}</span>
                       <select value={record.key} onChange={event => setHoldingKey(event.currentTarget.value)}>
                         {records.map((item, index) => <option key={item.key} value={item.key}>
                           {item.label}{index === 0 ? ' (기본)' : ''}
                         </option>)}
                       </select>
                     </label>}
-                    {stockData && <StockDetailHolding stock={stockData} price={price} fx={fx} preferred={currency} />}
+                    {currentHolding && <StockDetailHolding stock={currentHolding} price={price} fx={fx} preferred={currency} />}
 
                     {!isLev && price > 0 && (() => {
                       const rate = fx.stale ? null : fx.rate;
                       const simulatorCurrency = fx.stale ? quoteCurrency : currency;
-                      const costCurrency = getStockCurrency(symbol, stockData?.currency);
-                      const purchaseRate = stockData?.purchaseRate;
+                      const accountHolding = currentHolding ?? records.find(item =>
+                        item.category === 'investing' && item.stock.broker === stockData?.broker)?.stock;
+                      const costCurrency = getStockCurrency(symbol, accountHolding?.currency);
+                      const purchaseRate = accountHolding?.purchaseRate;
                       const costRate = purchaseRate && Number.isFinite(purchaseRate) && purchaseRate > 0 ? purchaseRate : rate;
-                      const avgCost = stockData?.avgCost && stockData.shares > 0
-                        ? detailAmountIn(stockData.avgCost, costCurrency, quoteCurrency, costRate) : 0;
-                      const { stocks, macroData } = usePortfolioStore.getState();
+                      const avgCost = accountHolding?.avgCost && accountHolding.shares > 0
+                        ? detailAmountIn(accountHolding.avgCost, costCurrency, quoteCurrency, costRate) : 0;
+                      const identity = getStockIdentityKey(symbol);
                       let portfolioValue = 0;
+                      let portfolioShares = 0;
                       let missingValue = false;
                       for (const stock of stocks.investing) {
                         if (!(stock.shares > 0)) continue;
-                        const quote = macroData[stock.symbol] as QuoteData | undefined;
-                        const sharePrice = stock.symbol === symbol ? price : quote?.c;
+                        const sameStock = getStockIdentityKey(stock.symbol) === identity;
+                        if (sameStock) portfolioShares += stock.shares;
+                        const sharePrice = sameStock ? price : holdingPrice(stock.symbol, macroData);
                         const value = sharePrice && sharePrice > 0
                           ? detailAmountIn(sharePrice * stock.shares, getStockCurrency(stock.symbol), quoteCurrency, rate) : null;
                         if (value === null) { missingValue = true; break; }
@@ -1495,7 +1472,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                       }
                       return <div style={{ marginBottom: 24 }}>
                         <BuySimulator key={readingKey + ':' + record?.key + ':' + simulatorCurrency} symbol={symbol} market={isKoreanStock ? 'KR' : 'US'}
-                          currentPrice={price} priceCurrency={quoteCurrency} avgCost={avgCost} shares={stockData?.shares || 0}
+                          currentPrice={price} priceCurrency={quoteCurrency} avgCost={avgCost} shares={accountHolding?.shares || 0} portfolioShares={portfolioShares}
                           totalPortfolioValue={portfolioValue} usdKrw={rate ?? 0} currency={simulatorCurrency} />
                       </div>;
                     })()}
@@ -1516,6 +1493,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
               </>
             )}
           </div>
+          </StockReadingProvider>
         </div>
       </div>
     </>

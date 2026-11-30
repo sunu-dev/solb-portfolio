@@ -423,10 +423,10 @@ export default function StockChart({
       )}
 
       {intradayTimeZone ? <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 10, textAlign: 'center' }}>거래소 현지 시각 기준 · {showCandles ? '봉 하나는 5분 동안의 시가·고가·저가·마지막 가격을 보여줘요.' : '5분마다 마지막으로 거래된 가격을 이었어요.'}</p> : level === 'basic' ? <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 10, textAlign: 'center' }}>하루 거래를 마친 가격을 연결한 선이에요.</p> : <div className="flex gap-4 mt-2 text-[11px] text-[#8B95A1] justify-center flex-wrap">
-        <span><span className="text-[#ffa726]">━</span> 20일</span>
-        <span><span className="text-[#a29bfe]">━</span> 60일</span>
-        {level === 'detail' && <span><span className="text-[#4fc3f7]">━</span> 5일</span>}
-        {level === 'detail' && bollingerBands && (
+        {sma20.length > 0 && <span><span className="text-[#ffa726]">━</span> 20일</span>}
+        {sma60.length > 0 && <span><span className="text-[#a29bfe]">━</span> 60일</span>}
+        {level === 'detail' && sma5.length > 0 && <span><span className="text-[#4fc3f7]">━</span> 5일</span>}
+        {level === 'detail' && !!bollingerBands?.length && (
           <span><span className="text-[#8B95A1]">┄</span> 볼린저</span>
         )}
       </div>}

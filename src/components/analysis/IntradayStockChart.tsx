@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { tradingDate, type IntradayCandles } from '@/lib/intradayCandles';
 import StockChart from './StockChart';
+import { StockReadingText } from './StockReading';
 import IntradayPriceSummary from './IntradayPriceSummary';
 import { chartDetailPrice, type ChartDetailPrice } from '@/lib/stockDetailQuote';
 import ChartPriceExplanation, { type ChartQuota } from './ChartPriceExplanation';
@@ -71,7 +72,9 @@ export default function IntradayStockChart({ symbol, currency, level, analysisQu
         <time dateTime={data.sessionDate}>{new Intl.DateTimeFormat('ko-KR', {
           year: 'numeric', month: 'long', day: 'numeric', timeZone: data.timeZone,
         }).format(data.asOf * 1000)}</time>
-        {' · '}{data.timeZone === 'Asia/Seoul' ? '한국 정규장' : data.timeZone === 'America/New_York' ? '미국 정규장' : '거래소 정규장'} · 5분 간격
+        {' · '}{data.timeZone === 'Asia/Seoul' ? '한국 정규장' : data.timeZone === 'America/New_York' ? '미국 정규장' : '거래소 정규장'}
+        {' · '}<StockReadingText>5분봉</StockReadingText>{level === 'basic' && !activeViews.includes('candles') && '의 마지막 가격'}
+        {(level === 'detail' || activeViews.includes('volume')) && <> · <StockReadingText>거래량</StockReadingText></>}
       </p>
 
       {!!activeViews.length && <p className={styles.studyLegend}>함께 보기: {activeViews.map(view => CHART_VIEW_LABEL[view]).join(' · ')}</p>}

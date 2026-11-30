@@ -10,6 +10,12 @@ export interface CompanyEvidence {
   name: string;
   business: string;
   source: { label: string; url: string; period: string; reviewedAt: string };
+  comparison?: {
+    title: string;
+    rows: { label: string; body: string }[];
+    peer: string;
+    peerReason: string;
+  };
   paths: Partial<Record<MarketGuideId, CompanyReadingPath>>;
 }
 
@@ -60,8 +66,17 @@ const COMPANY_EVIDENCE: Record<string, CompanyEvidence> = {
   },
   'KR:005930': {
     name: '삼성전자',
-    business: '메모리 반도체와 스마트폰·가전 사업을 함께 운영하며, 부문별 수요·가격·제품 구성을 구분해 설명해요.',
-    source: { label: '삼성전자 2025년 4분기·연간 실적 발표', url: 'https://news.samsung.com/global/samsung-electronics-announces-fourth-quarter-and-fy-2025-results', period: '2025년 연간 사업 설명', reviewedAt: '2026-10-04' },
+    business: '스마트폰과 가전제품을 만들고, 데이터를 저장하는 메모리 반도체도 공급해요. 실적을 볼 때는 메모리 가격과 스마트폰·가전 판매를 나눠 봐요.',
+    source: { label: '삼성전자 2025년 4분기·연간 실적 발표', url: 'https://news.samsung.com/global/samsung-electronics-announces-fourth-quarter-and-fy-2025-results', period: '2025년 4분기·연간', reviewedAt: '2026-10-04' },
+    comparison: {
+      title: '메모리 칩과 스마트폰·가전을 만들어요',
+      rows: [
+        { label: '메모리 반도체', body: '칩을 얼마에 팔았는지, 얼마나 출하했는지 봐요.' },
+        { label: '스마트폰·가전', body: '제품이 몇 대 팔렸는지, 그중 고가 제품이 얼마나 되는지 봐요.' },
+      ],
+      peer: 'SNDK',
+      peerReason: '샌디스크도 데이터를 보관하는 SSD를 만들어요. 두 회사의 저장장치 사업을 나란히 볼 수 있어요.',
+    },
     paths: {
       inflation: { path: '소비 여건 → 스마트폰·가전 수요를 점검 → 반도체 부문과 구분해 실적 확인', condition: '미국 소비자물가는 메모리 가격 지표가 아니에요. 이 발표만으로 삼성전자 전체 이익의 방향을 정할 수 없어요.', watch: '다음 회사 발표에서 메모리 수요·가격 설명과 스마트폰·가전 수요를 나눠 확인해요.' },
       earnings: { path: '메모리 가격·판매 구성과 기기 수요 → 부문별 매출·이익 → 전체 실적', condition: '반도체와 스마트폰의 실적 흐름이 다를 수 있어요. 한 부문의 개선을 회사 전체에 그대로 적용하지 않아요.', watch: '반도체와 스마트폰·가전의 매출·이익을 나눠 보고, 회사가 설명하는 수요 조건을 확인해요.' },

@@ -43,6 +43,11 @@ export interface DetailCompanyProfile {
   currency?: 'KRW' | 'USD';
   resolvedSymbol?: string;
   identityName?: string;
+  identityKind?: 'etp';
+}
+
+export function isDetailEtp(profile?: DetailCompanyProfile | null): boolean {
+  return profile?.identityKind === 'etp' || profile?.classification?.status === 'etp';
 }
 
 export function readDetailCompanyProfile(symbol: string, status: number, data?: DetailCompanyProfile | null): DetailCompanyProfile {
@@ -59,8 +64,11 @@ export function readDetailCompanyProfile(symbol: string, status: number, data?: 
   if (normalized.some(value => value !== resolved && !(listing && value === listing.slice(0, 6)))) return unavailable;
   if (status >= 200 && status < 300) return data;
   const classification = data.classification;
-  if (status === 503 && classification && data.resolvedSymbol && typeof classification.name === 'string') {
-    return { ...unavailable, identityName: classification.name.trim() };
+  if (status === 503 && classification && data.resolvedSymbol) {
+    return { ...unavailable,
+      ...(typeof classification.name === 'string' && { identityName: classification.name.trim() }),
+      ...(classification.status === 'etp' && { identityKind: 'etp' as const }),
+    };
   }
   return unavailable;
 }

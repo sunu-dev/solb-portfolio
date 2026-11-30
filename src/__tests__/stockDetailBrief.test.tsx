@@ -30,7 +30,7 @@ describe('종목 상세의 첫 소개와 가격 비교', () => {
     expect(html).not.toContain('검증되지 않은 원인'); expect(html).not.toContain('이전 문장');
   });
   it('makes daily direction explicit even in the leveraged ETF introduction', () => {
-    const intro = (symbol: string) => renderToStaticMarkup(<StockDetailIntroduction symbol={symbol} name={symbol} isFund onOpen={() => {}} />).replace(/<[^>]+>/g, '');
+    const intro = (symbol: string) => renderToStaticMarkup(<StockDetailIntroduction symbol={symbol} isFund />).replace(/<[^>]+>/g, '');
     expect(intro('SOXS')).toContain('반대 방향 3배'); expect(intro('SOXL')).toContain('같은 방향 3배');
     expect(intro('QQQ')).not.toContain('3배');
     expect(intro('MSFT')).not.toContain('클라우드');

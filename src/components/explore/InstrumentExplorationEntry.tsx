@@ -8,6 +8,7 @@ import { ChevronDown, Layers3 } from 'lucide-react';
 import type { ExplorationReadingState } from './ContextExploration';
 import type { SectorId, SectorProfile } from '@/lib/sectorExploration';
 import { sectorArtwork } from '@/lib/sectorArtwork';
+import readingUI from '../ui/ReadingUI.module.css';
 import styles from './InstrumentExplorationEntry.module.css';
 
 const ContextExploration = dynamic(() => import('./ContextExploration'), {
@@ -15,7 +16,7 @@ const ContextExploration = dynamic(() => import('./ContextExploration'), {
 });
 
 interface Props {
-  label: string; description: string; meaning?: string; detail?: string; scope?: string;
+  label: string; description?: string; meaning?: string; detail?: string; scope?: string;
   sector?: SectorId; symbol?: string; profile?: SectorProfile;
   image?: string;
   open?: boolean; onOpenChange?: (open: boolean) => void;
@@ -29,14 +30,16 @@ export default function InstrumentExplorationEntry(props: Props) {
   const trigger = useRef<HTMLElement>(null);
   const open = props.open ?? localOpen;
   const image = props.sector ? sectorArtwork(props.sector)?.image ?? `/illustrations/sectors/${props.sector}-light.svg` : props.image;
-  return <details className={styles.entry} data-explanation-entry open={open} onToggle={event => {
+  return <details className={props.description ? styles.entry : undefined} data-explanation-entry open={open} onToggle={event => {
     const next = event.currentTarget.open;
     if (next !== open) { setLocalOpen(next); props.onOpenChange?.(next); }
   }}>
-    <summary ref={trigger} className={styles.trigger} data-ui-disclosure="composite">
-      <span className={styles.icon} aria-hidden="true">{image ? <Image src={image} alt="" width={72} height={48} sizes="72px" /> : <Layers3 size={26} />}</span>
-      <span className={styles.copy}><strong>{props.label}</strong><small>{props.description}</small></span>
-      <ChevronDown className={styles.chevron} size={18} aria-hidden="true" />
+    <summary ref={trigger} className={props.description ? styles.trigger : readingUI.disclosure} data-ui-disclosure="composite">
+      {props.description ? <>
+        <span className={styles.icon} aria-hidden="true">{image ? <Image src={image} alt="" width={72} height={48} sizes="72px" /> : <Layers3 size={26} />}</span>
+        <span className={styles.copy}><strong>{props.label}</strong><small>{props.description}</small></span>
+        <ChevronDown className={styles.chevron} size={18} aria-hidden="true" />
+      </> : props.label}
     </summary>
     {open && <div className={styles.content} data-exploration-content>
       {props.meaning && <p><FinancialText>{props.meaning}</FinancialText></p>}

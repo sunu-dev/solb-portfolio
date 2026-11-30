@@ -1,10 +1,15 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {renderToStaticMarkup} from 'react-dom/server';
-const renderState = vi.hoisted(() => ({ loading: false }));
+const renderState = vi.hoisted(() => ({ loading: false, openStandaloneCalculator: false }));
 // Exercise the settled screen, without running network effects during server rendering.
 vi.mock('react',async()=>{
  const real=await vi.importActual<typeof import('react')>('react');
- return {...real,useEffectEvent:(fn:unknown)=>fn,useState:(initial:unknown)=>real.useState(initial===true?renderState.loading:initial)};
+ return {...real,useEffectEvent:(fn:unknown)=>fn,useState:(initial:unknown)=>
+   real.useState(initial === true ? renderState.loading : initial === false ? renderState.openStandaloneCalculator : initial)};
+});
+vi.mock('@/components/portfolio/BuySimulator', async () => {
+  const simulator = await vi.importActual<typeof import('@/components/portfolio/BuySimulator')>('@/components/portfolio/BuySimulator');
+  return { default: vi.fn(simulator.default) };
 });
 vi.mock('@/lib/supabase',()=>({supabase:{auth:{getSession:vi.fn(),onAuthStateChange:vi.fn()}}}));
 vi.mock('@/store/portfolioStore',async()=>{
@@ -13,11 +18,12 @@ vi.mock('@/store/portfolioStore',async()=>{
  return {...actual,usePortfolioStore:Object.assign((selector:(s:ReturnType<typeof store.getState>)=>unknown)=>selector(store.getState()),store)};
 });
 import AnalysisPanel from '@/components/analysis/AnalysisPanel';
+import BuySimulator from '@/components/portfolio/BuySimulator';
 import {usePortfolioStore} from '@/store/portfolioStore';
-import type { StockItem } from '@/config/constants';
+import type { PortfolioStocks, StockItem } from '@/config/constants';
 import { getDetailRecords, selectDetailRecord } from '@/lib/stockDetailRecords';
 const original=usePortfolioStore.getState();
-afterEach(()=>{ usePortfolioStore.setState(original); renderState.loading = false; });
+afterEach(()=>{ usePortfolioStore.setState(original); renderState.loading = false; renderState.openStandaloneCalculator = false; vi.mocked(BuySimulator).mockClear(); });
 describe('stock detail entry parity',()=>{
   it('names the detail and chat entry for a bare or exchange-qualified Siseon link before a profile arrives', () => {
     for (const symbol of ['340810', '340810.KQ']) {
@@ -128,8 +134,50 @@ describe('stock detail entry parity',()=>{
     const moved = selectDetailRecord(getDetailRecords(reordered, base.symbol), picked.key)!;
     expect(reordered[moved.category][moved.index]).toBe(second);
     expect(selectDetailRecord(getDetailRecords(stocks, other.symbol), '')?.stock).toBe(other);
+    expect(records.map(record => record.category)).toEqual(['investing', 'investing', 'watching', 'sold']);
+    const history = selectDetailRecord(records, records[3].key)!;
+    expect(history.stock).toBe(stocks.sold[history.index]);
     expect(getDetailRecords({ ...stocks, investing: [base, base] }, base.symbol).map(item => item.label))
-      .toEqual(['증권사 미지정 · 기록 1', '증권사 미지정 · 기록 2']);
+      .toEqual(['증권사 미지정 · 기록 1', '증권사 미지정 · 기록 2', '증권사 미지정 · 관심', '증권사 미지정 · 매도 완료']);
+  });
+
+  function settledPortfolio(stocks: PortfolioStocks) {
+    const symbol = '005930.KS';
+    usePortfolioStore.setState({ stocks, analysisSymbol: symbol, currency: 'KRW', macroData: {
+      [symbol]: { c: 100_000, d: 0, dp: 0, pc: 100_000, h: 100_000, l: 100_000, o: 100_000, t: 1700000000 },
+    } });
+    const personal = renderToStaticMarkup(<AnalysisPanel/>).split('id="anchor-personal"')[1];
+    const props = vi.mocked(BuySimulator).mock.lastCall![0];
+    // Use the props passed by the actual detail page to render the calculator in its open state.
+    renderState.openStandaloneCalculator = true;
+    const result = renderToStaticMarkup(<BuySimulator {...props}/>).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    return { personal, result };
+  }
+
+  it('keeps completed-sale notes without reusing the sold shares or their cost for a new purchase', () => {
+    const sale: StockItem = { symbol: '005930', avgCost: 90_000, shares: 7, targetReturn: 10,
+      notes: [{ text: '매도 당시의 메모', date: '2026-11-30', emoji: '' }] };
+    const { personal, result } = settledPortfolio({ investing: [], watching: [], sold: [sale] });
+    expect(personal).toContain('매도 당시의 메모');
+    expect(personal).not.toContain('보유 수량');
+    expect(personal).not.toContain('평가 손익');
+    expect(result).toContain('새 평균단가 100,000원 신규 매수');
+    expect(result).toContain('포트폴리오 비중 100.0% 신규');
+    expect(result).toContain('총 보유 10주');
+  });
+
+  it('uses all accounts for the company weight and the selected account for the new average cost', () => {
+    const first: StockItem = { symbol: '005930', avgCost: 90_000, shares: 2, broker: 'toss', targetReturn: 0,
+      notes: [{ text: '토스 보유 메모', date: '2026-11-30', emoji: '' }] };
+    const second: StockItem = { ...first, symbol: '005930.KS', avgCost: 70_000, shares: 3, broker: 'kiwoom', notes: [] };
+    const old: StockItem = { ...second, shares: 7, notes: [{ text: '예전 키움 매도', date: '2026-10-30', emoji: '' }] };
+    const { personal, result } = settledPortfolio({ investing: [first, second], watching: [], sold: [old] });
+    expect(personal).toContain('토스 보유 메모');
+    expect(personal).toContain('키움증권 · 매도 완료');
+    expect(personal).not.toContain('예전 키움 매도');
+    expect(result).toContain('선택 계좌 새 평균단가 98,333원');
+    expect(result).toContain('포트폴리오 비중 100.0% 100.0% → 100.0%');
+    expect(result).toContain('전체 계좌 총 보유 15주');
   });
  it('allows company and concept reading while price requests are still pending',()=>{
   renderState.loading = true;

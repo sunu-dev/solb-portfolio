@@ -2,8 +2,58 @@ import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { getStoredIndustry } from '@/lib/storedIndustry';
 import StockCompanyOverview from '@/components/analysis/StockCompanyOverview';
+import StockDetailIntroduction from '@/components/analysis/StockDetailIntroduction';
+import { getStockReadingPage } from '@/lib/stockReadingGraph';
+import { StockReadingContext } from '@/components/analysis/StockReadingContext';
+import type { SectorProfile } from '@/lib/sectorExploration';
 
 describe('company-first reading', () => {
+  it.each(['005930', '005930.KS'])('continues the quote into a sourced business comparison for %s', symbol => {
+    const context = { symbol, name: '삼성전자' };
+    const root = getStockReadingPage({ kind: 'stock', id: symbol }, context)!;
+    const overview = renderToStaticMarkup(<StockReadingContext.Provider value={{ root, href: ref => '/read/' + ref.id, open: () => {} }}>
+      <StockCompanyOverview {...context} />
+    </StockReadingContext.Provider>);
+    const intro = renderToStaticMarkup(<StockDetailIntroduction symbol={symbol} isFund={false} />).replace(/<[^>]+>/g, '');
+    expect(intro).toContain('스마트폰과 가전제품을 만들고');
+    expect(overview.replace(/<[^>]+>/g, '')).not.toContain(intro);
+    expect(overview).toContain('메모리 칩과 스마트폰·가전을 만들어요');
+    const primary = overview.match(/<a[^>]+data-company-primary-source[^>]*>[\s\S]*?<\/a>/)?.[0];
+    expect(primary).toContain('samsung-electronics-announces-fourth-quarter-and-fy-2025-results');
+    expect(primary).toContain('삼성전자 2025년 4분기·연간 실적 발표');
+    expect(overview.match(/samsung-electronics-announces-fourth-quarter-and-fy-2025-results/g)).toHaveLength(1);
+    const comparison = overview.match(/<dl[^>]+data-business-comparison[^>]*>[\s\S]*?<\/dl>/)?.[0];
+    expect(comparison).toContain('출하');
+    expect(comparison).toContain('고가 제품');
+    const peer = overview.match(/<p[^>]+data-company-peer-comparison[^>]*>[\s\S]*?<\/p>/)?.[0];
+    expect(peer).toContain('href="/read/SNDK"');
+    expect(peer).toContain('data-reader-place="lead:stock:SNDK"');
+    expect(peer?.replace(/<[^>]+>/g, '')).toContain('샌디스크도 데이터를 보관하는 SSD를 만들어요');
+    expect(overview.indexOf('data-business-comparison')).toBeLessThan(overview.indexOf('data-company-primary-source'));
+    expect(overview.indexOf('data-company-primary-source')).toBeLessThan(overview.indexOf('data-company-peer-comparison'));
+    expect(overview.indexOf('data-company-peer-comparison')).toBeLessThan(overview.indexOf('data-explanation-entry'));
+    expect(overview).toContain('data-company-exploration-anchor');
+    expect(overview).toContain('샌디스크 · 공식');
+    expect(overview.match(/샌디스크/g)).toHaveLength(2);
+    expect(overview).not.toContain('어떤 회사인가요?');
+  });
+  it('keeps the only available exchange product description in the company section', () => {
+    const profile: SectorProfile = { classification: {
+      symbol: '123455.KQ', name: '테스트', products: '온도 센서', source: 'kr', status: 'classified', checkedAt: '2026-11-30',
+    } };
+    const intro = renderToStaticMarkup(<StockDetailIntroduction symbol="123455.KQ" profile={profile} isFund={false} />);
+    const overview = renderToStaticMarkup(<StockCompanyOverview symbol="123455.KQ" profile={profile} name="테스트" />);
+    expect(intro).toBe('');
+    expect(overview).toContain('온도 센서');
+    expect(overview).toContain('한국거래소');
+  });
+  it.each(['loading', 'unavailable', 'rechecking'] as const)('withholds the comparison when the publication is %s', availability => {
+    const profile: SectorProfile = { business: { symbol: '005930.KS', level: 'missing', origin: 'engine', availability, sources: [] } };
+    const overview = renderToStaticMarkup(<StockCompanyOverview symbol="005930.KS" name="삼성전자" profile={profile} onRetry={() => {}} />);
+    expect(overview).not.toContain('data-business-comparison');
+    expect(overview).not.toContain('삼성전자 2025년');
+    expect(overview.includes('회사 설명 다시 불러오기')).toBe(availability === 'unavailable');
+  });
   it('shows verified revenue without opening an industry or business disclosure', () => {
     const html = renderToStaticMarkup(<StockCompanyOverview symbol="MSFT" name="마이크로소프트" />);
     expect(html.indexOf('Azure 등 클라우드 사용료')).toBeLessThan(html.indexOf('<details'));

@@ -27,6 +27,8 @@ interface SimulatorProps {
   /** 평단가 — currentPrice와 동일 단위 가정 */
   avgCost: number;
   shares: number;
+  /** 같은 종목의 모든 보유 계좌 수량. 평단은 선택 계좌의 shares로만 계산한다. */
+  portfolioShares?: number;
   /** 포트폴리오 총 평가액 — priceCurrency 단위 가정 */
   totalPortfolioValue: number;
   /** 환율 (KRW per 1 USD) — 사용자 입력 단위 ↔ 가격 단위 차이 시 환산 */
@@ -62,7 +64,7 @@ function withCommas(s: string): string {
 
 export default function BuySimulator({
   market, currentPrice, priceCurrency,
-  avgCost, shares, totalPortfolioValue, usdKrw, currency,
+  avgCost, shares, portfolioShares = shares, totalPortfolioValue, usdKrw, currency,
 }: SimulatorProps) {
   const [amountStr, setAmountStr] = useState(() => currency === 'KRW' ? '1,000,000' : '1,000');
   const [isOpen, setIsOpen] = useState(false);
@@ -97,14 +99,15 @@ export default function BuySimulator({
 
   // 새 평단 (가격 단위 기준)
   const oldTotalCost = avgCost * shares;
-  const newTotalShares = shares + newShares;
-  const newAvgCost = newTotalShares > 0 ? (oldTotalCost + actualCost) / newTotalShares : currentPrice;
+  const newAccountShares = shares + newShares;
+  const newAvgCost = newAccountShares > 0 ? (oldTotalCost + actualCost) / newAccountShares : currentPrice;
 
   // 비중 변화 — 모두 가격 단위 기준
-  const newValue = (shares + newShares) * currentPrice;
+  const newTotalShares = portfolioShares + newShares;
+  const newValue = newTotalShares * currentPrice;
   const newPortValue = totalPortfolioValue + actualCost;
   const newWeight = newPortValue > 0 ? (newValue / newPortValue) * 100 : 0;
-  const oldWeight = totalPortfolioValue > 0 ? (shares * currentPrice / totalPortfolioValue) * 100 : 0;
+  const oldWeight = totalPortfolioValue > 0 ? (portfolioShares * currentPrice / totalPortfolioValue) * 100 : 0;
 
   // 동적 프리셋 — 현재가의 1주/5주/10주/30주 (입력 currency로 환산)
   const presets = useMemo(() => {
@@ -233,7 +236,7 @@ export default function BuySimulator({
               sub={`현재가 ${formatPrice(currentPrice, priceCurrency)}`}
             />
             <ResultCard
-              label="새 평균단가"
+              label={portfolioShares !== shares ? '선택 계좌 새 평균단가' : '새 평균단가'}
               value={formatPrice(newAvgCost, priceCurrency)}
               sub={shares > 0 ? `기존 ${formatPrice(avgCost, priceCurrency)} → 변경` : '신규 매수'}
               highlight={shares > 0 && newAvgCost < avgCost}
@@ -244,7 +247,7 @@ export default function BuySimulator({
               sub={oldWeight > 0 ? `${oldWeight.toFixed(1)}% → ${newWeight.toFixed(1)}%` : '신규'}
             />
             <ResultCard
-              label="총 보유"
+              label={portfolioShares !== shares ? '전체 계좌 총 보유' : '총 보유'}
               value={formatShares(newTotalShares, market)}
               sub={formatMoney(newValue, priceCurrency)}
             />

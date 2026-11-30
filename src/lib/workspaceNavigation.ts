@@ -9,6 +9,7 @@ export function workspaceSection(params: URLSearchParams): MainSection {
 
 export function workspaceUrl(current: string, section: MainSection, symbol: string | null): string {
   const url = new URL(current);
+  if (!symbol || url.searchParams.get('stock')?.trim().toUpperCase() !== symbol) url.searchParams.delete('read');
   url.searchParams.delete('section');
   if (section === 'portfolio') url.searchParams.delete('view');
   else url.searchParams.set('view', section);

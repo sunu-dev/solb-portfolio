@@ -1,10 +1,43 @@
 .overview { composes: section from './DetailReading.module.css'; container-type:inline-size; }
 .title { composes: title from './DetailReading.module.css'; }
-.eyebrow { composes: kicker from './DetailReading.module.css'; }
-.hero { display:grid; gap:24px; align-items:start; }
-.introduction { min-width:0; }
 .lead { margin:0; max-width:52ch; font-size:17px; line-height:1.85; color:var(--text-body); }
-.businessLabel { display:block; margin-top:16px; color:var(--text-secondary); font-size:12px; }
+.comparison {
+  display: grid;
+  max-width: 66ch;
+  margin: 0;
+  border-block: 1px solid var(--border-strong);
+}
+.comparison > div {
+  display: grid;
+  grid-template-columns: minmax(75px, .34fr) 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding-block: 16px;
+}
+.comparison > div + div { border-top: 1px solid var(--border-light); }
+.comparison dt { color: var(--text-primary); font-size: 15px; font-weight: 650; line-height: 1.5; }
+.comparison dd { margin: 0; color: var(--text-body); font-size: 15px; line-height: 1.72; }
+.primarySource {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding-block: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-body);
+}
+.primarySource svg { flex: none; }
+.primarySource:hover span:first-of-type { text-decoration: underline; text-underline-offset: 3px; }
+.primarySource:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 3px; border-radius: 4px; }
+.peerComparison { margin-top: 22px; }
+.peerComparison > p { margin: 0 0 4px; max-width: 54ch; color: var(--text-body); font-size: 15px; line-height: 1.8; }
+@container (min-width: 560px) {
+  .comparison { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+  .comparison > div { display: block; padding-block: 20px; }
+  .comparison > div + div { border-top: 0; }
+  .comparison dd { margin-top: 6px; }
+}
 .retry { margin-top:12px; min-height:44px; padding:8px 0; color:var(--text-primary); font-size:14px; text-decoration:underline; text-underline-offset:4px; }
 .retry:focus-visible { outline:1px solid var(--text-secondary); outline-offset:4px; }
 .artwork { min-width:0; }
@@ -23,10 +56,11 @@
 .references details { flex:1 1 220px; min-width:0; }
 .references summary { font-size:13px; min-height:44px; padding-block:10px; color:var(--text-secondary); }
 .references p { margin:0 0 8px; font-size:15px; line-height:1.8; color:var(--text-body); }
+.references .businessLabel { flex-basis:100%; margin:12px 0 0; color:var(--text-secondary); font-size:12px; }
 .references small, .note { font-size:13px; line-height:1.75; color:var(--text-secondary); }
 .references a { display:block; min-height:44px; padding:10px 0; font-size:13px; color:var(--text-body); text-underline-offset:3px; }
 @container (min-width:680px) { .chapters { max-width:680px; } }
-@media(max-width:480px) { .lead {font-size:16px;} .hero {gap:20px;} .chapters {margin-top:24px;} .chapter {padding-block:22px;} }
+@media(max-width:480px) { .lead {font-size:16px;} .chapters {margin-top:24px;} .chapter {padding-block:22px;} }
 
 .businessQuestion { margin:0 0 24px; padding:0; border-block:1px solid var(--border-light); background:none; }
 .businessQuestion summary { min-height:48px; padding:10px 0; font-size:15px; line-height:1.7; font-weight:600; color:var(--text-primary); }

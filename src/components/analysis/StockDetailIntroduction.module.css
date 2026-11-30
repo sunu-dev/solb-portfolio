@@ -1,5 +1,9 @@
-.introduction { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 20px; padding:0 0 16px; color:var(--text-body); }
-.copy { flex:1 1 32ch; min-width:0; max-width:58ch; margin:0; font-size:15px; line-height:1.7; word-break:keep-all; overflow-wrap:anywhere; }
-.more { display:inline-flex; align-items:center; justify-content:flex-start; gap:3px; min-height:44px; padding:0; border:0; background:transparent; color:var(--text-secondary); font:inherit; font-size:13px; font-weight:550; white-space:nowrap; cursor:pointer; }
-.more:hover { color:var(--text-primary); text-decoration:underline; text-underline-offset:3px; }
-.more:focus-visible { outline:2px solid var(--text-body); outline-offset:3px; border-radius:3px; }
+.introduction {
+  max-width: 60ch;
+  margin: 0 0 12px;
+  color: var(--text-body);
+  font-size: 15px;
+  line-height: 1.7;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}

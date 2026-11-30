@@ -79,7 +79,11 @@ describe('Siseon AI company understanding', () => {
     const html = renderToStaticMarkup(<StockCompanyOverview symbol="340810.KQ" name="시선AI" profile={{ classification: profile }} />);
     expect(html.indexOf('얼굴로 본인을 확인하는')).toBeLessThan(html.indexOf('data-explanation-entry'));
     expect(html.indexOf('설치·연결하는 작업에서 매출')).toBeLessThan(html.indexOf('data-explanation-entry'));
-    for (const question of story.questions) { expect(html).toContain(question.question); expect(html).toContain(question.answer); }
+    const text = html.replace(/<[^>]+>/g, '');
+    for (const question of story.questions) {
+      expect(text.split(question.question)).toHaveLength(2);
+      expect(text.split(question.answer)).toHaveLength(2);
+    }
     expect(html).not.toContain('플랫폼예요'); expect(html).not.toContain('산업의 기업 예시를 살펴봐요');
     expect(html).not.toContain('제공된 업종 분류');
   });

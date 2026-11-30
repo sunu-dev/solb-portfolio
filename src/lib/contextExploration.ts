@@ -7,7 +7,7 @@ import { INDUSTRY_SECTORS, SECTORS, classifiedSectors, sectorById, sectorCompany
 
 export type ExplorationId = MarketGuideId | 'ai' | 'semiconductors' | 'leaders' | 'compare' | 'hbm' | 'hbm-production' | 'memory-cycle' | 'gpu' | SectorTopicId;
 export interface ExplorationTopic {
-  id: ExplorationId; title: string; summary: string;
+  id: ExplorationId; title: string; shortTitle?: string; summary: string;
   steps: { title: string; body: string }[];
   watch: string; condition: string;
   related: ExplorationId[]; companies: string[];
@@ -51,10 +51,10 @@ export function sectorForTopic(id: ExplorationId) {
 }
 const businessSources = ['NVDA', '005930.KS', 'MSFT'].map(symbol => explorationCompany(symbol)!.source);
 export const EXPLORATION_TOPICS: ExplorationTopic[] = [
-  ...MARKET_GUIDES.map(guide => ({ id: guide.id, title: guide.title, summary: guide.summary,
+  ...MARKET_GUIDES.map(guide => ({ id: guide.id, title: guide.title, shortTitle: guide.category, summary: guide.summary,
     steps: guide.steps, watch: guide.watchPoints[0], condition: guide.condition,
     related: connections[guide.id], companies: companySymbols.filter(symbol => !!getCompanyEvidence(symbol)?.paths[guide.id]), sources: guide.sources })),
-  { id: 'ai', title: 'AI 회사의 매출이 왜 반도체까지 영향을 줄까요?',
+  { id: 'ai', shortTitle: 'AI 매출과 반도체 수요', title: 'AI 회사의 매출이 왜 반도체까지 영향을 줄까요?',
     summary: 'AI 서비스가 돈을 얼마나 버는지는 앞으로 서버에 얼마나 투자할 수 있을지와 연결돼요.',
     steps: [
       { title: '먼저 숫자의 뜻을 맞춰봐요', body: '한 달 매출을 12배 한 연간 환산 매출과 실제 1년간 번 매출은 달라요. 숫자가 다르게 보이면 기간과 계산법부터 확인해요.' },
@@ -63,7 +63,7 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
     ], watch: '고객사의 실제 투자 계획과 공급사의 주문·매출 설명이 함께 바뀌었는지 확인해요.',
     condition: '매출에 관한 소문만으로 반도체 주문 감소가 확정되지는 않아요. 이 설명은 일반적인 연결 경로이며 오늘 주가 변동의 원인을 확인한 것은 아니에요.',
     related: ['semiconductors', 'earnings', 'rates'], companies: ['MSFT', 'NVDA', 'MU'], sources: [micronSource, ...businessSources] },
-  { id: 'semiconductors', title: '같은 반도체 회사인데 무엇이 다를까요?',
+  { id: 'semiconductors', shortTitle: '반도체 회사별 역할', title: '같은 반도체 회사인데 무엇이 다를까요?',
     summary: '반도체는 큰 업종 이름이에요. 계산하는 칩, 정보를 담는 메모리처럼 하는 일을 나누면 비교가 쉬워져요.',
     steps: [
       { title: '계산을 맡는 제품', body: '엔비디아는 AI 데이터센터용 연산 제품을 공급해요. 고객이 서버를 지을 돈과 전력·공간을 확보했는지도 수요를 이해하는 단서예요.' },
@@ -72,7 +72,7 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
     ], watch: '같은 기간의 메모리 수요·가격 설명과 데이터센터 매출을 나눠 살펴봐요.',
     condition: '아래 기업은 확인한 사업 역할을 보여주는 예시예요. 업종 전체 목록이나 투자 순위가 아니에요.',
     related: ['hbm', 'gpu', 'memory-cycle', 'leaders', 'compare'], companies: ['NVDA', '000660.KS', '005930.KS', 'MU'], sources: [micronSource, hynixSource, ...businessSources.slice(0, 2)] },
-  { id: 'leaders', title: '대장주는 어떤 기준으로 판단하나요?',
+  { id: 'leaders', shortTitle: '대장주를 판단하는 기준', title: '대장주는 어떤 기준으로 판단하나요?',
     summary: '대장주는 공식 순위가 아니에요. 회사 크기·제품 점유율·주가 흐름 중 어떤 기준인지 먼저 정하고, 그 산업에서 회사가 맡는 역할을 살펴봐요.',
     steps: [
       { title: '회사 크기를 비교한다면', body: '시가총액은 주가에 주식 수를 곱한 회사의 시장 가치예요. 같은 시점·통화로 비교해야 해요. 여기서는 최신 전체 업종 순위를 확인하지 않아 1위를 지정하지 않아요.' },
@@ -81,7 +81,7 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
     ], watch: '어떤 제품에서 강한지, 그 사업이 회사 매출에서 얼마나 중요한지 함께 확인해요.',
     condition: '회사가 크거나 점유율이 높아도 앞으로의 수익률을 보장하지 않아요.',
     related: ['compare', 'earnings', 'rates'], companies: [], sources: MARKET_GUIDES.find(guide => guide.id === 'earnings')!.sources },
-  { id: 'hbm', title: 'HBM이 뭐길래 이 회사들을 함께 볼까요?',
+  { id: 'hbm', shortTitle: 'AI 반도체에서 HBM이 하는 일', title: 'HBM이 뭐길래 이 회사들을 함께 볼까요?',
     summary: 'HBM은 AI 계산에 필요한 데이터를 빠르게 공급하는 메모리예요. 여러 메모리 칩을 쌓아 GPU 가까이에 배치해요.',
     steps: [
       { title: 'GPU가 계산해도 데이터가 늦으면 기다려야 해요', body: '이해를 돕는 예시로, 요리사가 GPU라면 HBM은 재료를 빠르게 건네는 보조 작업대예요. 계산 능력과 데이터 공급 속도를 함께 갖춰야 해요.' },
@@ -90,7 +90,7 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
     ], watch: '고객 평가, 양산·출하 단계, HBM 판매가 회사 이익에 기여하는지 확인해요.',
     condition: 'HBM 수요가 늘어도 모든 회사가 같은 주문을 받는 것은 아니에요. 아래 기업 목록은 공급 점유율 순위가 아니에요.',
     related: ['hbm-production', 'memory-cycle', 'gpu', 'ai', 'leaders'], companies: ['000660.KS', 'MU', '005930.KS'], sources: [hynixSource, micronSource, businessSources[1]] },
-  { id: 'hbm-production', title: 'HBM을 만들면 바로 매출과 이익이 생기나요?',
+  { id: 'hbm-production', shortTitle: 'HBM이 매출이 되기까지', title: 'HBM을 만들면 바로 매출과 이익이 생기나요?',
     summary: '개발한 제품이 고객의 요구에 맞는지 확인한 뒤, 많이 만들어 실제로 판매하는 단계까지 이어져야 해요. 판매가 늘어도 비용에 따라 남는 이익은 달라져요.',
     steps: [
       { title: '개발·고객 평가와 양산을 나눠요', body: '새 제품을 개발했다는 발표와 고객 평가, 양산·출하 발표는 서로 다른 단계예요. 양산은 제품을 대량으로 만드는 것이며, 발표한 제품 세대와 대상 고객 범위를 확인해요.' },
@@ -99,7 +99,7 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
     ], watch: '같은 제품 세대의 고객 평가·양산·출하 설명을 확인한 뒤, 다음 실적의 판매와 이익 설명으로 이어가요.',
     condition: '일반적인 확인 순서예요. 모든 회사의 현재 공급 단계나 계약 규모를 확인한 자료는 아니에요.',
     related: ['memory-cycle', 'compare', 'earnings', 'hbm'], companies: ['000660.KS', 'MU', '005930.KS'], sources: [hynixSource, micronSource, businessSources[1]] },
-  { id: 'gpu', title: '엔비디아와 메모리 회사는 경쟁 상대인가요?',
+  { id: 'gpu', shortTitle: 'GPU와 메모리의 역할', title: '엔비디아와 메모리 회사는 경쟁 상대인가요?',
     summary: 'AI 서버에서 GPU와 메모리는 서로 다른 일을 해요. 서로 필요한 제품을 공급하면서도 회사별 경쟁은 각자의 제품 시장에서 봐야 해요.',
     steps: [
       { title: 'GPU는 많은 계산을 처리해요', body: '엔비디아의 데이터센터 제품은 AI 계산을 맡아요. 제품뿐 아니라 시스템과 소프트웨어도 함께 살펴봐야 해요.' },
@@ -108,7 +108,7 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
     ], watch: '엔비디아의 데이터센터 매출과 메모리 회사의 제품별 수요 설명을 함께 봐요.',
     condition: '사업 관계를 설명하는 것이며 특정 회사 간 현재 계약 규모를 확인한 자료는 아니에요.',
     related: ['hbm', 'ai', 'compare'], companies: ['NVDA', '000660.KS', 'MU'], sources: [businessSources[0], hynixSource, micronSource] },
-  { id: 'memory-cycle', title: '메모리 가격이 오르면 회사 이익도 늘까요?',
+  { id: 'memory-cycle', shortTitle: '메모리 가격과 반도체 이익', title: '메모리 가격이 오르면 회사 이익도 늘까요?',
     summary: '메모리는 수요와 공급에 따라 가격이 바뀌어요. 가격이 올라도 얼마나 팔았는지, 어떤 제품을 팔았는지, 비용은 얼마인지 함께 봐야 해요.',
     steps: [
       { title: '공급보다 수요가 많아지면', body: '서버·스마트폰 등에 필요한 메모리가 부족하면 가격을 올릴 여지가 생겨요. 반대로 생산이 늘고 수요가 줄면 가격 부담이 생길 수 있어요.' },
@@ -117,7 +117,7 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
     ], watch: '다음 실적에서 판매 가격·출하량·제품 구성과 이익률 설명을 이어서 확인해요.',
     condition: '현재 가격 상승·하락을 알리는 내용이 아니라 메모리 업황을 읽는 방법이에요.',
     related: ['earnings', 'hbm-production', 'hbm', 'compare'], companies: ['MU', '000660.KS', '005930.KS'], sources: [hynixSource, businessSources[1], micronSource] },
-  { id: 'compare', title: '관련 회사들은 어떤 기준으로 비교할까요?',
+  { id: 'compare', shortTitle: '같은 업종의 기업 비교', title: '관련 회사들은 어떤 기준으로 비교할까요?',
     summary: '이름이 같은 업종에 있어도 고객과 제품, 비용이 다르면 실적도 달라져요.',
     steps: [
       { title: '누구에게 무엇을 파는지', body: '개인 소비자와 기업 고객은 구매 이유가 달라요. 회사가 밝힌 사업별 매출을 먼저 나누어 봐요.' },
@@ -132,16 +132,17 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
     const overview = sectorOverview(sector.id);
     const driver: ExplorationId = `sector:${sector.id}:driver`;
     const check: ExplorationId = `sector:${sector.id}:check`;
+    const [comparisonLead, ...comparisonSteps] = sector.checks;
     const condition = '산업을 이해하기 위한 일반적인 연결 설명이에요. 실제 영향은 계약·제품·시점에 따라 달라지며, 오늘 주가 변동의 원인을 확인한 내용은 아니에요.';
     return [
-      { id: overview, title: `${sector.name}에서 어떤 기업을 먼저 볼까요?`,
+      { id: overview, shortTitle: `${sector.name} 관련 기업`, title: `${sector.name}에서 어떤 기업을 먼저 볼까요?`,
         summary: `${anchor.name}부터 살펴보세요. ${sector.intro}`,
         steps: sector.companies.map(symbol => { const company = explorationCompany(symbol)!; return { title: company.name, body: company.business }; }),
         watch: sector.watch, condition: '공식 사업 자료에서 제품과 역할을 확인해 선정했어요. 최신 시가총액·점유율 순위나 투자 추천이 아니에요.',
         related: [driver, check, 'leaders'], companies: sector.companies, sources },
       { id: driver, title: sector.driver, summary: sector.intro, steps: sector.steps, watch: sector.watch, condition,
         related: [check, ...sector.connections.map(sectorOverview), 'earnings'], companies: sector.companies, sources },
-      { id: check, title: sector.check, summary: sector.checks[0].body, steps: sector.checks, watch: sector.watch, condition,
+      { id: check, title: sector.check, summary: comparisonLead.body, steps: comparisonSteps, watch: sector.watch, condition,
         related: [driver, 'compare', ...sector.connections.map(sectorOverview)], companies: sector.companies, sources },
     ];
   }),

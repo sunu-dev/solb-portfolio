@@ -10,9 +10,10 @@ import { iGa } from './koreanJosa';
 export function calcSMA(closes: number[], period: number): number[] {
   const r: number[] = [];
   for (let i = period - 1; i < closes.length; i++) {
-    let s = 0;
-    for (let j = 0; j < period; j++) s += closes[i - j];
-    r.push(s / period);
+    const reference = closes[i];
+    let difference = 0;
+    for (let j = 1; j < period; j++) difference += closes[i - j] - reference;
+    r.push(reference + difference / period);
   }
   return r;
 }
@@ -47,7 +48,9 @@ export function calcRSI(closes: number[], period: number = 14): number[] {
       ag = (ag * (period - 1) + Math.max(d, 0)) / period;
       al = (al * (period - 1) + Math.max(-d, 0)) / period;
     }
-    r.push(al === 0 ? 100 : 100 - 100 / (1 + ag / al));
+    // Before the first price change both averages are zero and RSI has no value.
+    // Omit that leading history, as with the other warm-up observations.
+    if (ag > 0 || al > 0) r.push(al === 0 ? 100 : 100 - 100 / (1 + ag / al));
   }
   return r;
 }
@@ -58,10 +61,9 @@ export function calcBollingerBands(
   stdDev: number = 2
 ): { middle: number; upper: number; lower: number }[] {
   const result: { middle: number; upper: number; lower: number }[] = [];
+  const means = calcSMA(closes, period);
   for (let i = period - 1; i < closes.length; i++) {
-    let sum = 0;
-    for (let j = 0; j < period; j++) sum += closes[i - j];
-    const mean = sum / period;
+    const mean = means[i - period + 1];
     let variance = 0;
     for (let j = 0; j < period; j++) variance += (closes[i - j] - mean) ** 2;
     const sd = Math.sqrt(variance / period);
@@ -118,11 +120,11 @@ export function getBollingerStatus(
   bands: { upper: number; lower: number; middle: number }
 ): { status: string; desc: string; signal: string } {
   const range = bands.upper - bands.lower;
-  if (range === 0) return { status: '데이터 부족', desc: '', signal: 'neutral' };
+  if (range === 0) return { status: '변동 없음', desc: '최근 20개 가격이 같아 위아래 경계가 겹쳐 있어요.', signal: 'neutral' };
 
   const pos = (price - bands.lower) / range;
 
-  if (pos <= 0.1) {
+  if (price < bands.lower) {
     return {
       status: '하단 이탈',
       desc: '가격이 평소 범위 아래로 벗어나 있어요.',
@@ -136,7 +138,7 @@ export function getBollingerStatus(
       signal: 'buy',
     };
   }
-  if (pos >= 0.9) {
+  if (price > bands.upper) {
     return {
       status: '상단 이탈',
       desc: '가격이 평소 범위 위로 벗어나 있어요.',
