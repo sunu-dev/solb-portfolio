@@ -1,6 +1,8 @@
 import type { CompanyResearch } from './assistantCompanyResearch';
 import { repeatedAssistantDetails } from './assistantRepeatedDetails';
-import { withoutQuestionHeading } from './answerParagraphs';
+import { answerSentences, withoutQuestionHeading } from './answerParagraphs';
+import { outlookComparisonIssue } from './assistantOutlookComparison';
+import { asksOnlySectorPrices, isOutlookDetailQuestion, isSectorOutlookText } from './assistantSectorOutlook';
 /** Public evidence contract. No account information or generated text is evidence. */
 import type { AssistantSessionSelection } from './assistantSession';
 import { usCalendarDay } from '@/config/usTradingCalendar';
@@ -44,6 +46,8 @@ export interface PriceComparison {
 }
 export interface ReportedPriceMove { symbol: string; day: string; sourceId: string; passage: string }
 export interface AssistantEvidencePacket {
+  /** A forward-looking sector question seeks recent business reporting, irrespective of price direction. */
+  sectorOutlook?: true;
   /** Short, attributed excerpt selected by the server before article bodies are removed. */
   reportedMove?: ReportedPriceMove;
   otherReportedMove?: ReportedPriceMove;
@@ -57,6 +61,28 @@ export interface AssistantEvidencePacket {
   industryFocus?: AssistantIndustry[];
 }
 export interface AssistantInsight { kind: 'observation' | 'interpretation'; text: string; evidenceIds: string[] }
+
+export function outlookTopicMatches(industry: AssistantIndustry, text: string) {
+  if (INDUSTRY_TOPICS[industry].reporting.test(text)) return true;
+  return industry === 'semiconductors' ? /\bchip\s*(?:makers?|industry)\b/i.test(text)
+    : /(?:정보\s*기술|기술)\s*기업|\bIT\s*(?:수출|산업)|\b(?:tech|technology)\s+(?:companies|firms|industry)\b/i.test(text);
+}
+
+/** A market wrap can contain one relevant paragraph amid unrelated index and flow statistics. */
+export function sectorOutlookReporting(packet: AssistantEvidencePacket | undefined, focus: AssistantIndustry[]) {
+  const matches = (text: string) => focus.some(industry => outlookTopicMatches(industry, text));
+  return (packet?.evidence ?? []).flatMap(source => {
+    if (source.kind !== 'article' && source.kind !== 'publication') return [];
+    const passages = source.text.split(/\n+|(?<=[.!?。])\s+(?=[가-힣A-Z])/).map(line => line.trim());
+    const body = passages.filter(line => line.length > 0 && line !== source.title
+      && (matches(line) || !(/코스피|코스닥|유가증권시장|증시\s*전체|시장\s*전체/.test(line) && /순매수|순매도|순유입|순유출/.test(line))));
+    if (!body.length) return [];
+    if (source.scope === 'industry' && matches(source.title) && body.some(matches)) return [{ ...source, text: body.join('\n') }];
+    const relevant = body.filter((line, index) => matches(line) || (index > 0 && matches(body[index - 1])
+      && /^(?:다만|아직|그러나|하지만|반면|However\b|But\b)/i.test(line)));
+    return relevant.length ? [{ ...source, text: relevant.join('\n') }] : [];
+  });
+}
 export function comparablePrices(target: PriceComparison, comparison: PriceComparison) {
   return target.day === comparison.day && target.baselineDay === comparison.baselineDay
     && target.currency === comparison.currency
@@ -131,7 +157,7 @@ export function validateAssistantInsights(value: unknown, packet?: AssistantEvid
 
 /** Reject the observed sign inversion and invented percentage figures; this is not universal fact verification. */
 export function assistantPriceClaimIssue(report: Record<string, unknown>, packet?: AssistantEvidencePacket) {
-  const texts = [report.currentStatus, ...(Array.isArray(report.keyAdvice) ? report.keyAdvice : []),
+  const texts = [report.currentStatus, report.outlookDetailQuestion, ...(Array.isArray(report.keyAdvice) ? report.keyAdvice : []),
     ...(Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => item?.text) : [])].filter((v): v is string => typeof v === 'string');
   if (texts.some(text => /\b[APNMDFR]\d+\b/.test(text))) return 'unknown_evidence_id';
   if (!packet?.price) return undefined;
@@ -175,7 +201,7 @@ export function assistantElectionClaimsMatch(report: Record<string, unknown>, pa
   const midterm = /중간\s*선거|midterm/i.test(source);
   const presidential = /대통령\s*선거|대선|presidential\s*election/i;
   if (!midterm || presidential.test(source)) return true;
-  const text = [report.currentStatus, ...(Array.isArray(report.keyAdvice) ? report.keyAdvice : []),
+  const text = [report.currentStatus, report.outlookDetailQuestion, ...(Array.isArray(report.keyAdvice) ? report.keyAdvice : []),
     ...(Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => item?.text) : [])].filter(value => typeof value === 'string').join(' ');
   return !presidential.test(text);
 }
@@ -201,9 +227,41 @@ export function assistantMoneyClaimsMatch(report: Record<string, unknown>, packe
   };
   const sourceAmounts = packet.evidence.filter(e => e.kind !== 'headline').flatMap(e => money(e.title + '\n' + e.text));
   for (const price of [packet.price, packet.latestPrice, packet.otherWindow?.price, ...packet.comparisons]) if (price) sourceAmounts.push({ currency: price.currency, amount: price.price });
-  const texts = [report.currentStatus, ...(Array.isArray(report.keyAdvice) ? report.keyAdvice : []),
+  const texts = [report.currentStatus, report.outlookDetailQuestion, ...(Array.isArray(report.keyAdvice) ? report.keyAdvice : []),
     ...(Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => item?.text) : [])].filter((value): value is string => typeof value === 'string');
   return texts.every(text => /^(?:예를 들어|가령|가상 예|가정한 예)/.test(text) || money(text).every(claim => sourceAmounts.some(source => source.currency === claim.currency && Math.abs(source.amount - claim.amount) <= Math.max(0.01, Math.abs(source.amount) * 0.000001))));
+}
+
+/** Check only the opening the reader can trace directly to its displayed sources. */
+export function outlookOpeningIssue(report: Record<string, unknown>, packet?: AssistantEvidencePacket) {
+  if (!packet?.sectorOutlook || !packet.industryFocus?.length || typeof report.currentStatus !== 'string') return;
+  const sentences = answerSentences(report.currentStatus);
+  if (sentences.length > 2 || report.currentStatus.length > 180) return 'outlook_opening';
+  const reporting = sectorOutlookReporting(packet, packet.industryFocus);
+  if (!reporting.length || !validateAssistantInsights(report.assistantInsights, packet)) return;
+  const lead = sentences[0];
+  const claims = report.assistantInsights.filter(item => item.text === lead);
+  if (claims.length !== 1 || claims[0].kind !== 'observation') return 'outlook_source';
+  const ids = claims[0].evidenceIds;
+  const cited = reporting.filter(source => ids.includes(source.id));
+  if (cited.length !== ids.length) return 'outlook_source';
+  const articleText = cited.map(source => source.title + '\n' + source.text).join('\n').replaceAll(',', '');
+  const percentValues = (text: string) => Array.from(text.matchAll(/([+-]?\d+(?:\.\d+)?)\s*(?:%|percent\b)/gi), m => Number(m[1]));
+  const supportedRates = percentValues(articleText);
+  if (percentValues(lead).some(rate => !supportedRates.includes(rate))
+    || !assistantMoneyClaimsMatch({ currentStatus: lead }, { ...packet, evidence: cited, comparisons: [], price: undefined, latestPrice: undefined, otherWindow: undefined })) return 'outlook_source';
+  // A quantified change needs its baseline. Do not apply this to the level of a margin or a market share.
+  const change = /(?:%|배)(?:가량|\s*정도|\s*가까이)?\s*(?:나|가|로|는|넘게)?\s*(?:늘|증가|줄|감소|커졌|뛰)|(?:두|세|네|\d+(?:\.\d+)?)\s*배(?:였|예요|에\s*달)/;
+  if (change.test(lead)) {
+    const baselines = [
+      /전년|지난해|작년|1년\s*전|year.over.year|year.earlier/i,
+      /전월|지난달|한\s*달\s*전|month.over.month|previous\s+month/i,
+      /전\s*분기|지난\s*분기|직전\s*분기|quarter.over.quarter|previous\s+quarter/i,
+    ];
+    const available = baselines.filter(basis => basis.test(articleText));
+    if (available.length && !available.some(basis => basis.test(lead))) return 'outlook_comparison';
+  }
+  return outlookComparisonIssue(report, lead, cited, reporting);
 }
 
 const sourceLabel: Record<AssistantEvidence['kind'], string> = {
@@ -238,20 +296,35 @@ export function cleanAssistantAnswer(report: Record<string, unknown>, packet?: A
   const advice = Array.isArray(report.keyAdvice) ? report.keyAdvice.map(clean) : report.keyAdvice;
   const insights = Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => ({ ...item, text: clean(item.text) })) : report.assistantInsights;
   const repeated = typeof currentStatus === 'string' ? repeatedAssistantDetails(currentStatus, sources) : undefined;
-  const retainedInsights = repeated && validateAssistantInsights(insights, packet) ? insights.filter(item => !repeated.repeatedInsight(item)) : insights;
+  // The reading view attaches a sourced sentence to its occurrence in the opening.
+  const outlook = packet?.industryFocus?.length && question && isSectorOutlookText(question);
+  const retainedInsights = repeated && validateAssistantInsights(insights, packet) ? insights.filter(item =>
+    outlook && item.kind === 'observation' && typeof currentStatus === 'string' && currentStatus.includes(item.text) &&
+      item.evidenceIds.some(id => ['article', 'publication'].includes(sources.get(id)?.kind ?? ''))
+    || !repeated.repeatedInsight(item)) : insights;
   const caveats = [currentStatus, ...(Array.isArray(retainedInsights) ? retainedInsights.map(item => item.text) : [])].join(' ');
-  return { ...report, currentStatus,
+  const cleaned: Record<string, unknown> = { ...report, currentStatus,
     keyAdvice: repeated && Array.isArray(advice) && advice.length <= 2 && advice.every(item => typeof item === 'string' && item.length <= 350)
       ? advice.filter(item => !repeated.repeatedAdvice(item, caveats)) : advice,
     assistantInsights: retainedInsights,
     followUps: Array.isArray(report.followUps) ? report.followUps.map(clean) : report.followUps };
+  if (!outlook || !Array.isArray(cleaned.keyAdvice) || !cleaned.keyAdvice.some(item => typeof item === 'string' && item.trim())
+    || !isOutlookDetailQuestion(cleaned.outlookDetailQuestion) || cleaned.outlookDetailQuestion === question) delete cleaned.outlookDetailQuestion;
+  return cleaned;
 }
 
 
 /** Suggested questions must stay inside the available source capabilities. Filling a button never calls a model. */
-export function assistantFollowUps(suggestions: string[]): string[] {
+export function assistantFollowUps(suggestions: string[], packet?: AssistantEvidencePacket): string[] {
   const unsupported = /시간대|몇\s*시|정확한\s*(?:시간|시각)|다른\s*(?:대형\s*)?회사.*(?:움직|올랐|하락)|날짜.*알려주|과거.*(?:조회|찾아)/;
   const usable = suggestions.filter(q => !unsupported.test(q));
+  if (packet?.sectorOutlook && packet.industryFocus?.length === 1 && ['^KS11', '^GSPC'].includes(packet.symbol)
+    && !packet.otherWindow && !packet.sessionUnavailable && (!packet.session || packet.period === '1d')
+    && industryQuotes(packet)[0]?.price && sectorOutlookReporting(packet, packet.industryFocus).length) {
+    const name = packet.industryFocus[0] === 'semiconductors' ? '반도체 주가는' : '기술주는';
+    const window = packet.session ? '직전 거래일에' : packet.period === '1d' ? '최근 거래일에' : `${ASSISTANT_PERIOD_LABELS[packet.period]} 동안`;
+    return [`그럼 ${window} ${name} 어떻게 움직였어?`, usable.find(q => !asksOnlySectorPrices(q)) ?? '어떤 변화가 생기면 이 전망이 달라질까?'];
+  }
   const fallback = ['같은 소식도 회사마다 주가에 다른 영향을 줄 수 있나요?', '전날 종가와 장중 고점 중 무엇과 비교하느냐에 따라 등락이 달라지나요?'];
   return [...new Set([...usable, ...fallback])].slice(0, 2);
 }

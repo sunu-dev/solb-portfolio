@@ -26,6 +26,33 @@ it('retains the reported transmission mechanism instead of filling the packet wi
 });
 const fetchBlock = (url: string, date = '2026-11-04', body = article, title = '코스피 장중 변동 배경'): ContentBlock => ({ type: 'web_fetch_tool_result', tool_use_id: 'tool', caller: { type: 'direct' },
   content: { type: 'web_fetch_result', url, retrieved_at: '2026-11-04T08:00:00Z', content: { type: 'document', title, citations: null, source: { type: 'text', media_type: 'text/plain', data: `입력 ${date} 15:45\n${body}` } } } });
+it('finds home-market semiconductor business reporting for an outlook without widening the price-move contract', () => {
+  const outlook: AssistantEvidencePacket = { ...packet, checkedAt: '2026-11-08T09:00:00Z', industryFocus: ['semiconductors'], sectorOutlook: true };
+  const body = '국내 반도체 제조 기업의 메모리 수출 물량이 지난달보다 증가했다고 세관이 발표했다. 다만 주문 물량 증가가 다음 분기에도 이어질지는 아직 확인되지 않았다.\n'.repeat(4);
+  const title = '한국 반도체 수출 물량 증가';
+  const block = fetchBlock('https://newspim.com/semiconductor-exports', '2026-11-07', body, title);
+  const now = Date.parse(outlook.checkedAt);
+  const base = { ...outlook, sectorOutlook: undefined };
+  expect(fetchedArticleEvidence([block], outlook, now)).toMatchObject([{ scope: 'industry', title }]);
+  expect(needsArticleSupplement(outlook, fetchedArticleEvidence([block], outlook, now))).toBe(false);
+  expect(fetchedArticleEvidence([fetchBlock('https://newspim.com/exports', '2026-11-04', body, title)], base, now)).toEqual([]);
+  expect(assistantArticleWindow(outlook)).toEqual({ from: '2026-10-26', to: '2026-11-08', basis: 'calendar' });
+  expect(assistantArticleWindow(base)).toEqual({ from: '2026-11-03', to: '2026-11-04', basis: 'price' });
+  expect(fetchedArticleEvidence([block], { ...outlook, session: { reference: 'previous', throughDay: '2026-11-06', description: '' } }, now)).toEqual([]);
+  expect(fetchedArticleEvidence([
+    fetchBlock('https://newspim.com/foreign', '2026-11-04', body.replaceAll('국내', '대만'), '대만 반도체 수출 증가'),
+    fetchBlock('https://newspim.com/unrelated', '2026-11-04', article.repeat(2), '코스피에 늘어난 거래량'),
+    fetchBlock('https://newspim.com/header', '2026-11-04', `# ${title}\n${article}`, title),
+    fetchBlock('https://newspim.com/stale', '2026-10-25', body, title),
+  ], outlook, now)).toEqual([]);
+});
+it('requires US market reporting for a technology outlook, even when a foreign publisher uses the same sector vocabulary', () => {
+  const outlook: AssistantEvidencePacket = { ...packet, symbol: '^GSPC', industryFocus: ['technology'], sectorOutlook: true };
+  const result = (country: string) => fetchedArticleEvidence([fetchBlock('https://finance.yahoo.com/tech-investment', '2026-11-03',
+    `${country} technology companies reported new orders for cloud computing equipment. The report distinguished these orders from a change in profits.\n`.repeat(3), `${country} technology companies report new orders`)], outlook, Date.parse(outlook.checkedAt));
+  expect(result('US')).toMatchObject([{ scope: 'industry' }]);
+  expect(result('European')).toEqual([]);
+});
 it('accepts actual current fetched text but not model prose, stale or future articles, unapproved hosts or snippets', () => {
   const blocks = [fetchBlock('https://www.etoday.co.kr/news/view/1'), fetchBlock('https://www.m-i.kr/news/articleView.html?id=old', '2025-11-04'),
     fetchBlock('https://www.m-i.kr/news/articleView.html?id=next', '2026-11-05'), fetchBlock('https://etoday.co.kr.evil.test/a'), fetchBlock('https://www.m-i.kr/a', '2026-11-04', '짧은 제목만'),

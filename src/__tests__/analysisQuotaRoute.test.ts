@@ -421,6 +421,28 @@ describe('POST uses the same personal daily ledger', () => {
     expect(response.status).toBe(502); expect(state.generate).not.toHaveBeenCalled(); expect(state.fallback).not.toHaveBeenCalled();
     expect(state.rows).toHaveLength(0); expect(state.cost).toHaveBeenCalledWith(expect.objectContaining({ success: false, errorCode: 'invalid_ai_response' }));
   });
+  it('accounts for a completed Claude request if local validation throws and keeps the diagnostic private', async () => {
+    vi.stubEnv('AI_ANALYSIS_PROVIDER', 'anthropic');
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      state.claude.mockResolvedValue({ get text() { throw new ReferenceError('private fixture'); }, finishReason: 'STOP', provider: 'claude',
+        model: 'claude-haiku-5-5', latencyMs: 100, usage: { inputTokens: 249, outputTokens: 30 } });
+      expect((await POST(request('POST', { mentorId: 'growth', questionId: 'growth' }))).status).toBe(500);
+      expect(state.rows).toHaveLength(0);
+      expect(state.cost).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ inputTokens: 249, outputTokens: 30, success: false, errorCode: 'answer_validation_exception' }));
+      expect(state.finalize).toHaveBeenCalledWith(500, 'answer_validation_exception');
+      expect(JSON.stringify(log.mock.calls)).toContain('answer_validation_exception');
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private fixture');
+    } finally { log.mockRestore(); }
+  });
+  it('separates an upstream schema rejection from a local validator failure', async () => {
+    vi.stubEnv('AI_ANALYSIS_PROVIDER', 'anthropic');
+    state.claude.mockRejectedValue(new Error('analysis_provider_invalid_request', { cause: { status: 400 } }));
+    expect((await POST(request('POST', { mentorId: 'growth', questionId: 'growth' }))).status).toBe(500);
+    expect(state.finalize).toHaveBeenCalledWith(500, 'anthropic_invalid_request');
+    expect(state.cost).not.toHaveBeenCalled();
+    expect(state.rows).toHaveLength(0);
+  });
   it('agrees with preflight when null and historical analysis tags exhaust the quota', async () => {
     for (const tag of [null, 'safe', 'legacy-mentor', 'ocr-import', 'ai-chok']) addUsage(tag);
     expect((await (await GET(request())).json()).remaining).toBe(0);
@@ -727,6 +749,56 @@ describe('assistant evidence routing', () => {
     expect(response.status).toBe(503);
     expect(state.claude).not.toHaveBeenCalled();
     expect(state.rows).toHaveLength(0);
+  });
+  it('writes a sector outlook from the relevant reporting, preserving the opening citation for the reader', async () => {
+    const at = new Date(NOW).toISOString();
+    const price = { symbol: '091160.KS', label: 'KODEX 반도체 ETF', day: '2026-10-05', baselineDay: '2026-10-02', at, price: 100, changePercent: 1, currency: 'KRW' };
+    const source = { id: 'P1', kind: 'price', title: price.label, text: '가격 자료', url: 'https://example.com/price', publisher: '검사용 시세', publishedAt: at, checkedAt: at };
+    const observation = '반도체 기업이 메모리 신제품을 시연했어요.';
+    const limitation = '다만 고객사 주문 여부는 발표하지 않았어요.';
+    const detailQuestion = '시연과 주문은 어떻게 다른가요?';
+    const detail = '시연은 제품이 작동하는 모습을 보여주는 단계예요. 실제 매출로 이어지려면 고객이 주문하고 제품이 팔려야 해요.';
+    const marketFlow = '코스피에서 외국인과 기관이 동반 순매수했어요.';
+    state.evidence.mockResolvedValue({ version: 1, symbol: '^KS11', price, period: '1d', checkedAt: at, comparisons: [], gaps: [], industryFocus: ['semiconductors'], evidence: [source] });
+    state.articles.mockResolvedValue([{ ...source, id: 'A1', kind: 'article', scope: 'market', title: '오늘의 국내 증시', text: [marketFlow, observation, limitation].join(' '), url: 'https://example.com/article' },
+      { ...source, id: 'A2', kind: 'article', scope: 'market', title: '은행주 동향', text: '은행들이 금융주 강세를 이끌었어요.' }]);
+    const insight = { kind: 'observation', text: observation, evidenceIds: ['A1'] };
+    state.claude.mockResolvedValue({ ...report, text: JSON.stringify({ ...JSON.parse(report.text), keyAdvice: [detail], outlookDetailQuestion: detailQuestion, currentStatus: observation + ' ' + limitation, assistantInsights: [insight] }),
+      finishReason: 'STOP', usage: {}, provider: 'claude', model: 'claude-haiku-5-5' });
+    const response = await POST(request('POST', { questionId: 'ask-joobi', questionConsent: true, questionText: '반도체는 어떨거 같아?', symbol: 'GENERAL' }));
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.subject).toMatchObject({ market: 'kr', industryFocus: ['semiconductors'] });
+    expect(result.report.assistantInsights).toEqual([insight]);
+    expect(result.report).toMatchObject({ keyAdvice: [detail], outlookDetailQuestion: detailQuestion });
+    expect(result.report.assistantEvidence.evidence.map((item: { id: string }) => item.id)).toEqual(['P1', 'A1']);
+    const prompt = state.claude.mock.calls[0][0];
+    expect(prompt).toContain('구체적인 조건');
+    expect(prompt).toContain(observation);
+    expect(prompt).toContain(limitation);
+    expect(prompt).not.toContain(marketFlow);
+    expect(prompt).not.toContain('은행주 동향');
+    expect(state.articles).toHaveBeenCalledOnce();
+    expect(state.claude).toHaveBeenCalledOnce();
+  });
+  it('keeps a price-only outlook honest when reports cover only the wider index', async () => {
+    const at = new Date(NOW).toISOString();
+    const price = { symbol: 'XLK', label: '미국 기술주를 담은 XLK ETF', day: '2026-10-02', baselineDay: '2026-10-01', at, price: 100, changePercent: 1, currency: 'USD' };
+    const source = { id: 'P1', kind: 'price', title: price.label, text: '가격 비교', url: 'https://example.com/xlk', publisher: '시세', publishedAt: at, checkedAt: at };
+    state.evidence.mockResolvedValue({ version: 1, symbol: '^GSPC', price, period: '1d', checkedAt: at, comparisons: [], gaps: [], sectorOutlook: true, industryFocus: ['technology'], evidence: [source] });
+    state.articles.mockResolvedValue([{ ...source, id: 'A1', kind: 'article', scope: 'market', title: '미국 시장 동향', text: '미국 금융주가 강세를 보였어요.' }]);
+    const priceOnly = '10월 2일 기술주를 담은 XLK 가격은 올랐어요. 가격만으로 다음 분기에 이 기업들이 벌 돈까지 알 수는 없어요.';
+    state.claude.mockResolvedValue({ ...report, text: JSON.stringify({ ...JSON.parse(report.text), keyAdvice: [], currentStatus: priceOnly }),
+      finishReason: 'STOP', usage: {}, provider: 'claude', model: 'claude-haiku-5-5' });
+    const response = await POST(request('POST', { questionId: 'ask-joobi', questionConsent: true, questionText: '미국 기술주 다음 분기에는 어떨 거 같아?', symbol: 'GENERAL' }));
+    expect(response.status).toBe(200);
+    const { report: answer } = await response.json();
+    expect(answer.currentStatus).toBe(priceOnly);
+    expect(answer.assistantEvidence.evidence.map((source: { id: string }) => source.id)).toEqual(['P1']);
+    expect(answer.assistantEvidence.gaps).toHaveLength(1);
+    expect(state.claude.mock.calls[0][0]).not.toContain('미국 금융주가 강세');
+    expect(state.articles).toHaveBeenCalledOnce();
+    expect(state.claude).toHaveBeenCalledOnce();
   });
   it('returns the observed sector window and streams both the daily and cumulative comparisons', async () => {
     const week = { symbol: '091160.KS', label: 'KODEX 반도체 ETF', day: '2026-10-05', baselineDay: '2026-09-28',

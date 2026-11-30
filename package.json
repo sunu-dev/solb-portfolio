@@ -13,6 +13,8 @@
     "lint:korean": "node scripts/lint-korean.mjs",
     "lint:korean:soft": "node scripts/lint-korean.mjs --soft",
     "test": "vitest run",
+    "test:joobi-outlook": "vitest run src/__tests__/assistantOutlookComparison.test.ts src/__tests__/assistantOutlookWriting.test.ts src/__tests__/assistantArticleReuse.test.ts src/__tests__/assistantStatusQuestion.test.ts src/__tests__/assistantArticleSources.test.ts src/__tests__/assistantEvidenceSource.test.ts src/__tests__/analysisQuotaRoute.test.ts src/__tests__/joobiAnswerBody.test.tsx src/__tests__/joobiChatFlow.test.tsx src/__tests__/conversationHistory.test.ts",
+    "test:joobi-outlook:live": "JOOBI_ROUTE_LIVE=1 JOOBI_OUTLOOK_JOURNEY=1 AI_ANALYSIS_PROVIDER=anthropic vitest run src/__tests__/assistantRouteLive.test.ts",
     "test:tools": "node --test scripts/market-cause-health.test.cjs",
     "test:market-flow:history": "MARKET_FLOW_BACKTEST=1 vitest run scripts/market-flow-backtest.test.ts --reporter=verbose",
     "lint:darkmode": "node scripts/lint-darkmode.mjs",

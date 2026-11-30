@@ -41,3 +41,8 @@ export function answerParagraphs(text: string): string[] {
     return paragraphs;
   }).filter(paragraph => paragraph.trim().length > 0);
 }
+
+const sentenceBreaks = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('ko', { granularity: 'sentence' }) : null;
+export function answerSentences(text: string) {
+  return sentenceBreaks ? Array.from(sentenceBreaks.segment(text), part => part.segment.trim()).filter(Boolean) : [text.trim()];
+}

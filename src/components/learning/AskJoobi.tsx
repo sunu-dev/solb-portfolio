@@ -9,7 +9,8 @@ import { useAnalysisQuota } from '@/hooks/useAnalysisQuota';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { isKoreanStockSymbol } from '@/utils/stockCurrency';
 import { usePortfolioStore } from '@/store/portfolioStore';
-import { ASSISTANT_INDUSTRIES, ASSISTANT_PERIOD_LABELS, ASSISTANT_PERIODS, type AssistantPeriod } from '@/lib/assistantEvidence';
+import { ASSISTANT_INDUSTRIES, ASSISTANT_PERIOD_LABELS, ASSISTANT_PERIODS, INDUSTRY_TOPICS, type AssistantPeriod } from '@/lib/assistantEvidence';
+import { isSectorOutlookText } from '@/lib/assistantSectorOutlook';
 import { useJoobiConversation } from './JoobiConversationProvider';
 import { usePersonalDictionary } from './PersonalLearningProvider';
 import JoobiAvatar from './JoobiAvatar';
@@ -311,17 +312,32 @@ export default function AskJoobi({ symbol: initialSymbol, embedded = false, noti
     {!!answers.length && <div className={chat.thread} aria-label="주비와 나눈 대화">
       {answers.map((answer, index) => {
         const latest = index === answers.length - 1;
-        const answerName = STOCK_KR[answer.symbol] || (answer.assistantEvidence?.price?.symbol === answer.symbol ? answer.assistantEvidence.price.label : undefined) || answer.symbol;
+        const packet = answer.assistantEvidence;
+        const answerName = STOCK_KR[answer.symbol] || (packet?.price?.symbol === answer.symbol ? packet.price.label : undefined) || answer.symbol;
+        const industries = answer.industryFocus ?? packet?.industryFocus ?? [];
+        const marketName = answer.market === 'us' ? '미국' : '한국';
+        const marketSubject = industries.length ? `${marketName} ${industries.map(key => INDUSTRY_TOPICS[key].name).join('·')}` : `${marketName} 시장`;
+        const subjectLabel = packet?.companyResearch?.name ?? (answer.symbol === GENERAL_SUBJECT ? marketSubject
+          : answerName === answer.symbol ? answerName : `${answerName} · ${answer.symbol}`);
+        const quoteDay = packet?.price?.day ?? answer.pricePreview?.day;
+        const sectorOutlook = answer.symbol === GENERAL_SUBJECT && industries.length > 0 && isSectorOutlookText(answer.question) && !answer.pricePreview?.otherWindow;
+        const articleOutlook = sectorOutlook && (answer.savedOutlookOpening ||
+          packet?.sectorOutlook && packet.evidence.some(item => item.kind === 'article' || item.kind === 'publication'));
         // 같은 종목·같은 거래일 답이 이어지면 대상 표시를 반복하지 않는다.
         const previous = answers.slice(0, index).findLast(item => !item.local);
-        const sameSubjectAsPrevious = !!previous && previous.assistantEvidence?.companyResearch?.id === answer.assistantEvidence?.companyResearch?.id && previous.symbol === answer.symbol && previous.market === answer.market && previous.assistantEvidence?.price?.day === answer.assistantEvidence?.price?.day;
+        const sameSubjectAsPrevious = !!previous && previous.assistantEvidence?.companyResearch?.id === packet?.companyResearch?.id
+          && previous.symbol === answer.symbol && previous.market === answer.market
+          && (previous.assistantEvidence?.price?.day ?? previous.pricePreview?.day) === quoteDay
+          && (previous.industryFocus ?? previous.assistantEvidence?.industryFocus ?? []).join() === industries.join();
         const needsSubject = answer.symbol !== symbol || (answer.market && answer.market !== market)
-          || answer.assistantEvidence?.companyResearch || answer.assistantEvidence?.price;
+          || packet?.companyResearch || packet?.price || sectorOutlook;
         return <section key={answer.historyId ?? answer.turnId} ref={latest ? latestMessage : undefined} className={chat.turn} aria-label={`${index + 1}번째 질문과 답변`}>
           <p className={chat.userMessage}><span className="sr-only">내 질문: </span>{answer.question}</p>
     <article className={chat.response}>
       <h3 ref={latest ? heading : undefined} tabIndex={-1} className="sr-only">{index + 1}번째 주비 답변</h3>
-      {!answer.local && !answer.pricePreview && needsSubject && !sameSubjectAsPrevious && <p className={chat.answerSubject}>{answer.assistantEvidence?.companyResearch ? answer.assistantEvidence.companyResearch.name : answer.symbol === GENERAL_SUBJECT ? `${answer.market === 'us' ? '미국' : '한국'} 시장` : answerName !== answer.symbol ? `${answerName} · ${answer.symbol}` : answer.symbol}{answer.assistantEvidence?.price ? ` · ${answer.assistantEvidence.price.day} 거래일` : ''}</p>}
+      {!answer.local && (!answer.pricePreview || sectorOutlook) && needsSubject && !sameSubjectAsPrevious && <p className={chat.answerSubject}>
+        {subjectLabel}{quoteDay && !articleOutlook && <> · <time dateTime={quoteDay}>{quoteDay}</time> {sectorOutlook ? '기준' : '거래일'}</>}
+      </p>}
       <JoobiAnswerBody answer={answer} />
       {answer.qualityReceipt && <AnswerFeedback receipt={answer.qualityReceipt} question={answer.question} answer={[answer.currentStatus, ...answer.keyAdvice, ...(answer.assistantInsights ?? []).map(insight => insight.text)].join('\n\n')} />}
     </article>

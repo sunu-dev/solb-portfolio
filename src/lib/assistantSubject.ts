@@ -9,6 +9,7 @@ import type { AssistantQuestion } from './assistantQuestion';
 import type { AssistantSessionReference } from './assistantSession';
 import type { AssistantIndustry } from './assistantEvidence';
 import { assistantIntent } from './assistantIntent';
+import { continuesSectorDiscussion, isSectorOutlookText, mentionedIndustries } from './assistantSectorOutlook';
 
 // Server-only catalog matching: no model request, portfolio access or fuzzy issuer guesses.
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -34,16 +35,6 @@ export function mentionedAssistantStocks(text: string) {
     && other.start <= hit.start && other.end >= hit.end && other.end - other.start > hit.end - hit.start)).map(hit => hit.symbol));
   return entries.filter(entry => tickers.has(entry.symbol) || (/\.K[SQ]$/.test(entry.symbol) && tickers.has(entry.symbol.slice(0, 6))) || namedSymbols.has(entry.symbol))
     .map(({ symbol, label }) => ({ symbol, label }));
-}
-function mentionedIndustries(text: string): AssistantIndustry[] {
-  const focus: AssistantIndustry[] = [];
-  // An industry may be the subject of a status question even without a direction verb.
-  const chipSubject = /(?:^|[\s,?]|한국|국내|미국)반도체(?:은|는|가|도|만|쪽|주|업종|섹터|기업|회사|\s|$)/.test(text)
-    && !/반도체(?:가|는|란)?\s*(?:뭐(?:야|예요)|무슨\s*뜻|무엇|어떻게\s*만)/.test(text)
-    && /어때|어떤|흐름|상황|분위기|밀리|밀려|밀렸|뛰|움직|힘을\s*못|떨어|내려|하락|급락|올라|오르|상승|반등|빠지|빠졌|(?:는|도)[?!？.\s]*$/.test(text);
-  if (chipSubject || /반도체\s*(?:주|업종|섹터|기업|회사)|\b(?:semiconductor|chip)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('semiconductors');
-  if (/기술주|기술\s*업종|정보기술\s*(?:주|업종)|\bIT\s*(?:주|업종)|\b(?:tech|technology)\s+(?:stocks|sector|companies)\b/i.test(text)) focus.push('technology');
-  return focus;
 }
 const wholeMarket = (text: string) => /시장\s*전체|전체\s*(?:시장|증시)|증시\s*전체|\b(?:broad market|market[- ]wide)\b/i.test(text);
 const mentionedMarket = (text: string): 'kr' | 'us' | undefined => /미국(?:의)?\s*(?:시장|증시|주식|기술주|기술\s*업종|IT\s*(?:주|업종)|반도체)|미장|나스닥|S&P\s*500|\b(?:US|U\.S\.|American)\s+(?:semiconductor|chip|tech|technology|stock)/i.test(text) ? 'us' : /한국(?:의)?\s*(?:시장|증시|주식|기술주|IT\s*(?:주|업종)|반도체)|국내\s*(?:시장|증시|주식|기술주|IT\s*(?:주|업종)|반도체)|국장|코스피|코스닥/.test(text) ? 'kr' : undefined;
@@ -74,14 +65,16 @@ export function resolveAssistantSubject(question: AssistantQuestion): { question
   const focusMarket = market ?? inheritedMarket ?? 'kr';
   if (!matches.length && !wholeMarket(question.text)) {
     industryFocus = explicitIndustries;
-    if (!industryFocus.length && (!market || countrySwitch)) for (const turn of [...(question.history ?? [])].reverse()) {
+    if (!industryFocus.length && (countrySwitch || !market && continuesSectorDiscussion(question.text))) for (const turn of [...(question.history ?? [])].reverse()) {
       if (turn.industryFocus !== undefined) { industryFocus = turn.industryFocus; break; }
       if (wholeMarket(turn.question) || turn.symbol && turn.symbol !== 'GENERAL') break;
       industryFocus = mentionedIndustries(turn.question);
       if (industryFocus.length) break;
     }
   }
-  question = { ...question, industryFocus, ...(industryFocus.length ? { market: focusMarket } : {}) };
+  const outlook = industryFocus.length && isSectorOutlookText(question.text);
+  question = { ...question, industryFocus, ...(industryFocus.length ? { market: focusMarket } : {}),
+    ...(outlook ? { sessionReference: windows.primary?.reference ?? 'latest' } : {}) };
   if (!matches.length && industryFocus.length && explicitIndustries.length) return { question: { ...question, symbol: undefined, market: focusMarket, period: period ?? (focusMarket === 'kr' ? '5d' : undefined) }, candidates: [] };
   if (!matches.length && market) return { question: { ...question, symbol: undefined, market, period }, candidates: [] };
   if (!matches.length) {

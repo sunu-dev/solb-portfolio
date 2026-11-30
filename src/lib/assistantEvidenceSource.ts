@@ -1,4 +1,4 @@
-import { assistantPricePremise, type AssistantQuestion } from './assistantQuestion';
+import { assistantPricePremise, assistantSectorOutlook, assistantSectorPriceQuestion, type AssistantQuestion } from './assistantQuestion';
 import { questionPriceWindows, type PriceWindow } from './assistantPeriod';
 import { readMarketWatch } from './marketWatchStore';
 import { readOfficialPolicies } from './marketCause/officialPublication';
@@ -50,17 +50,19 @@ export function collectAssistantEvidence(symbol: string, period: AssistantPeriod
   return promise;
 }
 
-export function collectAssistantQuestionEvidence(question: AssistantQuestion, fund = false): Promise<AssistantEvidencePacket> {
+export async function collectAssistantQuestionEvidence(question: AssistantQuestion, fund = false): Promise<AssistantEvidencePacket> {
   const symbol = question.symbol ?? (question.market === 'us' ? '^GSPC' : '^KS11');
   const { primary, other } = questionPriceWindows(question.text);
   const reference = primary?.reference ?? question.sessionReference ?? 'latest';
   const period = primary?.period ?? question.period ?? '1d';
+  const outlook = assistantSectorOutlook(question);
   let comparison: WindowComparison | undefined;
   if (other) comparison = { other: { period: other.period, reference: other.reference } };
-  else if (!primary && !question.symbol && question.industryFocus?.length && period === '1d') {
+  else if (!primary && !question.symbol && question.industryFocus?.length && period === '1d' && !outlook && !assistantSectorPriceQuestion(question)) {
     comparison = { other: { period: '5d', reference }, direction: assistantPricePremise(question) };
   }
-  return collectAssistantEvidence(symbol, period, fund, reference, question.industryFocus, comparison);
+  const packet = await collectAssistantEvidence(symbol, period, fund, reference, question.industryFocus, comparison);
+  return outlook ? { ...packet, sectorOutlook: true } : packet;
 }
 
 async function chart(symbol: string): Promise<unknown> {

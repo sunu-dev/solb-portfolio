@@ -31,6 +31,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: { auth: { getSession: h.session } }
 import { GENERAL_SUBJECT } from '@/lib/assistantQuestion';
 import AskJoobi from '@/components/learning/AskJoobi';
 import JoobiAnswerBody from '@/components/learning/JoobiAnswerBody';
+import AnswerFeedback from '@/components/learning/AnswerFeedback';
 
 type Node = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
 function nodes(tree: ReactNode): Node[] {
@@ -84,6 +85,43 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (callback: () => void) => { callback(); return 1; });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('preserves a saved rating and reason while opening, closing and retrying the feedback editor', async () => {
+  vi.stubGlobal('document', { activeElement: null });
+  vi.stubGlobal('requestAnimationFrame', vi.fn());
+  const feedback = () => {
+    h.cursor = 0;
+    h.refCursor = 0;
+    return nodes(AnswerFeedback({ receipt: 'fixture', question: '질문 원문', answer: '답변 원문' }));
+  };
+  const editor = () => feedback().find(node => node.props['data-feedback-editor'] !== undefined);
+  const button = (label: string) => feedback().find(node => node.type === 'button' && text(node.props.children) === label);
+  const press = (node?: Node) => {
+    expect(node).toBeDefined();
+    (node!.props.onClick as () => void)();
+  };
+
+  press(button('아쉬워요'));
+  await vi.waitFor(() => expect(editor()?.props['aria-expanded']).toBe(false));
+  expect(button('내용이 부족해요')).toBeUndefined();
+  press(editor());
+  h.fetch.mockResolvedValueOnce({ ok: false, json: async () => ({ error: '잠시 후 다시 시도해 주세요.' }) });
+  press(button('내용이 부족해요'));
+  await vi.waitFor(() => expect(feedback().some(node => node.props.role === 'alert')).toBe(true));
+  expect(editor()?.props['aria-expanded']).toBe(true);
+  press(button('내용이 부족해요'));
+  await vi.waitFor(() => expect(text(editor()?.props.children)).toContain('내용이 부족해요'));
+  expect(editor()?.props['aria-expanded']).toBe(false);
+  press(editor());
+  press(editor());
+  press(editor());
+  expect(button('내용이 부족해요')?.props['aria-pressed']).toBe(true);
+  press(button('내용이 부족해요'));
+  expect(editor()?.props['aria-expanded']).toBe(false);
+  expect(h.fetch.mock.calls.map(call => JSON.parse(call[1].body))).toEqual(
+    [null, 'insufficient', 'insufficient'].map(reason => ({ action: 'rating', receipt: 'fixture', rating: -1, reason })),
+  );
+});
 
 it('sends the first question once from the form with visible transmission notice', async () => {
   fill('마이크론을 쉽게 설명해주세요');

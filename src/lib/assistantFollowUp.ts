@@ -14,6 +14,10 @@ export function assistantFollowUpStyleText(input: string): AssistantFollowUpStyl
 
 // A country-only follow-up changes the market but keeps the last sector.
 export function followUpMarket(text: string) {
-  const match = text.trim().match(/^(?:(?:그럼|그러면|이번엔|이번에는)\s*)?(국내|한국|미국)(?:은|는|도|에서는)?\s*(?:어때(?:요)?|어떤가요)?[?!？.\s]*$/);
-  return match ? match[1] === '미국' ? 'us' : 'kr' : undefined;
+  const country = text.trim().match(/^(?:(?:그럼|그러면|이번엔|이번에는)\s*)?(국내|한국|미국)(?:은|는|도|에서는)?\s*(.*)$/);
+  if (!country) return;
+  const rest = country[2];
+  const status = /^(?:어때(?:요)?|어떤가요|어떨까(?:요)?|어떨\s*(?:거|것)\s*같(?:아|아요|나요))?[?!？.\s]*$/;
+  const price = /^(?:주가|가격)(?:는|은|가|이|도)?\s*(?:(?:어떻게\s*)?(?:움직였|올랐|내렸)(?:어|어요|나요)|어때(?:요)?)?[?!？.\s]*$/;
+  if (status.test(rest) || price.test(rest)) return country[1] === '미국' ? 'us' : 'kr';
 }

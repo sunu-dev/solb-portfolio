@@ -12,11 +12,12 @@ const news = { type: 'array', maxItems: 3, items: {
   properties: { headline: text, impact: text },
 } };
 
-export function analysisResponseSchema(mentor: boolean, questionAnswer = false, chart = false, assistant = false) {
+export function analysisResponseSchema(mentor: boolean, questionAnswer = false, chart = false, assistant = false, sectorOutlook = false) {
   if (assistant) return {
     type: 'object', additionalProperties: false, required: ['currentStatus', 'keyAdvice', 'assistantInsights', 'followUps'],
     properties: {
       currentStatus: text, keyAdvice: { type: 'array', maxItems: 1, items: text },
+      ...(sectorOutlook ? { outlookDetailQuestion: text } : {}),
       assistantInsights: { type: 'array', maxItems: 2, items: { type: 'object', additionalProperties: false,
         required: ['kind', 'text', 'evidenceIds'], properties: { kind: { type: 'string', enum: ['observation', 'interpretation'] }, text,
           evidenceIds: { type: 'array', minItems: 1, maxItems: 3, items: text } } } },
@@ -86,6 +87,6 @@ export function parseAnalysisResponse(raw: string, mentor: boolean, finishReason
     if (value[field] !== undefined && !readable(value[field])) throw new InvalidAnalysisResponse();
   }
   // Only fields rendered by the report are accepted; legacy scores/unknown payloads never escape.
-  const fields = [...(assistant ? ['assistantInsights', 'followUps'] : []), 'currentStatus', 'conclusion', 'newsAnalysis', 'newsContext', ...(mentor ? ['keyAdvice', 'quote'] : ['indicators', 'historicalNote'])];
+  const fields = [...(assistant ? ['assistantInsights', 'followUps', 'outlookDetailQuestion'] : []), 'currentStatus', 'conclusion', 'newsAnalysis', 'newsContext', ...(mentor ? ['keyAdvice', 'quote'] : ['indicators', 'historicalNote'])];
   return Object.fromEntries(fields.filter(field => value[field] !== undefined).map(field => [field, value[field]]));
 }

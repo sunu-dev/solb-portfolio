@@ -2,8 +2,10 @@ import { Fragment, type ReactNode } from 'react';
 import { ExternalLink, FileText } from 'lucide-react';
 import FinancialText from '@/components/common/FinancialText';
 import reading from '@/components/ui/ReadingUI.module.css';
-import { answerParagraphs, withoutQuestionHeading } from '@/lib/answerParagraphs';
+import { answerParagraphs, answerSentences as sentences, withoutQuestionHeading } from '@/lib/answerParagraphs';
 import type { AssistantEvidence, AssistantInsight } from '@/lib/assistantEvidence';
+import { isOutlookDetailQuestion, isSectorOutlookText, mentionedIndustries } from '@/lib/assistantSectorOutlook';
+import { outlookOpening, repeatsReportedShare, type OutlookSource } from '@/lib/joobiOutlookOpening';
 import { answerReportedMoves, sourceDay, sourceUrl, type SavedReportedMove } from '@/lib/joobiCitation';
 import { ASSISTANT_SOURCE_NOTE, type ConversationAnswer } from '@/lib/joobiConversation';
 import type { JoobiPricePreview } from '@/lib/joobiProgress';
@@ -29,12 +31,19 @@ function claimSources(claim: AssistantInsight, sources: AssistantEvidence[]) {
 }
 
 type CitedSource = Pick<AssistantEvidence, 'id' | 'kind' | 'publishedAt' | 'publisher' | 'url' | 'title'>;
-function Citations({ sources, symbol, interpretation = false, quotation, rowDay }: {
+function Citations({ sources, symbol, interpretation = false, quotation, rowDay, inline = false }: {
   sources: CitedSource[]; symbol?: string; interpretation?: boolean; quotation?: ReactNode; rowDay?: string;
+  inline?: boolean;
 }) {
   return sources.map(source => {
     const day = sourceDay(source.publishedAt, symbol);
     const published = day && <time dateTime={day}>{day.replaceAll('-', '.')}</time>;
+    if (inline && (source.kind === 'article' || source.kind === 'publication')) {
+      return <a key={source.id} href={sourceUrl(source.url)} target="_blank" rel="noopener noreferrer" className={styles.detailSource}>
+        <span>{interpretation ? '해석에 참고한 자료' : source.kind === 'publication' ? '발표 원문' : '근거 기사'} · {source.publisher}
+          {published && <> · {published}</>}<span className="sr-only"> · {source.title} (새 창)</span></span><ExternalLink size={13} aria-hidden="true" />
+      </a>;
+    }
     return <details key={source.id} className={styles.citation}>
       <summary className={reading.disclosure}><FileText size={15} aria-hidden="true" />{interpretation ? '해석에 참고한 자료' : sourceLabels[source.kind]}
         <span>{source.publisher}{published && day !== rowDay && <> · {published}</>}</span>
@@ -46,12 +55,7 @@ function Citations({ sources, symbol, interpretation = false, quotation, rowDay 
   });
 }
 
-const sentenceBreaks = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('ko', { granularity: 'sentence' }) : null;
-function sentences(text: string) {
-  return sentenceBreaks ? Array.from(sentenceBreaks.segment(text), item => item.segment.trim()).filter(Boolean) : [text];
-}
-
-type Claim = { kind: AssistantInsight['kind']; text: string; sources: AssistantEvidence[] };
+type Claim = { kind: AssistantInsight['kind']; text: string; sources: CitedSource[] };
 type Passage = { text: string; claim?: Claim };
 
 function claimsByText(insights: AssistantInsight[], sources: AssistantEvidence[]) {
@@ -124,16 +128,26 @@ function answerPassages(answer: ConversationAnswer, claims: Map<string, Claim>, 
     return true;
   };
   const status = answer.local ? answer.currentStatus : withoutQuestionHeading(answer.currentStatus, answer.question);
-  for (const paragraph of [status, ...answer.keyAdvice].flatMap(answerParagraphs)) {
+  // Old history flattened model observations into advice after the authored explanation.
+  const archived = answer.savedOutlookOpening && !answer.assistantEvidence && !answer.savedOutlookDetails?.length
+    ? answer.keyAdvice.flatMap(sentences) : [];
+  const collect = (paragraph: string, detail = false) => {
     let pending: string[] = [];
     const flush = () => { if (pending.length) passages.push({ text: pending.join(' ') }); pending = []; };
     const units = claims.has(paragraph.trim()) ? [paragraph.trim()] : sentences(paragraph);
     for (const [index, sentence] of units.entries()) {
+      if (detail && archived.length && [...seen].some(original => repeatsReportedShare(original, sentence)
+        && archived.filter(candidate => repeatsReportedShare(original, candidate)).length === 1)) continue;
       // A repeated sentence later in a paragraph can describe the subject just introduced.
       if (index === 0 && seen.has(sentence)) continue;
       seen.add(sentence);
-      const claim = remaining.get(sentence);
-      remaining.delete(sentence);
+      let claim = remaining.get(sentence);
+      if (!claim && detail && answer.assistantEvidence?.sectorOutlook) {
+        const matches = [...remaining.values()].filter(item => item.kind === 'observation' && item.sources.length
+          && repeatsReportedShare(sentence, item.text, item.sources.map(source => source.publisher)));
+        if (matches.length === 1) claim = matches[0];
+      }
+      if (claim) remaining.delete(claim.text);
       if (place(sentence, claim)) continue;
       if (claim?.sources.length) {
         flush();
@@ -143,7 +157,10 @@ function answerPassages(answer: ConversationAnswer, claims: Map<string, Claim>, 
       } else pending.push(sentence);
     }
     flush();
-  }
+  };
+  answerParagraphs(status).forEach(paragraph => collect(paragraph));
+  const openingCount = passages.length;
+  answer.keyAdvice.flatMap(answerParagraphs).forEach(paragraph => collect(paragraph, true));
   const otherClaims = [...remaining.values()].filter(claim => !(claim.sources.length === 0 && sentences(claim.text).every(sentence => seen.has(sentence)))
     && !place(claim.text, claim));
   for (const claim of otherClaims) {
@@ -152,7 +169,7 @@ function answerPassages(answer: ConversationAnswer, claims: Map<string, Claim>, 
   }
   const conclusion = answer.local || seen.has(answer.conclusion.desc.trim()) ? '' : sentences(answer.conclusion.desc)
     .filter(sentence => sentence !== ASSISTANT_SOURCE_NOTE && !seen.has(sentence) && !place(sentence)).join(' ');
-  return { passages, reportedLeads, limits, otherClaims, conclusion };
+  return { passages, openingCount, reportedLeads, limits, otherClaims, conclusion };
 }
 
 function PriceNotes({ answer }: { answer: ConversationAnswer }) {
@@ -171,34 +188,76 @@ function PriceNotes({ answer }: { answer: ConversationAnswer }) {
   </details>;
 }
 
-function AnswerNotes({ answer, background }: { answer: ConversationAnswer; background?: ReactNode }) {
+function AnswerNotes({ answer, background, readingView = false, footnotes = [], direct = [], detailQuestion }: {
+  answer: ConversationAnswer; background?: ReactNode; readingView?: boolean; footnotes?: Claim[];
+  direct?: OutlookSource[]; detailQuestion?: string;
+}) {
   const packet = answer.assistantEvidence;
   const checked = packet?.checkedAt ? Date.parse(packet.checkedAt) : NaN;
   const details = answer._meta?.sourceDetails;
   const entries = details?.length ? details.map(item => ({ title: item.name, url: sourceUrl(item.url), provider: item.provider, note: item.note }))
     : (answer.savedSources ?? packet?.evidence ?? []).map(item => ({ title: item.title, url: sourceUrl(item.url, true), provider: undefined, note: undefined }));
-  type SourceRow = { title: string; url?: string; providers: string[]; notes: string[] };
+  type SourceRow = { title: string; url?: string; providers: string[]; notes: string[]; references: { number: number; label: string; day?: string }[] };
   const sources: SourceRow[] = [];
   for (const entry of entries) {
     const existing = entry.url ? sources.find(row => row.title === entry.title && row.url === entry.url) : undefined;
-    const row: SourceRow = existing ?? { title: entry.title, url: entry.url, providers: [], notes: [] };
+    const row: SourceRow = existing ?? { title: entry.title, url: entry.url, providers: [], notes: [], references: [] };
     if (!existing) sources.push(row);
     if (entry.provider && entry.provider !== row.title && !row.providers.includes(entry.provider)) row.providers.push(entry.provider);
     if (entry.note && !row.notes.includes(entry.note)) row.notes.push(entry.note);
   }
+  for (const [index, claim] of footnotes.entries()) {
+    for (const source of claim.sources) {
+      const url = sourceUrl(source.url);
+      let row = sources.find(item => item.url === url && item.title === source.title);
+      if (!row) {
+        row = { title: source.title, url, providers: [], notes: [], references: [] };
+        sources.push(row);
+      }
+      if (!row.providers.includes(source.publisher)) row.providers.push(source.publisher);
+      const label = claim.kind === 'interpretation' ? '해석에 참고한 자료' : sourceLabels[source.kind];
+      row.references.push({ number: index + 1, label, day: sourceDay(source.publishedAt, packet?.symbol) });
+    }
+  }
+  const directSource = (row: SourceRow) => direct.find(item => item.url === row.url && item.title === row.title);
+  const notedSources = sources.filter(row => {
+    const linked = directSource(row);
+    return !linked || row.references.length > 0 || row.notes.length > 0 || row.providers.some(name => name !== linked.publisher);
+  });
   const hasMetadata = Number.isFinite(checked) || !!packet?.gaps?.length;
-  if (!sources.length && !hasMetadata && !background) return <p className={styles.sourceStatus}>이 답변에는 연결된 원문이 없어요.</p>;
-  const summary = background ? (sources.length ? '배경과 참고 자료' : '움직임의 배경')
-    : sources.length ? `참고 자료 ${sources.length}개` : '자료 확인 범위';
-  return <details className={styles.notes}>
-    <summary className={reading.disclosure}>{summary}</summary>
+  if (!notedSources.length && !hasMetadata && !background) return direct.length ? null : <p className={styles.sourceStatus}>이 답변에는 연결된 원문이 없어요.</p>;
+  let summary = notedSources.length ? `참고 자료 ${notedSources.length}개` : '자료 확인 범위';
+  if (background) {
+    if (readingView) summary = sources.length ? '설명과 자료 보기' : '설명 더 보기';
+    else summary = sources.length ? '배경과 참고 자료' : '움직임의 배경';
+  }
+  // The overview names the bibliography. Only a claim's own citation identifies its evidence.
+  const publishers = readingView ? [...new Set(packet?.evidence?.filter(item =>
+    (item.kind === 'article' || item.kind === 'publication') && item.publisher &&
+    sources.some(row => row.url && row.url === sourceUrl(item.url) && row.title === item.title)
+  ).map(item => item.publisher))] : [];
+  const byline = publishers.slice(0, 2).join(' · ') + (publishers.length > 2 ? ' 등' : '');
+  const rows = (items: SourceRow[]) => items.length > 0 && <ul>{items.map((source, index) => <li key={index}>
+    {source.references.map((ref, i) => <small key={i} className={styles.reference}>
+      <span className={styles.footnote}><span className="sr-only">참고 자료 </span>{ref.number}</span>
+      {ref.label}{ref.day && <> · <time dateTime={ref.day}>{ref.day.replaceAll('-', '.')}</time></>}
+    </small>)}
+    {source.url && !directSource(source) ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}<span className="sr-only"> (새 창)</span></a> : source.title}
+    {source.providers.length > 0 && <> · {source.providers.join(' · ')}</>}
+    {source.notes.map(note => <small key={note}>{note}</small>)}
+  </li>)}</ul>;
+  const otherSources = notedSources.filter(row => !row.references.length);
+  return <details className={styles.notes} data-answer-background={readingView || undefined}>
+    <summary className={reading.disclosure}>{detailQuestion ?? summary}
+      {readingView && !detailQuestion && !direct.length && (byline || (background && sources.length > 0)) && <span className={styles.byline}>
+        {byline || `참고 자료 ${sources.length}개`}
+      </span>}
+    </summary>
+    {rows(sources.filter(row => row.references.length))}
     {background}
-    {background && sources.length > 0 && <h4>참고 자료 {sources.length}개</h4>}
-    {sources.length ? <ul>{sources.map((source, index) => <li key={index}>
-      {source.url ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}<span className="sr-only"> (새 창)</span></a> : source.title}
-      {source.providers.length > 0 && <> · {source.providers.join(' · ')}</>}
-      {source.notes.map(note => <small key={note}>{note}</small>)}
-    </li>)}</ul> : <p className={styles.sourceStatus}>이 답변에는 연결된 원문이 없어요.</p>}
+    {background && otherSources.length > 0 && <h4>참고 자료 {otherSources.length}개</h4>}
+    {rows(otherSources)}
+    {!sources.length && !direct.length && <p className={styles.sourceStatus}>이 답변에는 연결된 원문이 없어요.</p>}
     {packet?.gaps?.map((gap, index) => <p className={styles.sourceStatus} key={index}>{gap}</p>)}
     {Number.isFinite(checked) && <p className={styles.sourceStatus}>자료를 받은 시각 · {new Date(checked).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} (한국시간)</p>}
   </details>;
@@ -216,10 +275,12 @@ function ReportedPassage({ note, lead, dated }: { note: SavedReportedMove; lead?
   </div>;
 }
 
-function PassageText({ passage, symbol, lead }: { passage: Passage; symbol?: string; lead?: boolean }) {
+function PassageText({ passage, symbol, lead, footnote, inline }: { passage: Passage; symbol?: string; lead?: boolean; footnote?: number; inline?: boolean }) {
   return <>
-    <p className={lead ? styles.lead : styles.paragraph}><FinancialText>{passage.text}</FinancialText></p>
-    {passage.claim && <Citations sources={passage.claim.sources} symbol={symbol} interpretation={passage.claim.kind === 'interpretation'} />}
+    <p className={lead ? styles.lead : styles.paragraph}><FinancialText>{passage.text}</FinancialText>
+      {footnote && <sup className={styles.footnote}><span className="sr-only">참고 자료 </span>{footnote}</sup>}
+    </p>
+    {!footnote && passage.claim && <Citations sources={passage.claim.sources} symbol={symbol} interpretation={passage.claim.kind === 'interpretation'} inline={inline} />}
   </>;
 }
 
@@ -237,6 +298,10 @@ export default function JoobiAnswerBody({ answer }: { answer: ConversationAnswer
       || answer.market === 'us' && ['^GSPC', '^IXIC'].includes(symbol))));
   const sources = packet && matchesSubject(packet.symbol) && Array.isArray(packet.evidence) ? packet.evidence : [];
   const claims = claimsByText(!answer.local && Array.isArray(answer.assistantInsights) ? answer.assistantInsights : [], sources);
+  if (!packet && !answer.local) for (const saved of answer.savedOutlookDetails ?? []) {
+    claims.set(saved.text, { text: saved.text, kind: 'observation',
+      sources: saved.sources.map(source => ({ ...source, id: source.url, publishedAt: source.day ?? '' })) });
+  }
   const preview = answer.pricePreview;
   const days = !answer.local && matchesSubject(preview?.prices[0]?.symbol) ? tradingDays(preview) : [];
   const paired = days.length === 2;
@@ -244,7 +309,7 @@ export default function JoobiAnswerBody({ answer }: { answer: ConversationAnswer
   const [excerpt] = excerpts;
   const otherDay = preview?.otherWindow?.day ?? packet?.otherWindow?.price.day ?? packet?.latestPrice?.day;
   const laterDay = !paired && excerpt && otherDay && otherDay > excerpt.day ? otherDay : undefined;
-  const { passages, reportedLeads, limits, otherClaims, conclusion } = answerPassages(answer, claims, excerpts, paired ? days : laterDay ? [laterDay] : []);
+  const { passages, openingCount, reportedLeads, limits, otherClaims, conclusion } = answerPassages(answer, claims, excerpts, paired ? days : laterDay ? [laterDay] : []);
 
   const annotations: Record<string, ReactNode> = {};
   for (const day of days) {
@@ -258,9 +323,54 @@ export default function JoobiAnswerBody({ answer }: { answer: ConversationAnswer
   const hasDatedText = Object.keys(annotations).length > 0;
   const foldBackground = paired && days.every(day => annotations[day]) && passages.length > 0 && excerpts.length > 0;
   const paragraph = (passage: Passage, i: number) => <PassageText key={i} passage={passage} symbol={packet?.symbol}
-    lead={!i && !answer.local && !excerpt && !hasDatedText} />;
+    lead={!i && !answer.local && !excerpt && !hasDatedText} inline={packet?.sectorOutlook || !!answer.savedOutlookDetails?.length} />;
   const price = preview && <PriceStrip preview={preview} annotations={hasDatedText ? annotations : undefined} explainBasis
     intradayLowChangePercent={packet?.price?.day === preview.day && packet.price.symbol === preview.prices[0]?.symbol ? packet.price.intradayLowChangePercent : undefined} />;
+  const supplementary = <>
+    {(['observation', 'interpretation'] as const).map(kind => {
+      const group = otherClaims.filter(claim => claim.kind === kind);
+      return group.length > 0 && <section key={kind} className={styles.insight}>
+        <h4>{kind === 'interpretation' ? '이런 영향으로 이어질 수 있어요' : '자료에서 살펴본 내용'}</h4>
+        {group.map(claim => <Fragment key={claim.text}><p><FinancialText>{claim.text}</FinancialText></p>
+          <Citations sources={claim.sources} symbol={packet?.symbol} interpretation={kind === 'interpretation'} inline={packet?.sectorOutlook} />
+        </Fragment>)}
+      </section>;
+    })}
+    {conclusion && <p className={styles.paragraph}><FinancialText>{conclusion}</FinancialText></p>}
+  </>;
+  const supportingCount = passages.length - openingCount + otherClaims.length + Number(!!conclusion);
+  const outlook = answer.symbol === 'GENERAL' && !packet?.companyResearch && isSectorOutlookText(answer.question)
+    && (answer.industryFocus ?? packet?.industryFocus ?? mentionedIndustries(answer.question)).length > 0;
+  // Keep an authored answer and its qualifications together. Prior turns use the same
+  // status/advice boundary, even if they predate the stored industry selection.
+  const readingView = !answer.local && !excerpt && !otherDay && openingCount > 0
+    && (outlook || (!preview && !packet?.price && supportingCount >= 3));
+  if (readingView) {
+    const opening = passages.slice(0, openingCount);
+    const primary = outlook ? outlookOpening(answer) : undefined;
+    const direct = primary?.text === opening[0].text ? primary.sources : [];
+    const footnotes = opening.flatMap((passage, i) => passage.claim && (i > 0 || !direct.length) ? [passage.claim] : []);
+    const detailQuestion = outlook && passages.length > openingCount && isOutlookDetailQuestion(answer.outlookDetailQuestion)
+      ? answer.outlookDetailQuestion : undefined;
+    const more = supportingCount > 0 || preview || packet?.price;
+    return <div className={styles.body}>
+      <div className={styles.opening} data-answer-opening>{opening.map((passage, i) => {
+        if (i === 0 && direct.length) return <PassageText key={i} passage={{ text: passage.text }} lead />;
+        return <PassageText key={i} passage={passage} lead={i === 0} footnote={passage.claim && footnotes.indexOf(passage.claim) + 1} />;
+      })}</div>
+      {direct.map(source => <a key={source.url + source.title} href={source.url} target="_blank" rel="noopener noreferrer"
+        data-answer-source className={styles.openingSource}>
+        <span>{source.kind === 'publication' ? '발표 원문' : '근거 기사'}<span className="sr-only"> · {source.title}</span></span>
+        <span className={styles.sourceCredit}><span>{source.publisher}{source.day && <> · <time dateTime={source.day}>{source.day.replaceAll('-', '.')}</time></>}</span>
+          <ExternalLink size={13} aria-hidden="true" /><span className="sr-only"> (새 창)</span></span>
+      </a>)}
+      <AnswerNotes answer={answer} footnotes={footnotes} direct={direct} detailQuestion={detailQuestion} readingView background={more ? <>
+        {passages.slice(openingCount).map((passage, i) => paragraph(passage, openingCount + i))}
+        {supplementary}
+        {price ?? <PriceNotes answer={answer} />}
+      </> : undefined} />
+    </div>;
+  }
   return <div className={styles.body}>
     {!answer.local && !excerpt && !passages.length && !otherClaims.length && !conclusion && !hasDatedText
       && <p className={styles.paragraph}>이 답변에는 질문에 대한 설명이 없어요.</p>}
@@ -271,16 +381,7 @@ export default function JoobiAnswerBody({ answer }: { answer: ConversationAnswer
       {paragraph(passage, i)}
       {!i && !excerpt && !hasDatedText && price}
     </Fragment>)}
-    {(['observation', 'interpretation'] as const).map(kind => {
-      const group = otherClaims.filter(claim => claim.kind === kind);
-      return group.length > 0 && <section key={kind} className={styles.insight}>
-        <h4>{kind === 'interpretation' ? '이런 영향으로 이어질 수 있어요' : '자료에서 살펴본 내용'}</h4>
-        {group.map(claim => <Fragment key={claim.text}><p><FinancialText>{claim.text}</FinancialText></p>
-          <Citations sources={claim.sources} symbol={packet?.symbol} interpretation={kind === 'interpretation'} />
-        </Fragment>)}
-      </section>;
-    })}
-    {conclusion && <p className={styles.paragraph}><FinancialText>{conclusion}</FinancialText></p>}
+    {supplementary}
     {!answer.local && <>{!preview && <PriceNotes answer={answer} />}
       <AnswerNotes answer={answer} background={foldBackground ? passages.map(paragraph) : undefined} /></>}
   </div>;

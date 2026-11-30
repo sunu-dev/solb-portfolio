@@ -133,6 +133,11 @@ it('replays a Korean sector decline against a rising KOSPI at the question time'
     expect(assistantContextIssue({ currentStatus: `오늘 장중에는 ${sector}가 내리고 있다는 근거가 없어요.` }, question)).toBe('sector_direction_overclaim');
     expect(assistantContextIssue({ currentStatus: `최근 5거래일간 ${label}는 5% 내렸어요. 장 초반 보도만으로 이번 하락 원인은 확인하기 어려워요.` }, question)).toBeUndefined();
   }
+  const { question } = resolveAssistantSubject({ text: '반도체는 어떨거 같아?', market: 'kr', period: '1d', unclearTerms: [] });
+  const outlook = await collectAssistantQuestionEvidence(question);
+  expect(outlook.price).toMatchObject({ symbol: '091160.KS', day: '2026-11-26' });
+  expect(outlook.sectorOutlook).toBe(true);
+  expect(outlook.otherWindow).toBeUndefined();
 });
 
 it('searches the day containing the cause question and reads each price series once for both sessions', async () => {
@@ -158,4 +163,35 @@ it('searches the day containing the cause question and reads each price series o
   const preview = pricePreviewFromEvidence(packet);
   expect(parseJoobiPricePreview(preview)).toEqual(preview);
   expect(parseJoobiPricePreview({ ...preview, otherWindow: { ...preview!.otherWindow, symbol: 'MU' } })?.otherWindow).toBeUndefined();
+});
+
+it('fetches the outlook follow-up ETF for the selected country and period', async () => {
+  const now = Date.parse('2026-11-30T22:00:00Z');
+  vi.useFakeTimers(); vi.setSystemTime(now);
+  state.companies.mockResolvedValue({ cards: [] }); state.policies.mockResolvedValue({ cards: [] }); state.market.mockResolvedValue({ events: [] });
+  const fetcher = vi.fn(async (url: string) => {
+    const kr = url.includes('091160.KS') || url.includes('KS11');
+    const days = kr ? [23, 24, 25, 26, 27, 30] : [20, 23, 24, 25, 27, 30];
+    return Response.json({ chart: { result: [{
+      meta: { regularMarketTime: Date.UTC(2026, 10, 30, kr ? 6 : 21, kr ? 30 : 0) / 1000, currency: kr ? 'KRW' : 'USD', exchangeTimezoneName: kr ? 'Asia/Seoul' : 'America/New_York' },
+      timestamp: days.map(day => Date.UTC(2026, 10, day, kr ? 0 : 14, 30) / 1000), indicators: { quote: [{ close: [100, 102, 104, 106, 110, 115] }] },
+    }] } });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const { resolveAssistantSubject } = await import('@/lib/assistantSubject');
+  const { collectAssistantQuestionEvidence } = await import('@/lib/assistantEvidenceSource');
+  const history = [{ question: '한국 반도체 전망은 어때?', answer: '이전 답변', market: 'kr' as const, period: '1d' as const, industryFocus: ['semiconductors' as const], symbol: 'GENERAL' }];
+  for (const [text, symbol, market, period, baselineDay] of [
+    ['그럼 최근 거래일에 반도체 주가는 어떻게 움직였어?', '091160.KS', '^KS11', '1d', '2026-11-27'],
+    ['그럼 미국 반도체 최근 5거래일 주가는?', 'SOXX', '^GSPC', '5d', '2026-11-20'],
+  ]) {
+    const { question } = resolveAssistantSubject({ text, unclearTerms: [], history });
+    const packet = await collectAssistantQuestionEvidence(question);
+    expect(packet.price).toMatchObject({ symbol, baselineDay, day: '2026-11-30' });
+    expect(packet).toMatchObject({ symbol: market, period, industryFocus: ['semiconductors'] });
+    expect(packet.comparisons).toMatchObject([{ symbol: market, baselineDay, day: '2026-11-30' }]);
+    expect(packet.otherWindow).toBeUndefined();
+    expect(packet.sectorOutlook).toBeUndefined();
+    expect(fetcher.mock.calls.some(([url]) => url.includes('/' + symbol + '?'))).toBe(true);
+  }
 });

@@ -4,11 +4,11 @@ import { pricePreviewFromEvidence, joobiProgressResponse, type JoobiPreview, typ
 import { randomUUID } from 'node:crypto';
 import { withAbortDeadline } from '@/lib/withAbortDeadline';
 import { resolveAssistantSubject } from '@/lib/assistantSubject';
-import { cleanAssistantAnswer, assistantPriceClaimIssue, assistantFollowUps, type AssistantEvidencePacket } from '@/lib/assistantEvidence';
+import { cleanAssistantAnswer, assistantPriceClaimIssue, assistantFollowUps, sectorOutlookReporting, type AssistantEvidencePacket } from '@/lib/assistantEvidence';
 import { collectAssistantQuestionEvidence } from '@/lib/assistantEvidenceSource';
 import { AssistantNewsProviderError, collectAssistantArticles } from '@/lib/assistantArticleSources';
 import { assistantConversationIntent } from '@/lib/assistantIntent';
-import { ASSISTANT_QUESTION, GENERAL_SUBJECT, parseAssistantQuestion, assistantQuestionPrompt, assistantAsksForCause, assistantUnsourcedCauseIssue, assistantReasoningEffort, assistantGenerationModel, assistantQuestionSources, validAssistantReport, assistantReportIssue, assistantContextIssue, assistantNeedsMarketEvidence, assistantNeedsArticles, assistantStatusQuestion, assistantAsksAboutPriceMove } from '@/lib/assistantQuestion';
+import { ASSISTANT_QUESTION, GENERAL_SUBJECT, parseAssistantQuestion, assistantQuestionPrompt, assistantAsksForCause, assistantUnsourcedCauseIssue, assistantReasoningEffort, assistantGenerationModel, assistantQuestionSources, validAssistantReport, assistantReportIssue, assistantContextIssue, assistantNeedsMarketEvidence, assistantNeedsArticles, assistantStatusQuestion, assistantSectorOutlook, assistantSectorPriceQuestion, assistantAsksAboutPriceMove } from '@/lib/assistantQuestion';
 import { fundAnalysisContext, fundAnalysisSources, isFundAnalysis } from '@/lib/fundQuestionContext';
 import { fundProfile } from '@/lib/fundExploration';
 import { questionsForInstrument, stockQuestion } from '@/config/stockQuestions';
@@ -22,6 +22,7 @@ import { SYSTEM_LAYER1, QUESTION_EXPLANATION_RULES, getMentorLayer2Rules } from 
 import { enforceRateLimit, getAuthOutcome, POLICIES } from '@/lib/rateLimiter';
 import { checkCircuit, CIRCUIT_POLICIES, circuitOpenResponse } from '@/lib/circuitBreaker';
 import { callAiJson, AiProviderError } from '@/lib/aiProvider';
+import { classifyProviderFailure } from '@/lib/marketCause/providerDiagnostics';
 import { getUserTier, getTierLimits } from '@/lib/userTier';
 import { getAnalysisUsage } from '@/lib/analysisUsage';
 import { isSingleStockLeverage, LEVERAGE_HOLDING_RISK_NOTE } from '@/utils/leverageGuard';
@@ -636,7 +637,14 @@ newsAnalysis는 뉴스가 있으면 headline(제목 그대로)과 impact(사건�
         return NextResponse.json({ success: false, code: 'assistant_news_provider_unavailable', error: '뉴스 검색 연결에 문제가 생겨 답변을 만들지 못했어요. 이용 횟수는 차감하지 않았어요.', remaining: Math.max(0, perUserLimit - userCount), dailyLimit: perUserLimit, tier, day }, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });
       }
       assistantEvidence.evidence.push(...articles);
-      if (!articles.length && !userQuestion.companyResearch) assistantEvidence.gaps = [...assistantEvidence.gaps, '관련 기사 본문을 가져오지 못했어요. 기사 제목만으로 이번 변동의 이유를 확정할 수는 없어요.'];
+      if (assistantSectorOutlook(userQuestion)) {
+        const reporting = sectorOutlookReporting(assistantEvidence, userQuestion.industryFocus!);
+        assistantEvidence.evidence = [...assistantEvidence.evidence.filter(source => source.kind === 'price'), ...reporting];
+        if (!reporting.length) assistantEvidence.gaps = [...assistantEvidence.gaps, '이 업종의 최근 상황을 설명하는 기사 본문이나 발표 자료를 확인하지 못했어요.'];
+      } else if (!articles.length && !userQuestion.companyResearch) assistantEvidence.gaps = [...assistantEvidence.gaps, '관련 기사 본문을 가져오지 못했어요. 기사 제목만으로 이번 변동의 이유를 확정할 수는 없어요.'];
+    }
+    if (assistantEvidence && userQuestion && assistantSectorPriceQuestion(userQuestion)) {
+      assistantEvidence.evidence = assistantEvidence.evidence.filter(source => source.kind === 'price');
     }
     if (assistantEvidence && assistantEvidence.evidence.length === 0) {
       await gate.finalize(503, 'assistant_sources_unavailable');
@@ -670,6 +678,10 @@ newsAnalysis는 뉴스가 있으면 headline(제목 그대로)과 impact(사건�
     // 기사 없이 답하는 설명에는 근거 없는 원인 문장을 항상 막는다. 이유를 직접 물은 질문은 답 전체를 엄격하게 보고 '이유는 확인하지 못했다'는 말도 요구한다.
     // "그럼 이 회사는 뭘 만들어?"처럼 이어지는 다른 질문은 주가가 움직였다는 문장에 이유를 붙일 때만 막는다.
     const unsourcedCauseIssue = (report: Record<string, unknown>) => {
+      if (userQuestion && assistantSectorPriceQuestion(userQuestion)) return assistantUnsourcedCauseIssue(report, { asksWhy: false });
+      if (userQuestion && assistantSectorOutlook(userQuestion) && !assistantEvidence?.evidence.some(source => source.kind === 'article' || source.kind === 'publication')) {
+        return assistantUnsourcedCauseIssue(report, { asksWhy: false });
+      }
       if (newsEngineEnabled() && userQuestion && assistantNeedsArticles(userQuestion)) {
         const issue = newsAnswerIssue(report, assistantEvidence);
         if (issue) return issue;
@@ -733,11 +745,13 @@ ${responseFormat}`;
     const shuffledKeys = [...GEMINI_KEYS].sort(() => Math.random() - 0.5);
     let lastError: unknown;
     let invalidResponse = false;
+    let validationFailed = false;
     let answer: { report: Record<string, unknown>; provider: string; model: string } | undefined;
+    const sectorOutlook = !!userQuestion && assistantSectorOutlook(userQuestion);
     if (provider === 'anthropic') {
       progress('writing');
       try {
-        const result = await measure('generation', () => callClaudeAnalysis(prompt, Boolean(mentor), Boolean(question), chartRequest, assistantRequest, userQuestion ? assistantReasoningEffort(userQuestion) : 'medium', userQuestion ? assistantGenerationModel(userQuestion) : 'claude-haiku-5-5'));
+        const result = await measure('generation', () => callClaudeAnalysis(prompt, Boolean(mentor), Boolean(question), chartRequest, assistantRequest, userQuestion ? assistantReasoningEffort(userQuestion) : 'medium', userQuestion ? assistantGenerationModel(userQuestion) : 'claude-haiku-5-5', sectorOutlook));
         let parsed: Record<string, unknown> | undefined;
         let parsedIssue: string | undefined;
         try {
@@ -751,10 +765,21 @@ ${responseFormat}`;
             if (parsedIssue) console.warn('[joobi-validation]', JSON.stringify({ reason: parsedIssue, priceIssue: assistantPriceClaimIssue(parsed, assistantEvidence), rewrite: true }));
           }
         }
-        catch (error) { if (!(error instanceof InvalidAnalysisResponse)) throw error; if (assistantRequest) console.warn('[joobi-validation]', JSON.stringify({ reason: result.finishReason !== 'STOP' ? 'incomplete_generation' : parsed ? assistantReportIssue(parsed, assistantEvidence, true) : 'response_format', priceIssue: parsed ? assistantPriceClaimIssue(parsed, assistantEvidence) : undefined, finishReason: result.finishReason, outputTokens: result.usage?.outputTokens })); parsed = undefined; invalidResponse = true; lastError = error; }
-        const costWrite = recordAiCost({ ...result.usage, feature: 'ai-analysis', provider: 'claude', model: result.model, userId: userId!,
-          latencyMs: result.latencyMs, success: Boolean(parsed) && !parsedIssue, ...(!parsed || parsedIssue ? { errorCode: 'invalid_ai_response' } : {}) });
-        if (assistantRequest) pendingCosts.push(costWrite); else await costWrite;
+        catch (error) {
+          parsed = undefined;
+          if (!(error instanceof InvalidAnalysisResponse)) {
+            validationFailed = true;
+            throw error;
+          }
+          if (assistantRequest) console.warn('[joobi-validation]', JSON.stringify({ reason: result.finishReason !== 'STOP' ? 'incomplete_generation' : 'response_format', finishReason: result.finishReason, outputTokens: result.usage?.outputTokens }));
+          invalidResponse = true;
+          lastError = error;
+        } finally {
+          const success = Boolean(parsed) && !parsedIssue;
+          const costWrite = recordAiCost({ ...result.usage, feature: 'ai-analysis', provider: 'claude', model: result.model, userId: userId!,
+            latencyMs: result.latencyMs, success, ...(!success ? { errorCode: validationFailed ? 'answer_validation_exception' : 'invalid_ai_response' } : {}) });
+          if (assistantRequest) pendingCosts.push(costWrite); else await costWrite;
+        }
         if (parsed) answer = { report: parsed, provider: result.provider, model: result.model };
       } catch (error) { lastError = error; }
     }
@@ -767,7 +792,7 @@ ${responseFormat}`;
           const response = await ai.models.generateContent({
             model, contents: prompt,
             config: {
-              responseMimeType: 'application/json', responseJsonSchema: analysisResponseSchema(Boolean(mentor), Boolean(question), chartRequest, assistantRequest),
+              responseMimeType: 'application/json', responseJsonSchema: analysisResponseSchema(Boolean(mentor), Boolean(question), chartRequest, assistantRequest, sectorOutlook),
               maxOutputTokens: 4096, temperature: 0.3, thinkingConfig: { thinkingBudget: 0 },
             },
           });
@@ -815,7 +840,7 @@ ${responseFormat}`;
       // Any factual issue keeps contextIssue set below, so this first answer is never delivered: it is
       // either replaced by a rewrite that passes every validator, or withheld without a charge.
       const factualIssue = userQuestion ? assistantReportIssue(answer.report, assistantEvidence, true) : undefined;
-      if (userQuestion && Array.isArray(answer.report.followUps)) answer.report.followUps = assistantFollowUps(answer.report.followUps as string[]);
+      if (userQuestion && Array.isArray(answer.report.followUps)) answer.report.followUps = assistantFollowUps(answer.report.followUps as string[], assistantEvidence);
       if (question) delete answer.report.quote;
       if (chartFacts?.technical && Array.isArray(answer.report.chartViews)) {
         const observations = chartObservationText(chartFacts.technical, nativeCurrency);
@@ -842,12 +867,13 @@ ${responseFormat}`;
           try {
             progress('writing');
             const repairModel = assistantGenerationModel(userQuestion);
-            const repaired = await measure('repair', () => callClaudeAnalysis(assistantRepairPrompt(prompt, contextIssue), Boolean(mentor), Boolean(question), false, true, 'medium', repairModel));
+            const repairPrompt = assistantRepairPrompt(prompt, contextIssue, sectorOutlook);
+            const repaired = await measure('repair', () => callClaudeAnalysis(repairPrompt, Boolean(mentor), Boolean(question), false, true, 'medium', repairModel, sectorOutlook));
             let accepted = false;
             try {
               const parsed = cleanAssistantAnswer(parseAnalysisResponse(repaired.text, Boolean(mentor), repaired.finishReason, undefined, true), assistantEvidence, userQuestion.text);
               if (validAssistantReport(parsed, assistantEvidence, true)) {
-                parsed.followUps = assistantFollowUps(parsed.followUps as string[]);
+                parsed.followUps = assistantFollowUps(parsed.followUps as string[], assistantEvidence);
                 const checked = governAiAnalysisReport(parsed, { educationalQuestion: true });
                 const repairedContextIssue = assistantContextIssue(parsed, userQuestion) ?? unsourcedCauseIssue(parsed);
                 if (checked.blockedCount === 0 && !repairedContextIssue) {
@@ -910,9 +936,15 @@ ${responseFormat}`;
         remaining: Math.max(0, perUserLimit - userCount), dailyLimit: perUserLimit, tier, day,
       }, { status: 502, headers: { 'Cache-Control': 'private, no-store' } });
     }
+    if (provider === 'anthropic') {
+      const failure = validationFailed ? 'answer_validation_exception' : classifyProviderFailure(lastError);
+      console.warn('[AI analysis] generation failed', JSON.stringify({ provider, failure }));
+      await gate.finalize(500, validationFailed ? failure : 'anthropic_' + failure);
+      return NextResponse.json({ error: 'AI 분석에 실패했어요. 잠시 후 다시 시도해주세요.' }, { status: 500 });
+    }
     const errorMessage = lastError instanceof Error ? lastError.message : String(lastError);
 
-    // Gemini + Claude 모두 실패 — 최종 에러 분류
+    // Gemini failure diagnostics from the provider response.
     let parsedCode: unknown = null;
     let parsedStatus: unknown = null;
     try {

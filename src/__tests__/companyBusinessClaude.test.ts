@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createClaudeBusinessModel, estimateBusinessClaudeCost } from '@/lib/companyBusiness/claudeModel';
 import { createConfiguredBusinessModel } from '@/lib/companyBusiness/provider';
@@ -14,7 +14,13 @@ const evidence: BusinessEvidence = {
 const response = (text = '{"test":true}', stop = 'end_turn') => ({ content: [{ type: 'thinking', thinking: '', signature: 'hidden' }, { type: 'text', text }], stop_reason: stop,
   usage: { input_tokens: 2_000, output_tokens: 500, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } });
 const budget = () => ({ reserve: vi.fn(async (_key: string, _maxCost: number) => ({ status: 'reserved' as const, token: randomUUID() })), settle: vi.fn(async () => true) });
-beforeEach(() => { vi.resetAllMocks(); sdk.create.mockResolvedValue(response()); });
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(evidence.retrievedAt));
+  vi.resetAllMocks();
+  sdk.create.mockResolvedValue(response());
+});
+afterEach(() => { vi.useRealTimers(); });
 
 describe('Claude company explanation integration', () => {
   it('keeps provider routing explicit, and never falls back when the selected key is missing', () => {

@@ -1,8 +1,85 @@
 import { describe, expect, it } from 'vitest';
-import { assistantAsksAboutPriceMove, assistantNeedsArticles, assistantNeedsMarketEvidence, assistantPrincipleQuestion, assistantQuestionPrompt, assistantStatusQuestion, parseAssistantQuestion, type AssistantQuestion } from '@/lib/assistantQuestion';
+import { assistantAsksAboutPriceMove, assistantNeedsArticles, assistantNeedsMarketEvidence, assistantPrincipleQuestion, assistantQuestionPrompt, assistantSectorOutlook, assistantStatusQuestion, parseAssistantQuestion, type AssistantQuestion } from '@/lib/assistantQuestion';
 import { resolveAssistantSubject } from '@/lib/assistantSubject';
+import { assistantFollowUps, type AssistantEvidencePacket } from '@/lib/assistantEvidence';
 
 const q = (text: string, symbol?: string, history: AssistantQuestion['history'] = []): AssistantQuestion => ({ text, symbol, unclearTerms: [], period: '1d', market: 'kr', history });
+describe('업종 전망', () => {
+  it.each([
+    ['반도체는 어떨거 같아?', 'kr', 'semiconductors'], ['미국 반도체 앞으로 어떨 것 같아요?', 'us', 'semiconductors'],
+    ['국내 반도체의 전망은?', 'kr', 'semiconductors'], ['미국 기술주 다음 분기엔 어때?', 'us', 'technology'],
+    ['국내 IT 업종 앞으로 어떻게 봐?', 'kr', 'technology'], ['반도체는 더 오를까?', 'kr', 'semiconductors'],
+  ])('%s uses the requested industry and optional news', (text, market, sector) => {
+    const { question } = resolveAssistantSubject(q(text));
+    expect(question).toMatchObject({ market, industryFocus: [sector] });
+    expect(assistantSectorOutlook(question)).toBe(true);
+    expect(assistantNeedsMarketEvidence(question)).toBe(true);
+    expect(assistantAsksAboutPriceMove(question)).toBe(false);
+    expect(assistantStatusQuestion(question)).toBe(true);
+    expect(assistantNeedsArticles(question)).toBe(false);
+  });
+  const history: AssistantQuestion['history'] = [{ question: '어제 반도체는 왜 내렸어?', answer: '이전 답변', symbol: 'GENERAL', market: 'kr', industryFocus: ['semiconductors'], sessionReference: 'previous' }];
+  it('keeps the sector through an outlook follow-up while refreshing the observation date', () => {
+    const { question } = resolveAssistantSubject(q('그럼 다음 주엔 어떨까?', undefined, history));
+    expect(question).toMatchObject({ industryFocus: ['semiconductors'], sessionReference: 'latest' });
+    expect(assistantSectorOutlook(question)).toBe(true);
+    expect(assistantNeedsArticles(question)).toBe(false);
+    expect(resolveAssistantSubject(q('그럼 미국은 어떨까?', undefined, history)).question).toMatchObject({ market: 'us', industryFocus: ['semiconductors'] });
+  });
+  it.each(['반도체 전망이란 무슨 뜻이야?', '금리가 오르면 반도체는 어떻게 될까?', '코스피랑 비교하면 어때?', '반도체 ETF 지금 사도 될까?', '반도체는 요즘 어때?', '삼성전자는 어떨 것 같아?', '은행은 어떨 것 같아?', '반도체는 어제 왜 하락했어?'])('%s stays on its own path', text => {
+    expect(assistantSectorOutlook(resolveAssistantSubject(q(text, undefined, history)).question)).toBe(false);
+  });
+});
+describe('업종 전망에서 실제 가격으로 이어 묻기', () => {
+  const story = { kind: 'article' as const, id: 'A1', publisher: '검수 매체', publishedAt: '2026-11-27', checkedAt: '2026-11-27', url: 'https://example.com/sector', title: '반도체 수주 공시', text: '반도체 생산업체가 새 장비를 주문했어요.' };
+  const price = { symbol: '091160.KS', label: 'KODEX 반도체 ETF', day: '2026-11-27', baselineDay: '2026-11-26', at: '2026-11-27T06:30:00Z', price: 103, changePercent: 3, currency: 'KRW', sessionState: 'closed' as const };
+  const packet: AssistantEvidencePacket = { sectorOutlook: true, version: 1, symbol: '^KS11', checkedAt: price.at, industryFocus: ['semiconductors'], period: '1d', price, comparisons: [], evidence: [story], gaps: [] };
+  const suggestions = ['관련 소식은 어디까지 확인됐어?', '가격은 어떻게 움직였어?'];
+  const history: AssistantQuestion['history'] = [{ question: '반도체 전망은? 최근 뉴스도 궁금해.', answer: '이전 전망', symbol: 'GENERAL', market: 'kr', period: '1d', industryFocus: ['semiconductors'] }];
+  it.each([['1d', '최근 거래일에'], ['5d', '최근 5거래일 동안'], ['1m', '최근 20거래일 동안']] as const)('offers and resolves the same %s window', (period, label) => {
+    const [next, other] = assistantFollowUps(suggestions, { ...packet, period });
+    expect(next).toBe(`그럼 ${label} 반도체 주가는 어떻게 움직였어?`);
+    expect(other).toBe(suggestions[0]);
+    const parsed = parseAssistantQuestion({ questionConsent: true, questionText: next, historySymbol: 'GENERAL', questionHistory: history })!;
+    const { question } = resolveAssistantSubject(parsed);
+    expect(question).toMatchObject({ market: 'kr', period, industryFocus: ['semiconductors'], sessionReference: 'latest' });
+    expect(assistantSectorOutlook(question)).toBe(false);
+    expect(assistantAsksAboutPriceMove(question)).toBe(true);
+    expect(assistantNeedsMarketEvidence(question)).toBe(true);
+    expect(assistantNeedsArticles(question)).toBe(false);
+    expect(assistantStatusQuestion(question)).toBe(false);
+  });
+  it('offers a matching sector and session only when there is a sector story plus its ETF', () => {
+    for (const delta of [{ evidence: [] }, { evidence: [{ ...story, text: '코스피 시장 전체의 순매수 규모예요.' }] }, { price: undefined }, { price: { ...price, symbol: '^KS11' } }, { sectorOutlook: undefined }]) {
+      expect(assistantFollowUps(suggestions, { ...packet, ...delta })).toEqual(suggestions);
+    }
+    const past = assistantFollowUps(suggestions, { ...packet, session: { reference: 'previous', throughDay: '2026-11-27', description: '이전 거래일' } })[0];
+    expect(resolveAssistantSubject(q(past, undefined, history)).question.sessionReference).toBe('previous');
+    const tech = { ...packet, symbol: '^GSPC', industryFocus: ['technology' as const], price: { ...price, symbol: 'XLK' }, evidence: [{ ...story, text: '기술주 기업들이 서버 투자를 늘리겠다고 밝혔어요.' }] };
+    const us = resolveAssistantSubject(q(assistantFollowUps(suggestions, tech)[0], undefined, [{ ...history[0], market: 'us' }])).question;
+    expect(us).toMatchObject({ market: 'us', industryFocus: ['technology'], period: '1d' });
+  });
+  it('gives the writer only the chosen ETF and a market index with matching dates', () => {
+    const { question } = resolveAssistantSubject(q('그럼 반도체 주가는 어떻게 움직였어?', undefined, history));
+    const index = { ...price, symbol: '^KS11', label: '코스피 시장' };
+    const render = (evidence: AssistantEvidencePacket) => assistantQuestionPrompt(question, { evidence });
+    const prompt = render({ ...packet, comparisons: [index] });
+    expect(prompt).toContain(price.label);
+    expect(prompt).toContain(index.label);
+    expect(prompt).not.toContain(story.text);
+    expect(prompt).not.toContain(history[0].answer);
+    expect(render({ ...packet, comparisons: [{ ...index, baselineDay: '2026-11-25' }] })).not.toContain(index.label);
+    expect(render({ ...packet, price: undefined, comparisons: [index] })).not.toContain(index.label);
+  });
+  it('uses an explicit country or period and drops the old industry for a new topic', () => {
+    const resolve = (text: string) => resolveAssistantSubject(q(text, undefined, history)).question;
+    expect(resolve('그럼 미국 주가는 어떻게 움직였어?')).toMatchObject({ market: 'us', industryFocus: ['semiconductors'] });
+    expect(resolve('그럼 어제 주가는?')).toMatchObject({ period: '1d', sessionReference: 'previous', industryFocus: ['semiconductors'] });
+    expect(resolve('그럼 최근 한 달 주가는?')).toMatchObject({ period: '1m', sessionReference: 'latest', industryFocus: ['semiconductors'] });
+    for (const text of ['그럼 은행 주가는 어떻게 움직였어?', '그럼 은행주는 왜 올랐어?', '그럼 은행 어때?', '배당이 뭐야?', '미국 시장 전체는 어때?']) expect(resolve(text).industryFocus, text).toEqual([]);
+    expect(assistantNeedsArticles(resolve('그럼 어제 반도체 주가는 왜 올랐어?'))).toBe(true);
+  });
+});
 describe('근황 질문', () => {
   it.each([['이 회사 요즘 어때?', '005930.KS'], ['요즘 어때?', 'MU'], ['주가 어때?', 'NVDA'], ['요즘 시장 분위기 어때?', undefined], ['삼성전자 근황 알려줘', '005930.KS']])('%s looks up prices and news', (text, symbol) => {
     const question = q(text, symbol);

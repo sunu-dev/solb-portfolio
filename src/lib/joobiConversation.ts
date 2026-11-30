@@ -3,6 +3,7 @@ import type { AssistantEvidencePacket, AssistantIndustry, AssistantInsight, Assi
 import type { AssistantSessionReference } from './assistantSession';
 import type { JoobiPricePreview } from './joobiProgress';
 import type { SavedReportedMove } from './joobiCitation';
+import type { OutlookOpening } from './joobiOutlookOpening';
 
 export const ASSISTANT_SOURCE_NOTE = '표시한 출처에서 자료의 시점과 범위를 확인할 수 있어요.';
 
@@ -12,6 +13,9 @@ export interface ConversationAnswer {
   savedSources?: { title: string; url: string }[];
   savedReportedMove?: SavedReportedMove;
   savedOtherReportedMove?: SavedReportedMove;
+  savedOutlookOpening?: OutlookOpening;
+  savedOutlookDetails?: OutlookOpening[];
+  outlookDetailQuestion?: string;
   qualityReceipt?: string;
   /** AI에 보내지 않고 화면에서 바로 답한 인사·감사. 다음 질문의 대화 맥락으로 보내지 않는다. */
   local?: boolean;
