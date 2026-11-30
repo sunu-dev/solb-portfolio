@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { latestIntradaySession, type IntradayCandles } from './intradayCandles';
-import { getYahooSymbolCandidates } from '@/utils/stockCurrency';
+import { getStockCurrency, getYahooSymbolCandidates } from '@/utils/stockCurrency';
 
 export function intradaySnapshotId(data: IntradayCandles): string {
   return createHash('sha256').update(JSON.stringify(['intraday-v1', data.sessionDate, data.timeZone, data.t, data.o, data.h, data.l, data.c, data.v])).digest('hex');
@@ -17,8 +17,16 @@ export async function readLatestIntraday(symbol: string): Promise<
       const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' }, signal: AbortSignal.timeout(8000) });
       if (!response.ok) { failed = true; continue; }
       const body = await response.json();
-      const data = latestIntradaySession(body?.chart?.result?.[0] ?? {});
-      if (data) return { status: 'ok', data: { ...data, snapshotId: intradaySnapshotId(data), receivedAt: Date.now() }, resolvedSymbol: candidate };
+      const chart = body?.chart?.result?.[0];
+      const data = latestIntradaySession(chart ?? {});
+      if (data) {
+        const currency = getStockCurrency(candidate);
+        const confirmed = chart.meta?.symbol === candidate && chart.meta?.currency === currency;
+        return { status: 'ok', data: {
+          ...data, ...(confirmed ? { symbol: candidate, currency } : {}),
+          snapshotId: intradaySnapshotId(data), receivedAt: Date.now(),
+        }, resolvedSymbol: candidate };
+      }
     } catch { failed = true; }
   }
   return { status: failed ? 'unavailable' : 'none' };

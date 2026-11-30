@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { readLatestIntraday } from '@/lib/intradaySource';
 import { latestIntradaySession, tradingDate } from '@/lib/intradayCandles';
 const ts = (value: string) => Date.parse(value) / 1000;
 const now = Date.parse('2026-10-10T12:00:00Z');
@@ -30,6 +31,22 @@ describe('latest intraday trading session', () => {
     const result = latestIntradaySession(input, now)!;
     expect(result.t).toEqual([a]);
     expect(result.c).toEqual([102]);
+  });
+  it('attaches the provider-confirmed symbol and currency using only the original chart request', async () => {
+    const input = fixture([ts('2026-10-09T13:30:00Z')]);
+    const fetchChart = vi.spyOn(globalThis, 'fetch');
+    try {
+      for (const [symbol, currency, verified] of [['MSFT', 'USD', true], ['WRONG', 'USD', false], ['MSFT', 'KRW', false], ['MSFT', undefined, false]] as const) {
+        fetchChart.mockResolvedValueOnce(Response.json({ chart: { result: [{ ...input, meta: { ...input.meta, symbol, currency } }] } }));
+        const result = await readLatestIntraday('MSFT');
+        expect(result.status).toBe('ok');
+        if (result.status === 'ok') {
+          expect(result.data.symbol).toBe(verified ? 'MSFT' : undefined);
+          expect(result.data.currency).toBe(verified ? 'USD' : undefined);
+        }
+      }
+      expect(fetchChart).toHaveBeenCalledTimes(4);
+    } finally { fetchChart.mockRestore(); }
   });
   it('does not guess an exchange timezone or fabricate a session', () => {
     expect(latestIntradaySession(fixture([], 'Asia/Seoul'), now)).toBeNull();

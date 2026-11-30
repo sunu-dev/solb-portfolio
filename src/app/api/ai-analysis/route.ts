@@ -1,3 +1,4 @@
+import { formatStockVolumeRatio } from '@/utils/stockCheckup';
 import { companyResearchPacket } from '@/lib/assistantCompanyResearch';
 import { assessAssistantNews, newsAnswerIssue, newsEngineEnabled, reportedMoveForDisplay } from '@/lib/assistantNewsAssessment';
 import { pricePreviewFromEvidence, joobiProgressResponse, type JoobiPreview, type JoobiProgress } from '@/lib/joobiProgress';
@@ -729,7 +730,7 @@ ${question ? `## 사용자가 고른 질문\n${question.question}\n${question.fo
 - 차트 패턴: ${pattern || '없음'}
 - 볼린저 밴드: ${bollingerStatus || '데이터 없음'}
 - MACD: ${macdStatus || '데이터 없음'}
-- 거래량: 평균 대비 ${volRatio ? (volRatio * 100).toFixed(0) + '%' : '데이터 없음'}
+- 거래량: 최근 일봉 집계량 / 직전 20거래일 하루 평균 = ${formatStockVolumeRatio(volRatio) ?? '비교 자료 없음'}. 장중 자료는 거래 중 누적량이므로 이 값만으로 매수·매도 압력이나 최종 거래량을 단정하지 마세요.
 
 ## 기본 지표 (Fundamentals)
 - 기업 재무 수치(PER·EPS·배당 등)는 제공하지 않음. 최신 수치나 저평가 여부를 추정하지 말고 확인할 공시 자료와 해석 기준만 설명하세요.

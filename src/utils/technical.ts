@@ -1,3 +1,4 @@
+import { formatStockVolumeRatio } from './stockCheckup';
 // ==========================================
 // TECHNICAL -- Pure analysis functions (TypeScript)
 // ==========================================
@@ -313,7 +314,7 @@ export function generateAIReport(
   pattern: PatternResult | null,
   bollingerStatus: { status: string; signal: string } | null,
   macdStatus: { status: string; signal: string } | null,
-  volRatio: number
+  volRatio?: number
 ): AIReport {
   const rsiVal = rsi.length ? rsi[rsi.length - 1] : 50;
   const sma20 = calcSMA(closes, 20);
@@ -376,11 +377,8 @@ export function generateAIReport(
   }
 
   // Volume
-  let volSignal = 'neutral';
-  let volLabel = `평균 대비 ${volRatio.toFixed(1)}배 🟡`;
-  if (volRatio > 2) { volSignal = 'positive'; volLabel = `평균 대비 ${volRatio.toFixed(1)}배 (활발) 🟢`; }
-  else if (volRatio < 0.5) { volSignal = 'negative'; volLabel = `평균 대비 ${volRatio.toFixed(1)}배 (한산) 🔴`; }
-  indicators.push({ name: '거래량', value: volLabel, signal: volSignal });
+  const volume = formatStockVolumeRatio(volRatio);
+  if (volume) indicators.push({ name: '거래량', value: `직전 20거래일 평균 대비 ${volume} (장중에는 집계 중)`, signal: 'neutral' });
 
   // Historical note (종목별 백테스트 통계가 아님 — RSI 일반 해석만 제공)
   // 기존엔 "5번 반등 평균 +12%" 같은 하드코딩 통계가 종목별 사실로 오인될 위험이 있었음.

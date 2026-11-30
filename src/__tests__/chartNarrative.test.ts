@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildChartNarrative, type NarrativeInput, type BollingerPos } from '@/utils/chartNarrative';
-import { getChartShapeSummary } from '@/utils/technical';
+import { generateAIReport, getChartShapeSummary } from '@/utils/technical';
 import type { TrendType } from '@/config/constants';
 
 /**
@@ -126,5 +126,23 @@ describe('getChartShapeSummary — §6 누출 박제 (차트 요약 카드)', ()
         }
       }
     }
+  });
+});
+
+describe('거래량 자료의 비교 범위', () => {
+  const input: NarrativeInput = { rsiVal: null, bollingerPos: null, price: 100, recentHigh: 110,
+    recentLow: 80, sma20: null, sma60: null, level: 'detail' };
+  it.each([undefined, NaN, 0])('keeps missing values out of activity and direction assessments (%s)', ratio => {
+    const note = buildChartNarrative({ ...input, volRatio: ratio }).cards.find(card => card.term === '거래량');
+    expect(note?.nowMeans).toContain('자료가 부족');
+    const report = generateAIReport([100], [], 'sideways', null, null, null, null, ratio);
+    expect(report.indicators.some(item => item.name === '거래량')).toBe(false);
+  });
+  it.each([0.02, 0.7, 3.5])('describes recorded volume without treating partial or high counts as market direction (%s)', ratio => {
+    const note = buildChartNarrative({ ...input, volRatio: ratio }).cards.find(card => card.term === '거래량');
+    expect(note?.nowMeans).toContain('직전 20거래일'); expect(note?.nowMeans).toContain('장중');
+    if (ratio < 0.1) expect(note?.nowMeans).toContain('0.1배 미만');
+    const report = generateAIReport([100], [], 'sideways', null, null, null, null, ratio);
+    expect(report.indicators.find(item => item.name === '거래량')?.signal).toBe('neutral');
   });
 });

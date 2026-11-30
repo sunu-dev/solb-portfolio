@@ -1,3 +1,4 @@
+import { formatStockVolumeRatio } from './stockCheckup';
 import { formatNativeAmount } from './koreanNumber';
 
 export interface AnalysisLoadingFact {
@@ -21,8 +22,8 @@ const isFiniteNumber = (value: unknown): value is number =>
 export function buildAnalysisLoadingFacts(input: AnalysisLoadingInput): AnalysisLoadingFact[] {
   const price = isFiniteNumber(input.price) && input.price > 0
     ? formatNativeAmount(input.price, input.currency) : null;
-  const volume = isFiniteNumber(input.volRatio) && input.volRatio > 0
-    ? `평소의 ${input.volRatio < 0.1 ? '0.1배 미만' : `${input.volRatio.toFixed(1)}배`}` : null;
+  const multiple = formatStockVolumeRatio(input.volRatio);
+  const volume = multiple ? `평소의 ${multiple}` : null;
   const earnings = isFiniteNumber(input.eps) && input.eps <= 0
     ? `주당이익 ${formatNativeAmount(input.eps, input.currency)}`
     : isFiniteNumber(input.per) && input.per > 0

@@ -1,0 +1,40 @@
+.holding {
+  display: grid;
+  gap: 24px;
+  margin: 20px 0 28px;
+  min-width: 0;
+  color: var(--text-primary);
+}
+.holding h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.holding dl { margin: 0; }
+.row, .pnl, .goalLine {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  row-gap: 2px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.row, .pnl { padding: 5px 0; }
+.row dt, .goalLine span { color: var(--text-secondary); }
+.holding dd, .goalLine strong {
+  margin: 0 0 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.holding dd small { margin-left: 6px; font-weight: 450; color: var(--text-secondary); }
+.pnl { border-top: 1px solid var(--border-light); margin-top: 6px; padding-top: 12px; }
+.pnl [data-direction='up'] { color: var(--color-gain); }
+.pnl [data-direction='down'] { color: var(--color-loss); }
+.holding p { margin: 8px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.goal progress { width: 100%; height: 7px; accent-color: var(--text-secondary); }
+.record summary { padding: 12px 0; cursor: pointer; color: var(--text-secondary); font-size: 14px; }

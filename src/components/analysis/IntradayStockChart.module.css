@@ -1,3 +1,4 @@
+.session { margin: 0 0 8px; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
 .studyControls { margin:0 0 14px; }
 .studyControls > summary { font-size:13px; }
 .studyButtons { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }

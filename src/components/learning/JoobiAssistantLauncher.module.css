@@ -6,7 +6,9 @@
 .label strong { font-size:15px; font-weight:650; line-height:1.5; }
 .label > span { color:var(--text-secondary); font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
 .floating { position:fixed; right:24px; bottom:24px; z-index:45; max-width:calc(100vw - 32px); border-radius:20px; box-shadow:var(--shadow-lg); }
-.inline { width:100%; flex-shrink:0; padding:8px 24px; border-width:0 0 1px; }
+.inline { flex-shrink:0; min-height:44px; min-width:44px; gap:5px; padding:4px 8px; border:0; border-radius:8px; background:transparent; }
+.inline .label strong { font-size:13px; font-weight:600; }
+.inline .label > span:not(:global(.sr-only)) { max-width:16ch; font-size:11px; }
 .iconOnly { flex-shrink:0; width:44px; height:44px; min-height:44px; padding:7px; gap:8px; overflow:hidden; border-radius:12px; transition:width 160ms ease,background-color 160ms ease; }
 .iconOnly > :first-child { flex-shrink:0; }
 .iconOnly .label { flex-shrink:0; opacity:0; white-space:nowrap; transition:opacity 120ms ease; }
@@ -29,7 +31,7 @@
 @media(max-width:767px) {
   .floating { right:16px; bottom:calc(80px + env(safe-area-inset-bottom,0px)); width:60px; height:60px; min-height:60px; padding:5px; justify-content:center; border-radius:50%; }
   .floating .label { display:none; }
-  .inline { padding-inline:16px; }
+  .inline { padding-inline:4px; }
   .overlay { padding:0; }
   .dialog { width:100%; height:100%; border-radius:0; border:0; }
   :global(body:has(input:focus,textarea:focus,select:focus)) .floating { display:none; }

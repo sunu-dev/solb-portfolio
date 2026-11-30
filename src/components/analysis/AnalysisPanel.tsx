@@ -21,8 +21,12 @@ import {
 } from '@/utils/technical';
 import { buildChartNarrative } from '@/utils/chartNarrative';
 import { STOCK_KR } from '@/config/constants';
-import { quoteDirection, quoteTimestamp } from '@/utils/quotePresentation';
-import type { AIReport, StockItem, QuoteData, NewsItem } from '@/config/constants';
+import { selectDetailPrice, withChartPrice, type ChartDetailPrice } from '@/lib/stockDetailQuote';
+import StockDetailQuote from './StockDetailQuote';
+import StockDetailHolding from './StockDetailHolding';
+import { detailAmountIn } from '@/lib/stockDetailAmount';
+import { getDetailRecords, selectDetailRecord } from '@/lib/stockDetailRecords';
+import type { AIReport, QuoteData, NewsItem } from '@/config/constants';
 import { BarChart3, ChevronLeft, ChevronRight, Maximize2, Minimize2, ShieldAlert, Sparkles, X } from 'lucide-react';
 import { logApiCall } from '@/lib/apiLogger';
 import { logFeatureFirstUse } from '@/lib/tourTelemetry';
@@ -42,7 +46,7 @@ import StockVisitSummary from './StockVisitSummary';
 import CompanyMark from '../common/CompanyMark';
 import { usageEvent } from '@/lib/usageTelemetry';
 import { STOCK_LESSONS } from '@/config/stockLearning';
-import { buildStockCheckup, getStockVolumeRatio } from '@/utils/stockCheckup';
+import { buildStockCheckup, formatStockVolumeRatio, getStockVolumeRatio } from '@/utils/stockCheckup';
 import { buildAnalysisLoadingFacts, type AnalysisLoadingFact } from '@/utils/analysisLoadingFacts';
 import { ANALYSIS_DAILY_LIMIT_MESSAGE, getAnalysisRemaining } from '@/utils/analysisQuota';
 import StockCheckup from './StockCheckup';
@@ -62,8 +66,6 @@ import { isSingleStockLeverage, LEVERAGE_ANALYSIS_REFUSAL } from '@/utils/levera
 import AiResultMeta from '@/components/common/AiResultMeta';
 import type { AiResultMeta as AiResultMetaValue } from '@/lib/aiResultMeta';
 import {
-  convertStockAmount,
-  convertStockCostAmount,
   getStockCurrency,
   isKoreanStockSymbol,
 } from '@/utils/stockCurrency';
@@ -198,6 +200,8 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   const [newsState,setNewsState]=useState<{symbol:string;status:'ok'|'empty'|'error'}|null>(null);
   const [newsRequest,setNewsRequest]=useState(0);
   const [loading, setLoading] = useState(true);
+  const [quoteRequest, setQuoteRequest] = useState(0);
+  const [chartPrice, setChartPrice] = useState<ChartDetailPrice | null>(null);
   const [chartLevel, setChartLevel] = useState<ChartLevel>('basic');
   const [chartRange, setChartRange] = useState<number>(1); // 1 = latest intraday session; other values = daily bars
   const [showAIReport, setShowAIReport] = useState(false);
@@ -227,9 +231,11 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   const learningEntry = learningEntries[readingKey];
   const kr = symbol ? (STOCK_KR[symbol] || symbol) : '';
   const [activeReadingKey, setActiveReadingKey] = useState(readingKey);
+  const [holdingKey, setHoldingKey] = useState('');
   // Reset before a changed company/account is painted, keeping each company's saved reader.
   if (activeReadingKey !== readingKey) {
     setActiveReadingKey(readingKey);
+    setHoldingKey('');
     setLoading(true);
     setShowAIReport(false); setAiReport(null); setAiLoading(false); setAiError('');
     const saved = learningEntries[readingKey]?.answerSnapshot;
@@ -237,6 +243,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     setMentorReport(saved?.report ?? null);
     setMentorCachedAt(saved?.cachedAt ?? null);
     setMentorLoading(false); setMentorError('');
+    setChartPrice(null);
     setChartLevel('basic'); setChartRange(1); setCompanyProfile(null); setTickerNews([]); setNewsState(null);
   }
   const fetchCurrentCandles = useEffectEvent(() => fetchCandle());
@@ -249,7 +256,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     const fetchFreshQuote = async () => {
       try {
         const d = await fetchQuoteViaServer(symbol);
-        if (d?.c) {
+        if (active && d && Number.isFinite(d.c) && d.c > 0) {
           usePortfolioStore.getState().updateMacroEntry(symbol, d);
         }
       } catch { /* fallback to cached */ }
@@ -257,7 +264,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
     Promise.allSettled([fetchCurrentCandles(), fetchFreshQuote()]).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [symbol, owner]);
+  }, [symbol, owner, quoteRequest]);
 
   useEffect(() => {
     if (!symbol) return;
@@ -287,18 +294,13 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     return () => { active = false; };
   }, [symbol, owner, newsRequest]);
 
-  const stockData = useMemo((): StockItem | null => {
-    if (!symbol) return null;
-    for (const c of ['investing', 'watching', 'sold'] as const) {
-      const found = (stocks[c] || []).find(x => x.symbol === symbol);
-      if (found) return found;
-    }
-    return null;
-  }, [symbol, stocks]);
+  const records = useMemo(() => getDetailRecords(stocks, symbol), [stocks, symbol]);
+  const record = selectDetailRecord(records, holdingKey);
+  const stockData = record?.stock;
 
   // 단일종목 레버리지·인버스: 매수 매력도·매매 방향(차트 신호·기술 지표 '매수' 배지)을 가리고
   // 위험 해설만 — §6 자문업 차단. 영속 종목명(stockData.name) 우선 → 한국 ETF 16종 키워드 탐지.
-  const displayName = symbol ? companyDisplayName(symbol, [stockData?.name, explorationCompany(symbol)?.name, kr, companyProfile?.classification?.name]) : '';
+  const displayName = symbol ? companyDisplayName(symbol, [records[0]?.stock.name, explorationCompany(symbol)?.name, kr, companyProfile?.classification?.name]) : '';
   const isLev = isSingleStockLeverage(symbol || '', displayName);
   const isFund = isLev || !!fundProfile(symbol || '') || companyProfile?.classification?.status === 'etp';
 
@@ -315,9 +317,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     const pattern = detectPattern(closes);
     const summary = generateSummary(closes, rsi, trend, cross, pattern);
     const rsiVal = rsi.length ? rsi[rsi.length - 1] : null;
-    const avgVol = raw.v ? raw.v.slice(-20).reduce((a, b) => a + b, 0) / 20 : 0;
-    const lastVol = raw.v ? raw.v[raw.v.length - 1] : 0;
-    const volRatio = avgVol ? (lastVol / avgVol) : 1;
+    const volRatio = getStockVolumeRatio(raw);
 
     // Bollinger Bands
     const bollinger = calcBollingerBands(closes);
@@ -348,7 +348,6 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
   // USD/KRW
   const fx = resolveUsdKrwState(macroData);
-  const usdKrw = fx.rate;
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const analysisBodyRef = useRef<HTMLDivElement>(null);
@@ -422,51 +421,13 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
   if (!symbol) return null;
 
-  const quote = macroData[symbol] as QuoteData | undefined;
-  // 보유/관심이 아닌 '검색 살펴보기' 종목은 macroData에 없을 수 있어 최신 캔들 종가로 폴백
-  const price = quote?.c || rawCandles[symbol]?.c?.at(-1) || 0;
-  const change = quote?.d || 0;
-  const cp = quote?.dp || 0;
-  const nativeCurrency = getStockCurrency(symbol, stockData?.currency);
-  const isKoreanStock = nativeCurrency === 'KRW';
-  const profileCurrency = companyProfile?.currency || nativeCurrency;
-  const priceAmounts = convertStockAmount(
-    symbol,
-    price,
-    usdKrw,
-    stockData?.currency,
-  );
-  const avgCostAmounts = convertStockCostAmount(
-    symbol,
-    stockData?.avgCost || 0,
-    usdKrw,
-    stockData?.purchaseRate,
-    stockData?.currency,
-  );
-  const costAmounts = convertStockCostAmount(
-    symbol,
-    (stockData?.avgCost || 0) * (stockData?.shares || 0),
-    usdKrw,
-    stockData?.purchaseRate,
-    stockData?.currency,
-  );
-  const valueAmounts = convertStockAmount(
-    symbol,
-    price * (stockData?.shares || 0),
-    usdKrw,
-    stockData?.currency,
-  );
-  const pnlAmounts = {
-    krw: valueAmounts.krw - costAmounts.krw,
-    usd: valueAmounts.usd - costAmounts.usd,
-  };
-  const direction = quoteDirection(quote?.c ? quote.dp : undefined);
-  const asOf = quoteTimestamp(quote?.c ? quote.t : rawCandles[symbol]?.t?.at(-1));
-  const displayPnl = currency === 'KRW' ? pnlAmounts.krw : pnlAmounts.usd;
-  const displayCost = currency === 'KRW' ? costAmounts.krw : costAmounts.usd;
-  const displayPnlPct = displayCost > 0 ? (displayPnl / displayCost) * 100 : 0;
-  const pnlIsGain = displayPnl >= 0;
-
+  const cachedQuote = macroData[symbol] as QuoteData | undefined;
+  const quoteCurrency = getStockCurrency(symbol);
+  const detailPrice = withChartPrice(selectDetailPrice(cachedQuote, rawCandles[symbol], quoteCurrency), chartPrice, symbol, quoteCurrency);
+  const tradeQuote = detailPrice?.source === 'quote' ? detailPrice : undefined;
+  const price = detailPrice?.price ?? 0;
+  const isKoreanStock = isKoreanStockSymbol(symbol);
+  const profileCurrency = companyProfile?.currency || quoteCurrency;
   // 상세 내 종목 스위처 — 보유/관심/매도 종목 순회(검색 살펴보기 등 목록 밖 종목은 미노출).
   const allSymbols = getAllSymbols();
   const symIdx = allSymbols.indexOf(symbol);
@@ -520,18 +481,19 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     try {
       const [{ data: { session } }, { buildTimeSeriesContext }, refreshedQuote, requestedNews] = await Promise.all([
         supabase.auth.getSession(), import('@/utils/timeSeries'),
-        Number.isFinite(price) && price > 0 ? Promise.resolve(null) : fetchQuoteViaServer(symbol),
+        detailPrice ? Promise.resolve(null) : fetchQuoteViaServer(symbol),
         newsState?.symbol===symbol && newsState.status!=='error' ? Promise.resolve(null) : fetchCompanyNews(symbol, displayName),
       ]);
       if (!isCurrent()) return;
-      const requestPrice = Number.isFinite(price) && price > 0 ? price : refreshedQuote?.c;
-      if (!requestPrice || !Number.isFinite(requestPrice) || requestPrice <= 0) {
+      const requestedPrice = detailPrice ?? selectDetailPrice(refreshedQuote ?? undefined, undefined, quoteCurrency);
+      if (!requestedPrice) {
         setMentorError('가격 자료를 확인하지 못했어요. 잠시 후 다시 요청하면 시세부터 확인할게요.');
         return;
       }
+      const requestPrice = requestedPrice.price;
       const requestNews = requestedNews?.status==='ok' ? requestedNews.items.slice(0,5) : tickerNews;
       if(requestedNews){setTickerNews(requestNews);setNewsState({symbol,status:requestedNews.status});}
-      const requestRevision=evidenceRevision(requestNews,(quote?.t??refreshedQuote?.t)?(quote?.t??refreshedQuote!.t!)*1000:undefined,requestPrice);
+      const requestRevision = evidenceRevision(requestNews, requestedPrice.at?.getTime(), requestPrice);
       const responseCacheKey=`${owner}-${symbol}-${id}-${requestRevision}`;
       if (refreshedQuote?.c) usePortfolioStore.getState().updateMacroEntry(symbol, refreshedQuote);
       const requestVolumeRatio = getStockVolumeRatio(rawCandles[symbol]);
@@ -544,8 +506,8 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
         headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
         body: JSON.stringify({
           symbol, koreanName: displayName, currency: profileCurrency,
-          price: requestPrice, change: quote?.c ? quote.d : refreshedQuote?.d,
-          changePercent: quote?.c ? quote.dp : refreshedQuote?.dp,
+          price: requestPrice, change: requestedPrice.change,
+          changePercent: requestedPrice.percent,
           rsi: analysis?.rsiVal?.toFixed(0), trend: analysis?.trend,
           cross: analysis?.cross, pattern: analysis?.pattern?.name,
           bollingerStatus: analysis?.bollingerStatus?.status,
@@ -553,7 +515,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
           volRatio: requestVolumeRatio,
           mentorId: mentor.id, questionId: question.id, recentNews: publicQuestionNews(requestNews),
           sector: companyProfile?.sector,
-          timeSeriesContext: buildTimeSeriesContext(rawCandles[symbol], nativeCurrency),
+          timeSeriesContext: buildTimeSeriesContext(rawCandles[symbol], quoteCurrency),
         }),
       });
       const data = await response.json();
@@ -632,14 +594,15 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
         : '최근 24시간 내 관련 뉴스 없음';
       // 최신 가격을 새로 가져옴
       let latestPrice = price;
-      let latestChange = change;
-      let latestCp = cp;
+      let latestChange = detailPrice?.change;
+      let latestCp = detailPrice?.percent;
       try {
         const qd = await fetchQuoteViaServer(symbol);
-        if (qd?.c) {
-          latestPrice = qd.c;
-          latestChange = qd.d || 0;
-          latestCp = qd.dp || 0;
+        const refreshed = withChartPrice(selectDetailPrice(qd ?? undefined, rawCandles[symbol], quoteCurrency), chartPrice, symbol, quoteCurrency);
+        if (refreshed) {
+          latestPrice = refreshed.price;
+          latestChange = refreshed.change;
+          latestCp = refreshed.percent;
         }
       } catch { /* use existing price */ }
 
@@ -671,7 +634,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
           timeSeriesContext: symbol
             ? (await import('@/utils/timeSeries')).buildTimeSeriesContext(
                 rawCandles[symbol],
-                nativeCurrency,
+                quoteCurrency,
               )
             : '',
         }),
@@ -706,7 +669,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
   const cacheReadable = (entry: { timestamp: number } | undefined) => !!entry
     && (now - entry.timestamp < CACHE_TTL || aiRemaining === 0 || quotaStatus === 'checking');
-  const questionRevision = evidenceRevision(tickerNews,quote?.t ? quote.t*1000 : undefined,price);
+  const questionRevision = evidenceRevision(tickerNews, detailPrice?.at?.getTime(), price);
   const newsStatus=newsState?.symbol===symbol?newsState.status:'loading';
   const questionTags = [...new Set(recentDiscoveryNews(tickerNews).flatMap(item => discoveryTags(item.title)))];
   const contextPacket = newsStatus === 'ok' ? contextPackets.find(packet => tickerNews.some(item => matchesStockContext(packet, symbol, item, now))) : undefined;
@@ -714,7 +677,8 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   const hasCachedAnalysis = cacheReadable(aiReportCache[symbol]);
   const goTo = (id: string) => {
     markReadingHandled();
-    analysisBodyRef.current?.querySelector<HTMLElement>(`#${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    analysisBodyRef.current?.querySelector<HTMLElement>(`#${id}`)?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
   };
   const fundTopic = (topic: string): FundQuestionId => {
     if (['target', 'returns', 'pitfall', 'compare', 'distribution', 'currency', 'watch'].includes(topic)) return topic as FundQuestionId;
@@ -983,11 +947,8 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
   return (
     <>
-      {/* Overlay */}
-      <div className="fixed inset-0 z-[60]" style={{ background: 'rgba(0,0,0,0.2)' }} onClick={close} />
-
-      {/* Panel */}
-      <div className="analysis-shell fixed inset-0 z-[70] flex items-center justify-center" style={{ padding: 16 }}>
+      <div className={`analysis-shell fixed inset-0 z-[70] flex items-center justify-center ${panelStyles.backdrop}`}
+        onClick={event => { if (event.target === event.currentTarget) close(); }}>
         <div
           className={`flex flex-col analysis-modal ${panelStyles.panel}${wideMode ? ' wide' : ''}`}
           ref={dialogRef}
@@ -1005,6 +966,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
               </div>
             </div>
             <div className={panelStyles.controls}>
+              <JoobiAssistantLauncher key={`ask:${symbol}`} symbol={symbol} name={displayName} inline />
               {/* 넓게 보기 — 읽는 순서를 유지하고 패널·차트 폭을 900 → 1160px로 확장. */}
               <button
                 onClick={(event) => {
@@ -1029,7 +991,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                     aria-label="이전 종목"
                     className={panelStyles.control}
                   >
-                    <ChevronLeft style={{ width: 18, height: 18, color: '#8B95A1' }} />
+                    <ChevronLeft size={18} aria-hidden="true" />
                   </button>
                   <button
                     onClick={() => { if (symIdx < allSymbols.length - 1) { rememberPosition(); setAnalysisSymbol(allSymbols[symIdx + 1]); } }}
@@ -1037,7 +999,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                     aria-label="다음 종목"
                     className={panelStyles.control}
                   >
-                    <ChevronRight style={{ width: 18, height: 18, color: '#8B95A1' }} />
+                    <ChevronRight size={18} aria-hidden="true" />
                   </button>
                 </>
               )}
@@ -1046,12 +1008,11 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                 aria-label="닫기"
                 className={panelStyles.control}
               >
-                <X style={{ width: 20, height: 20, color: '#8B95A1' }} />
+                <X size={20} aria-hidden="true" />
               </button>
             </div>
           </div>
 
-          <JoobiAssistantLauncher key={`ask:${symbol}`} symbol={symbol} name={displayName} inline />
           <AnalysisNavigation key={symbol} scrollRef={analysisBodyRef}
             hasChart={true} hasCheckup={!isFund} hasResources={!isLev} hasAssistant={!isLev}
             hasPersonal={!!symbol && (!!stockData || (!isLev && price > 0))} isFund={isFund}
@@ -1060,34 +1021,10 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
           {/* Scrollable body */}
           <div key={readingKey} ref={analysisBodyRef} className={`flex-1 analysis-body ${panelStyles.body}`}>
-            {loading && <p className={panelStyles.loadingPrice} role="status">시세와 차트를 확인하고 있어요.</p>}
             {(
               <>
-                {/* Price hero */}
-                <div id="anchor-overview" className={panelStyles.priceHero}>
-                  <div>
-                  <div className={panelStyles.priceLabel}>현재 가격</div>
-                  <div className={panelStyles.price}>
-                    {price
-                      ? nativeCurrency === 'KRW'
-                        ? formatKrw(priceAmounts.krw)
-                        : formatUsd(priceAmounts.usd)
-                      : '--'}
-                  </div>
-                  <div style={{ fontSize: 15, fontWeight: 500, marginTop: 8, color: direction === 'up' ? 'var(--color-gain)' : direction === 'down' ? 'var(--color-loss)' : 'var(--text-secondary)' }}>
-                    {direction === 'unknown' ? '등락 정보를 확인하고 있어요' : direction === 'flat' ? '전일 종가와 같아요 · 0.00%' : <>
-                      {direction === 'up' ? '+' : '−'}{nativeCurrency === 'KRW' ? formatKrw(Math.abs(change)) : formatUsd(Math.abs(change))}
-                      {' '}({cp > 0 ? '+' : ''}{cp.toFixed(2)}%) · 전일 종가 대비
-                    </>}
-                  </div>
-                  </div>
-                  <div className={panelStyles.priceMeta}>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                    {asOf ? `${asOf} 기준 · 한국시간` : '시세 기준 시각 미확인'} · 지연될 수 있어요
-                  </div>
-                  {price > 0 && <details style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }}><summary className={panelStyles.referenceSummary}>다른 통화로 보기</summary>{nativeCurrency === 'KRW' ? formatUsd(priceAmounts.usd) : formatKrw(priceAmounts.krw)} · {fx.stale ? '환율 미확인 · 임시 환율로 환산' : '환율에 따른 환산 금액'}</details>}
-                  </div>
-                </div>
+                <StockDetailQuote quote={detailPrice} currency={quoteCurrency} fx={fx} loading={loading}
+                  onRetry={() => { setLoading(true); setQuoteRequest(request => request + 1); }} />
 
                 <StockDetailIntroduction symbol={symbol} name={displayName} isFund={isFund}
                   profile={companyProfile ?? { business: { symbol, level: 'missing', sources: [], origin: 'engine', availability: 'loading' } }}
@@ -1096,14 +1033,12 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                 {
                   <div className="detail-chart-col">
                     <div className={panelStyles.chartToolbar}>
-                    <div id="anchor-chart" className={panelStyles.chartHeading}>
-                      가격 차트
-                    </div>
+                    <h3 id="anchor-chart" className={panelStyles.chartHeading}>가격 차트</h3>
 
                     {!isLev && <div className={panelStyles.chartLevels} role="group" aria-label="차트 표현">
                       {(['basic', 'detail'] as ChartLevel[]).map(lvl => <button key={lvl}
                         type="button" className={panelStyles.chartLevel} aria-pressed={chartLevel === lvl}
-                        onClick={() => setChartLevel(lvl)}>{lvl === 'basic' ? '기본' : '상세'}</button>)}
+                        onClick={() => setChartLevel(lvl)}><span>{lvl === 'basic' ? '기본' : '상세'}</span></button>)}
                     </div>}
 
                     </div>
@@ -1124,15 +1059,15 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                           type="button"
                           className={panelStyles.period}
                         >
-                          {tf.label}
+                          <span>{tf.label}</span>
                         </button>
                       ))}
                     </div>
 
-                    {chartRange === 1 ? <IntradayStockChart key={`${owner}:${symbol}`} symbol={symbol} currency={nativeCurrency} level={isLev ? 'basic' : chartLevel}
+                    {chartRange === 1 ? <IntradayStockChart key={`${owner}:${symbol}`} symbol={symbol} currency={quoteCurrency} onPrice={setChartPrice} level={isLev ? 'basic' : chartLevel}
                       analysisQuota={{ status: quotaStatus, remaining: aiRemaining, acceptResponse: acceptQuotaResponse }} allowAnalysis={!isLev}
                       onNews={() => goTo('anchor-news')} /> : !analysis ? (
-                      <ShortPriceHistory raw={rawCandles[symbol]} currency={nativeCurrency} status={candleStatus} onRetry={() => void fetchCandle()} />
+                      <ShortPriceHistory raw={rawCandles[symbol]} currency={quoteCurrency} status={candleStatus} onRetry={() => void fetchCandle()} />
                     ) : <>
                     {chartRange === 5 && <p style={{ marginBottom: 12, fontSize: 12, color: 'var(--text-secondary)' }}>최근 5거래일 기준이에요. 주말·휴장일은 제외해요.</p>}
                     {/* Daily chart and indicators stay on daily data. */}
@@ -1146,12 +1081,12 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                       macdData={analysis.macdResult}
                       rsiData={analysis.rsi}
                       visibleBars={chartRange}
-                      currency={nativeCurrency}
+                      currency={quoteCurrency}
                     />
 
                     {(() => {
                       const closes = chartRange === 0 ? analysis.closes : analysis.closes.slice(-chartRange);
-                      const format = nativeCurrency === 'KRW' ? formatKrw : formatUsd;
+                      const format = quoteCurrency === 'KRW' ? formatKrw : formatUsd;
                       return <p className="reading-copy" style={{ marginTop: 12, fontSize: 13, lineHeight: 1.7, color: 'var(--text-body)' }}>선택한 기간의 종가는 {format(Math.min(...closes))}부터 {format(Math.max(...closes))} 사이였어요. 가격이 움직인 이유는 실적과 소식을 함께 살펴보세요.</p>;
                     })()}
 
@@ -1246,7 +1181,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                       <div style={{ padding: 14, borderRadius: 12, background: 'var(--bg-subtle)', textAlign: 'center' }}>
                         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 6 }}>MA 20일</div>
                         <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
-                          {analysis.sma20.length ? fmtNativePrice(analysis.sma20[analysis.sma20.length - 1], nativeCurrency) : '--'}
+                          {analysis.sma20.length ? fmtNativePrice(analysis.sma20[analysis.sma20.length - 1], quoteCurrency) : '--'}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.4 }}>
                           {analysis.sma20.length && price > analysis.sma20[analysis.sma20.length - 1]
@@ -1259,7 +1194,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                       <div style={{ padding: 14, borderRadius: 12, background: 'var(--bg-subtle)', textAlign: 'center' }}>
                         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 6 }}>MA 60일</div>
                         <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
-                          {analysis.sma60.length ? fmtNativePrice(analysis.sma60[analysis.sma60.length - 1], nativeCurrency) : '--'}
+                          {analysis.sma60.length ? fmtNativePrice(analysis.sma60[analysis.sma60.length - 1], quoteCurrency) : '--'}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.4 }}>
                           {analysis.sma60.length && price > analysis.sma60[analysis.sma60.length - 1]
@@ -1290,7 +1225,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                           {analysis.lastBollinger && (
                             <>
                               <br />
-                              상단: {fmtNativePrice(analysis.lastBollinger.upper, nativeCurrency)} · 중단: {fmtNativePrice(analysis.lastBollinger.middle, nativeCurrency)} · 하단: {fmtNativePrice(analysis.lastBollinger.lower, nativeCurrency)}
+                              상단: {fmtNativePrice(analysis.lastBollinger.upper, quoteCurrency)} · 중단: {fmtNativePrice(analysis.lastBollinger.middle, quoteCurrency)} · 하단: {fmtNativePrice(analysis.lastBollinger.lower, quoteCurrency)}
                             </>
                           )}
                         </div>
@@ -1337,11 +1272,13 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                           background: 'var(--bg-subtle)',
                           color: 'var(--text-secondary)',
                         }}>
-                          {analysis.volRatio > 1.5 ? '활발' : analysis.volRatio < 0.5 ? '한산' : '평균 수준'}
+                          {formatStockVolumeRatio(analysis.volRatio) ?? '자료 부족'}
                         </span>
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                        최근 거래량은 20일 평균{analysis.volRatio > 1.5 ? '보다 많아요. 관심이 높은 상태예요.' : analysis.volRatio < 0.5 ? '보다 적어요. 관심이 낮은 상태예요.' : '과 비슷해요. 큰 매도 압력은 없는 상태예요.'}
+                        {analysis.volRatio === undefined
+                          ? '최근 일봉과 그 직전 20거래일의 거래량이 모두 있어야 비교할 수 있어요.'
+                          : '최근 일봉에 집계된 거래량을 그 직전 20거래일의 하루 평균과 비교했어요. 장중에는 아직 거래가 더 쌓일 수 있어요.'}
                       </div>
                     </div>
                     </details>}
@@ -1351,21 +1288,8 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                 }
 
 
-                <div id="anchor-news" className={panelStyles.news}>
-                  <StockDailyBrief key={`daily:${symbol}`} symbol={symbol} />
-                  <StockReturnBrief key={`brief:${owner}:${symbol}`} owner={owner} symbol={symbol} items={tickerNews}
-                    contextPacket={contextPacket}
-                    onRetryNews={() => { setNewsState(null); setNewsRequest(value => value + 1); }}
-                    newsStatus={newsStatus} isFund={isFund} price={quote?.c ?? 0} quoteAt={quote?.t ? quote.t * 1000 : undefined}
-                    currency={nativeCurrency} onLearn={(topic, originId) => openLearning(isFund ? 'watch' : topic, originId, '이 기사로 돌아가기')}
-                    renderExplanation={renderInline} />
-                </div>
-
-                <StockVisitSummary owner={owner} symbol={symbol} items={tickerNews} status={newsStatus} isFund={isFund}
-                  onCompany={() => goTo('anchor-company')} onNews={() => goTo('anchor-news')} />
-
                 {!analysis && !loading && (
-                  <div style={{ textAlign: 'center', padding: '24px 0', fontSize: 13, color: '#FF9500', lineHeight: 1.6 }}>
+                  <div className={panelStyles.chartAvailability}>
                     {isThinData
                       ? '현재 받은 일별 가격 자료가 적어요. 차트에서 확인된 기간의 가격을 살펴볼 수 있어요.'
                       : '일별 가격 자료를 불러오지 못했어요. 차트에서 기간을 바꾸거나 다시 불러와 주세요.'}
@@ -1373,9 +1297,23 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                 )}
 
                 {!isFund && <div id="anchor-checkup" style={{ scrollMarginTop: 56 }}>
-                  <StockCheckup checkup={buildStockCheckup({ price, candles: rawCandles[symbol], currency: nativeCurrency })} />
+                  <StockCheckup checkup={buildStockCheckup({ price, candles: rawCandles[symbol], currency: quoteCurrency })} />
                 </div>}
 
+
+
+                <div id="anchor-news" className={panelStyles.news}>
+                  <StockDailyBrief key={`daily:${symbol}`} symbol={symbol} />
+                  <StockReturnBrief key={`brief:${owner}:${symbol}`} owner={owner} symbol={symbol} items={tickerNews}
+                    contextPacket={contextPacket}
+                    onRetryNews={() => { setNewsState(null); setNewsRequest(value => value + 1); }}
+                    newsStatus={newsStatus} isFund={isFund} price={tradeQuote?.price ?? 0} quoteAt={tradeQuote?.at?.getTime()}
+                    currency={quoteCurrency} onLearn={(topic, originId) => openLearning(isFund ? 'watch' : topic, originId, '이 기사로 돌아가기')}
+                    renderExplanation={renderInline} />
+                </div>
+
+                <StockVisitSummary owner={owner} symbol={symbol} items={tickerNews} status={newsStatus} isFund={isFund}
+                  onCompany={() => goTo('anchor-company')} onNews={() => goTo('anchor-news')} />
 
                 <div id="anchor-company" style={{ scrollMarginTop: 56 }}>
                   {!isFund && <StockCompanyOverview symbol={symbol} name={displayName} profile={companyProfile ?? { business: { symbol, level: 'missing', sources: [], origin: 'engine', availability: 'loading' } }} onRetry={() => { setCompanyProfile(null); setCompanyProfileRequest(n => n + 1); }}
@@ -1532,192 +1470,50 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                     <h2 id="personal-title">내 투자에 연결하기</h2>
                     {stockData && <p className={panelStyles.sectionIntro}>살펴본 내용을 바탕으로 이 종목을 보는 이유와 앞으로 확인할 점을 남겨보세요.</p>}
 
-                {/* Investment P&L */}
-                {stockData && stockData.avgCost > 0 && stockData.shares > 0 && price > 0 && (
-                  <div style={{ padding: 20, borderRadius: 14, background: 'var(--bg-subtle)', marginBottom: 20 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#8B95A1', marginBottom: 12 }}>내 투자 현황</div>
-                    {/* $/₩ 2컬럼 정렬 — 라벨 | 메인값(우정렬) | 괄호값(우정렬), grid 트랙 공유로 행 간 세로 정렬. tabular-nums. */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr max-content max-content', columnGap: 8, alignItems: 'baseline' }}>
-                      <span style={{ fontSize: 14, color: 'var(--text-secondary)', padding: '6px 0' }}>보유 수량</span>
-                      <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', textAlign: 'right', fontVariantNumeric: 'tabular-nums', padding: '6px 0' }}>{stockData.shares}주</span>
-                      <span style={{ padding: '6px 0' }} />
+                    {records.length > 1 && record && <label className={panelStyles.recordSelect}>
+                      <span>보유 기록</span>
+                      <select value={record.key} onChange={event => setHoldingKey(event.currentTarget.value)}>
+                        {records.map((item, index) => <option key={item.key} value={item.key}>
+                          {item.label}{index === 0 ? ' (기본)' : ''}
+                        </option>)}
+                      </select>
+                    </label>}
+                    {stockData && <StockDetailHolding stock={stockData} price={price} fx={fx} preferred={currency} />}
 
-                      <span style={{ fontSize: 14, color: 'var(--text-secondary)', padding: '6px 0' }}>평균 매수가</span>
-                      <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', textAlign: 'right', fontVariantNumeric: 'tabular-nums', padding: '6px 0' }}>
-                        {currency === 'KRW'
-                          ? formatKrw(avgCostAmounts.krw)
-                          : formatUsd(avgCostAmounts.usd)}
-                      </span>
-                      <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-tertiary)', textAlign: 'right', fontVariantNumeric: 'tabular-nums', padding: '6px 0' }}>
-                        {currency === 'KRW'
-                          ? `(${formatUsd(avgCostAmounts.usd)})`
-                          : `(${formatKrw(avgCostAmounts.krw)})`}
-                      </span>
-
-                      <span style={{ fontSize: 14, color: 'var(--text-secondary)', padding: '6px 0' }}>투자 원금</span>
-                      <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', textAlign: 'right', fontVariantNumeric: 'tabular-nums', padding: '6px 0' }}>
-                        {currency === 'KRW'
-                          ? formatKrw(costAmounts.krw)
-                          : formatUsd(costAmounts.usd)}
-                      </span>
-                      <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-tertiary)', textAlign: 'right', fontVariantNumeric: 'tabular-nums', padding: '6px 0' }}>
-                        {currency === 'KRW'
-                          ? `(${formatUsd(costAmounts.usd)})`
-                          : `(${formatKrw(costAmounts.krw)})`}
-                      </span>
-
-                      <span style={{ fontSize: 14, color: 'var(--text-secondary)', padding: '6px 0' }}>평가 금액</span>
-                      <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', textAlign: 'right', fontVariantNumeric: 'tabular-nums', padding: '6px 0' }}>
-                        {currency === 'KRW'
-                          ? formatKrw(valueAmounts.krw)
-                          : formatUsd(valueAmounts.usd)}
-                      </span>
-                      <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-tertiary)', textAlign: 'right', fontVariantNumeric: 'tabular-nums', padding: '6px 0' }}>
-                        {currency === 'KRW'
-                          ? `(${formatUsd(valueAmounts.usd)})`
-                          : `(${formatKrw(valueAmounts.krw)})`}
-                      </span>
-
-                      <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--border-light)', marginTop: 6 }} />
-                      <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', padding: '12px 0 6px' }}>수익</span>
-                      <span style={{ fontSize: 14, fontWeight: 600, color: pnlIsGain ? '#EF4452' : '#3182F6', textAlign: 'right', fontVariantNumeric: 'tabular-nums', padding: '12px 0 6px' }}>
-                        {`${pnlIsGain ? '+' : '-'}${currency === 'KRW'
-                          ? formatKrw(Math.abs(displayPnl))
-                          : formatUsd(Math.abs(displayPnl))}`}
-                      </span>
-                      <span style={{ fontSize: 11, fontWeight: 400, color: pnlIsGain ? '#EF4452' : '#3182F6', textAlign: 'right', fontVariantNumeric: 'tabular-nums', padding: '12px 0 6px' }}>
-                        ({pnlIsGain ? '+' : ''}{displayPnlPct.toFixed(2)}%)
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 11, color: '#B0B8C1', marginTop: 8 }}>
-                      {isKoreanStock
-                        ? '💡 한국 종목의 원화 시세를 기준으로 계산했어요.'
-                        : currency === 'KRW'
-                          ? `💡 매입 원금은 ${stockData.purchaseRate ? '입력한 매수 환율' : '현재 환율'}, 평가액은 현재 환율 ${formatKrw(usdKrw, { short: false })}/$를 반영해요.`
-                          : '💡 미국 종목의 달러 시세를 기준으로 계산했어요.'}
-                    </div>
-                  </div>
-                )}
-
-                    {/* Goal progress bar */}
-                    {stockData && stockData.targetReturn > 0 && stockData.avgCost > 0 && price > 0 && (
-                      <div style={{ marginBottom: 24 }}>
-                        <div className="flex items-center justify-between" style={{ marginBottom: 10 }}>
-                          <span style={{ fontSize: 13, fontWeight: 600, color: '#8B95A1' }}>목표 수익률 달성</span>
-                          {(() => {
-                            const pct = ((price - stockData.avgCost) / stockData.avgCost) * 100;
-                            return (
-                              <span style={{ fontSize: 14, fontWeight: 700, color: pct >= 0 ? '#EF4452' : '#3182F6' }}>
-                                {pct.toFixed(1)}% / {stockData.targetReturn}%
-                              </span>
-                            );
-                          })()}
-                        </div>
-                        <div style={{ width: '100%', height: 10, borderRadius: 5, background: '#ECEEF0', overflow: 'hidden' }}>
-                          {(() => {
-                            const pct = ((price - stockData.avgCost) / stockData.avgCost) * 100;
-                            const fill = Math.min(Math.max(pct / stockData.targetReturn * 100, 0), 100);
-                            return (
-                              <div
-                                style={{
-                                  height: '100%',
-                                  borderRadius: 5,
-                                  background: pct >= 0 ? '#EF4452' : '#3182F6',
-                                  width: `${fill}%`,
-                                }}
-                              />
-                            );
-                          })()}
-                        </div>
-                        <div className="flex justify-between" style={{ marginTop: 6, fontSize: 11, color: '#B0B8C1' }}>
-                          <span>0%</span>
-                          <span>목표 {stockData.targetReturn}%</span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Buy history */}
-                    {stockData && stockData.avgCost > 0 && stockData.shares > 0 && (
-                      <div style={{ marginBottom: 24 }}>
-                        <div className="flex items-center" style={{ fontSize: 15, fontWeight: 700, marginBottom: 12, gap: 6 }}>
-                          매수 이력
-                        </div>
-                        <div>
-                          <div className="flex items-center" style={{ gap: 12, padding: '10px 14px', borderRadius: 10, background: 'var(--bg-subtle)' }}>
-                            <span style={{ fontSize: 12, color: 'var(--text-secondary)', minWidth: 80 }}>매수</span>
-                            <span style={{ fontSize: 13, color: 'var(--text-primary)', flex: 1 }}>{stockData.shares}주</span>
-                            <span style={{ fontSize: 13, fontWeight: 600, flexShrink: 0 }}>
-                              {currency === 'KRW'
-                                ? formatKrw(avgCostAmounts.krw)
-                                : formatUsd(avgCostAmounts.usd)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Buy Simulator — 9인 패널 결정 반영: market/priceCurrency 분리 */}
-                    {symbol && price > 0 && (() => {
-                      const market: 'KR' | 'US' = isKoreanStock ? 'KR' : 'US';
-                      const priceCurrency: 'KRW' | 'USD' = nativeCurrency;
-                      // 포트폴리오 평가액을 priceCurrency 단위로 통일 (혼합 보유 종목 환산)
-                      const totalPortfolioValue = (() => {
-                        const state = usePortfolioStore.getState();
-                        let tv = 0;
-                        (state.stocks.investing || []).forEach(s => {
-                          const q = state.macroData[s.symbol] as QuoteData | undefined;
-                          if (!q?.c || !s.shares) return;
-                          const amounts = convertStockAmount(
-                            s.symbol,
-                            q.c * s.shares,
-                            usdKrw,
-                            s.currency,
-                          );
-                          tv += priceCurrency === 'KRW' ? amounts.krw : amounts.usd;
-                        });
-                        return tv;
-                      })();
-                      // 단일종목 레버리지: 추가매수 시뮬(물타기 평단)은 매수 방향 유인 → 미노출 (§6).
-                      if (isLev) return null;
-                      return (
-                        <div style={{ marginBottom: 24 }}>
-                          <BuySimulator
-                            symbol={symbol}
-                            market={market}
-                            currentPrice={price}
-                            priceCurrency={priceCurrency}
-                            avgCost={stockData?.avgCost || 0}
-                            shares={stockData?.shares || 0}
-                            totalPortfolioValue={totalPortfolioValue}
-                            usdKrw={usdKrw}
-                            currency={currency}
-                          />
-                        </div>
-                      );
-                    })()}
-
-                    {/* Investment Notes */}
-                    {symbol && stockData && (() => {
-                      // Find the stock's category and index for notes
-                      const state = usePortfolioStore.getState();
-                      for (const cat of ['investing', 'watching', 'sold'] as const) {
-                        const idx = (state.stocks[cat] || []).findIndex(s => s.symbol === symbol);
-                        if (idx >= 0) {
-                          const stock = state.stocks[cat][idx];
-                          return (
-                            <div id="anchor-notes" style={{ scrollMarginTop: 56 }}>
-                              <InvestmentNotes
-                                symbol={symbol}
-                                category={cat}
-                                stockIdx={idx}
-                                notes={stock.notes || []}
-                              />
-                            </div>
-                          );
-                        }
+                    {!isLev && price > 0 && (() => {
+                      const rate = fx.stale ? null : fx.rate;
+                      const simulatorCurrency = fx.stale ? quoteCurrency : currency;
+                      const costCurrency = getStockCurrency(symbol, stockData?.currency);
+                      const purchaseRate = stockData?.purchaseRate;
+                      const costRate = purchaseRate && Number.isFinite(purchaseRate) && purchaseRate > 0 ? purchaseRate : rate;
+                      const avgCost = stockData?.avgCost && stockData.shares > 0
+                        ? detailAmountIn(stockData.avgCost, costCurrency, quoteCurrency, costRate) : 0;
+                      const { stocks, macroData } = usePortfolioStore.getState();
+                      let portfolioValue = 0;
+                      let missingValue = false;
+                      for (const stock of stocks.investing) {
+                        if (!(stock.shares > 0)) continue;
+                        const quote = macroData[stock.symbol] as QuoteData | undefined;
+                        const sharePrice = stock.symbol === symbol ? price : quote?.c;
+                        const value = sharePrice && sharePrice > 0
+                          ? detailAmountIn(sharePrice * stock.shares, getStockCurrency(stock.symbol), quoteCurrency, rate) : null;
+                        if (value === null) { missingValue = true; break; }
+                        portfolioValue += value;
                       }
-                      return null;
+                      if (avgCost === null || missingValue) {
+                        return <p className={panelStyles.sectionIntro}>종목 시세와 환율을 확인하면 추가 매수 시뮬레이션을 볼 수 있어요.</p>;
+                      }
+                      return <div style={{ marginBottom: 24 }}>
+                        <BuySimulator key={readingKey + ':' + record?.key + ':' + simulatorCurrency} symbol={symbol} market={isKoreanStock ? 'KR' : 'US'}
+                          currentPrice={price} priceCurrency={quoteCurrency} avgCost={avgCost} shares={stockData?.shares || 0}
+                          totalPortfolioValue={portfolioValue} usdKrw={rate ?? 0} currency={simulatorCurrency} />
+                      </div>;
                     })()}
+
+                    {record && <div id="anchor-notes" style={{ scrollMarginTop: 56 }}>
+                      <InvestmentNotes key={readingKey + ':' + record.key} symbol={symbol} category={record.category}
+                        stockIdx={record.index} notes={record.stock.notes || []} />
+                    </div>}
 
                   </section>
                 )}

@@ -10,16 +10,16 @@ import type { SectorProfile } from '@/lib/sectorExploration';
 const noop = () => {};
 const plain = (html: string) => html.replace(/<[^>]*>/g, '');
 describe('common detail reading structure', () => {
-  it('provides three clear destinations while retaining chart and personal anchors', () => {
+  it('links directly to news while retaining price, company and personal destinations', () => {
     const html = renderToStaticMarkup(<AnalysisNavigation scrollRef={{ current: null }} hasChart hasCheckup hasResources hasAssistant hasPersonal layoutKey="TEST" />);
-    expect(html.match(/<button/g)).toHaveLength(3);
-    for (const label of ['지금 상황', '회사 이해', '내 투자']) expect(html).toContain(label);
-    for (const id of ['anchor-overview', 'anchor-company', 'anchor-personal']) expect(html).toContain(`aria-controls="${id}"`);
+    expect(html.match(/<button/g)).toHaveLength(4);
+    for (const label of ['시세', '뉴스', '회사 이해', '내 투자']) expect(html).toContain(label);
+    for (const id of ['anchor-overview', 'anchor-news', 'anchor-company', 'anchor-personal']) expect(html).toContain(`aria-controls="${id}"`);
     expect(html).not.toContain('주비 노트');
   });
   it('uses product understanding for a fund, and omits personal navigation when no personal section exists', () => {
     const html = renderToStaticMarkup(<AnalysisNavigation scrollRef={{ current: null }} hasChart hasResources hasAssistant isFund layoutKey="SOXL" />);
-    expect(html.match(/<button/g)).toHaveLength(2); expect(html).toContain('상품 이해'); expect(html).not.toContain('회사 이해');
+    expect(html.match(/<button/g)).toHaveLength(3); expect(html).toContain('상품 이해'); expect(html).not.toContain('회사 이해');
     expect(html).not.toContain('anchor-personal');
   });
   it('shows a known company headline and a reachable reading destination before the chart', () => {

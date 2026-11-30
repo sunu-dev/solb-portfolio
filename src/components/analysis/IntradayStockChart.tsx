@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { tradingDate, type IntradayCandles } from '@/lib/intradayCandles';
 import StockChart from './StockChart';
 import IntradayPriceSummary from './IntradayPriceSummary';
-import { useNow } from '@/hooks/useNow';
+import { chartDetailPrice, type ChartDetailPrice } from '@/lib/stockDetailQuote';
 import ChartPriceExplanation, { type ChartQuota } from './ChartPriceExplanation';
 import { chartTechnicalContext, CHART_VIEWS, CHART_VIEW_LABEL, type ChartView } from '@/lib/chartTechnicalContext';
 import FinancialText from '../common/FinancialText';
@@ -13,12 +13,11 @@ import appUI from '../ui/AppUI.module.css';
 import styles from './IntradayStockChart.module.css';
 
 const EMPTY: number[] = [];
-interface Props { symbol: string; currency: 'KRW' | 'USD'; level: 'basic' | 'detail'; analysisQuota?: ChartQuota; allowAnalysis?: boolean; onNews?: () => void }
-export default function IntradayStockChart({ symbol, currency, level, analysisQuota, allowAnalysis = true, onNews }: Props) {
+interface Props { symbol: string; currency: 'KRW' | 'USD'; level: 'basic' | 'detail'; analysisQuota?: ChartQuota; allowAnalysis?: boolean; onNews?: () => void; onPrice?: (price: ChartDetailPrice | null) => void }
+export default function IntradayStockChart({ symbol, currency, level, analysisQuota, allowAnalysis = true, onNews, onPrice }: Props) {
   const [state, setState] = useState<{ data?: IntradayCandles; error?: string; notice?: string; ready: boolean }>({ ready: false });
   const [retry, setRetry] = useState(0);
   const [views, setViews] = useState<ChartView[]>([]);
-  const now = useNow();
   useEffect(() => {
     let active = true;
     let pending = false;
@@ -33,11 +32,14 @@ export default function IntradayStockChart({ symbol, currency, level, analysisQu
         if (!response.ok) throw new Error('fetch');
         const data = await response.json();
         if (!active) return;
-        if (data.s === 'no_data') setState({ ready: true });
-        else if (data.s === 'ok' && data.interval === '5m' && data.t?.length && data.timeZone && data.sessionDate && Number.isFinite(data.asOf)) {
+        if (data.s === 'no_data') {
+          setState({ ready: true });
+          onPrice?.(null);
+        } else if (data.s === 'ok' && data.interval === '5m' && data.t?.length && data.timeZone && data.sessionDate && Number.isFinite(data.asOf)) {
           // Validate the server's exchange zone before formatting it in the UI.
           tradingDate(data.asOf, data.timeZone);
           setState({ ready: true, data });
+          onPrice?.(chartDetailPrice(data, symbol, currency));
         } else throw new Error('format');
       } catch {
         if (active) setState(previous => ({ ...previous, ready: true, error: '장중 가격을 새로 확인하지 못했어요. 잠시 후 다시 시도해주세요.' }));
@@ -51,7 +53,7 @@ export default function IntradayStockChart({ symbol, currency, level, analysisQu
     const timer = setInterval(refresh, 60000);
     document.addEventListener('visibilitychange', refresh);
     return () => { active = false; controller?.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
-  }, [symbol, retry]);
+  }, [symbol, currency, retry, onPrice]);
   const { data, ready, error, notice } = state;
   const context = useMemo(() => data ? chartTechnicalContext(data) : null, [data]);
   const activeViews = useMemo(() => context ? views.filter(view => context.availableViews.includes(view)) : [], [context, views]);
@@ -65,7 +67,19 @@ export default function IntradayStockChart({ symbol, currency, level, analysisQu
     {ready && !data && !error && <p role="status">최근 거래일의 장중 자료가 없어요. 다른 기간을 선택하면 일별 가격을 확인할 수 있어요.</p>}
     {ready && (error || !data) && <button type="button" onClick={() => setRetry(value => value + 1)} style={{ minHeight: 44, padding: '8px 14px', border: '1px solid var(--border-light)', borderRadius: 8, background: 'var(--surface)', color: 'var(--text-primary)', cursor: 'pointer' }}>장중 자료 다시 불러오기</button>}
     {data && <>
-      <p data-intraday-session style={{ marginBottom: 12 }}>{data.sessionDate} · {tradingDate(now / 1000, data.timeZone) === data.sessionDate ? '오늘' : '최근 거래일'} 정규장<br />거래소 현지 날짜 기준 · 장전·장후 거래 제외</p>
+      <p data-intraday-session className={styles.session}>
+        <time dateTime={data.sessionDate}>{new Intl.DateTimeFormat('ko-KR', {
+          year: 'numeric', month: 'long', day: 'numeric', timeZone: data.timeZone,
+        }).format(data.asOf * 1000)}</time>
+        {' · '}{data.timeZone === 'Asia/Seoul' ? '한국 정규장' : data.timeZone === 'America/New_York' ? '미국 정규장' : '거래소 정규장'} · 5분 간격
+      </p>
+
+      {!!activeViews.length && <p className={styles.studyLegend}>함께 보기: {activeViews.map(view => CHART_VIEW_LABEL[view]).join(' · ')}</p>}
+      <StockChart key={data.sessionDate} raw={data} sma5={activeViews.includes('trend') ? overlays?.sma5 ?? EMPTY : EMPTY}
+        sma20={activeViews.includes('trend') ? overlays?.sma20 ?? EMPTY : EMPTY} sma60={activeViews.includes('trend') ? overlays?.sma60 ?? EMPTY : EMPTY}
+        bollingerBands={activeViews.includes('bollinger') ? overlays?.bands : undefined} rsiData={activeViews.includes('rsi') ? overlays?.rsi : undefined}
+        macdData={activeViews.includes('macd') ? overlays?.macd : undefined} analysisViews={activeViews} referencePrices={referencePrices}
+        level={level} visibleBars={0} currency={currency} intradayTimeZone={data.timeZone} />
       {context && <details className={styles.studyControls}>
         <summary className={readingUI.disclosure}>다른 관점으로 차트 보기</summary>
         <div className={styles.studyButtons}>{CHART_VIEWS.map(view => <button key={view} type="button" className={appUI.secondaryButton}
@@ -73,12 +87,6 @@ export default function IntradayStockChart({ symbol, currency, level, analysisQu
           onClick={() => setViews(current => current.includes(view) ? current.filter(v => v !== view) : [...current, view])}>{CHART_VIEW_LABEL[view]}</button>)}</div>
         <p className={styles.note}>차트 표시를 바꾸는 데는 AI 설명 횟수를 쓰지 않아요.</p>
       </details>}
-      {!!activeViews.length && <p className={styles.studyLegend}>함께 보기: {activeViews.map(view => CHART_VIEW_LABEL[view]).join(' · ')}</p>}
-      <StockChart key={data.sessionDate} raw={data} sma5={activeViews.includes('trend') ? overlays?.sma5 ?? EMPTY : EMPTY}
-        sma20={activeViews.includes('trend') ? overlays?.sma20 ?? EMPTY : EMPTY} sma60={activeViews.includes('trend') ? overlays?.sma60 ?? EMPTY : EMPTY}
-        bollingerBands={activeViews.includes('bollinger') ? overlays?.bands : undefined} rsiData={activeViews.includes('rsi') ? overlays?.rsi : undefined}
-        macdData={activeViews.includes('macd') ? overlays?.macd : undefined} analysisViews={activeViews} referencePrices={referencePrices}
-        level={level} visibleBars={0} currency={currency} intradayTimeZone={data.timeZone} />
       {!!activeViews.length && <details className={styles.guide}>
         <summary className={readingUI.disclosure}>표시한 선과 지표 읽는 법</summary>
         {activeViews.includes('trend') && <p><FinancialText>이동평균선은 받은 5분봉의 마지막 가격을 5개·20개·60개씩 평균 낸 선이에요. 자료가 충분히 쌓인 평균선부터 표시해요.</FinancialText></p>}

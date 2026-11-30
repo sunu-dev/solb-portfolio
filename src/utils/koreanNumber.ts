@@ -24,6 +24,8 @@ export interface FormatKrwOptions {
   suffix?: string;
   /** 10억 이상 억 축약 (기본 true). false면 항상 풀숫자 */
   short?: boolean;
+  /** 환율처럼 1원보다 작은 단위를 표시할 때 사용한다. 기본은 정수 원. */
+  maximumFractionDigits?: 0 | 2 | 4;
 }
 
 /**
@@ -48,7 +50,8 @@ export function formatKrw(val: number, opts?: FormatKrwOptions): string {
     return `${sign}${prefix}${formatted}억${suffix}`;
   }
 
-  return `${sign}${prefix}${Math.round(abs).toLocaleString()}${suffix}`;
+  const formatted = abs.toLocaleString('ko-KR', { maximumFractionDigits: opts?.maximumFractionDigits ?? 0 });
+  return `${sign}${prefix}${formatted}${suffix}`;
 }
 
 /** 공간 제약 표시용(히트맵·테이블 셀). 현재는 formatKrw와 동일 규칙. */

@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import StockDailyBrief, { StockDailyBriefContent } from '@/components/analysis/StockDailyBrief';
+import StockDetailIntroduction from '@/components/analysis/StockDetailIntroduction';
+import type { DailyBrief } from '@/lib/stockDailyBrief';
+
+const quote = { symbol: 'MU', label: '마이크론', day: '2026-11-27', at: '2026-11-27T18:00:00Z', change: -1.3, unusual: false };
+const brief: DailyBrief = {
+  symbol: 'MU', quote, checkedAt: quote.at,
+  comparisons: [
+    { ...quote, symbol: 'SOXX', label: '미국 반도체 ETF', change: -0.5 },
+    { ...quote, symbol: '^GSPC', label: '다른 거래일 가격', day: '2026-11-25' },
+  ],
+  sources: [{ searched: true, title: '참고 기사', url: 'https://example.com/report', publisher: 'example.com', at: quote.at }],
+  summary: '이전 문장', background: '검증되지 않은 원인', watch: null, warnings: [],
+};
+
+describe('종목 상세의 첫 소개와 가격 비교', () => {
+  it('skips the US-only briefing when a Korean company or a fund opens', () => {
+    for (const symbol of ['005930.KS', 'SOXL', 'SPY']) {
+      expect(renderToStaticMarkup(<StockDailyBrief symbol={symbol} />)).toBe('');
+    }
+    expect(renderToStaticMarkup(<StockDailyBrief symbol="mu" />)).toContain('브리핑을 확인하고 있어요');
+  });
+  it('dates the comparison and preserves the distinction between reported and searched dates', () => {
+    const html = renderToStaticMarkup(<StockDailyBriefContent brief={brief} />);
+    expect(html).toContain('2026-11-27'); expect(html).toContain('전 거래일 종가 대비');
+    expect(html).toContain('미국 반도체 ETF'); expect(html).not.toContain('다른 거래일 가격');
+    expect(html).toContain('검색일'); expect(html).not.toContain('발행일');
+    expect(html).not.toContain('검증되지 않은 원인'); expect(html).not.toContain('이전 문장');
+  });
+  it('makes daily direction explicit even in the leveraged ETF introduction', () => {
+    const intro = (symbol: string) => renderToStaticMarkup(<StockDetailIntroduction symbol={symbol} name={symbol} isFund onOpen={() => {}} />).replace(/<[^>]+>/g, '');
+    expect(intro('SOXS')).toContain('반대 방향 3배'); expect(intro('SOXL')).toContain('같은 방향 3배');
+    expect(intro('QQQ')).not.toContain('3배');
+    expect(intro('MSFT')).not.toContain('클라우드');
+  });
+});

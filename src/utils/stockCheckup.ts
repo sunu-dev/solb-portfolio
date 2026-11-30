@@ -53,6 +53,11 @@ export function getStockVolumeRatio(candles: CandleRaw | undefined): number | un
   return isPositive(ratio) ? ratio : undefined;
 }
 
+export function formatStockVolumeRatio(ratio: number | undefined): string | undefined {
+  if (!isPositive(ratio)) return undefined;
+  return ratio < 0.1 ? '0.1배 미만' : `${ratio.toFixed(1)}배`;
+}
+
 function priceItem(input: StockCheckupInput): StockCheckItem {
   const base = {
     id: 'price' as const,
@@ -94,13 +99,13 @@ function volumeItem(input: StockCheckupInput): StockCheckItem {
       meaning: '최근 거래량과 그 직전 20거래일 자료가 필요해요. 누락되거나 0으로 제공된 값은 거래가 없었는지 집계 중인지 확인이 필요해요.',
     };
   }
-  const ratio = getStockVolumeRatio(input.candles);
-  if (ratio === undefined) {
+  const multiple = formatStockVolumeRatio(getStockVolumeRatio(input.candles));
+  if (!multiple) {
     return { ...base, available: false, value: '자료 확인 전', meaning: '거래량 자료를 다시 확인해야 평소 수준과 비교할 수 있어요.' };
   }
   return {
     ...base, available: true,
-    value: `평소의 ${ratio < 0.1 ? '0.1배 미만' : `${ratio.toFixed(1)}배`}`,
+    value: `평소의 ${multiple}`,
     meaning: '가장 최근 거래일의 거래량을 그 직전 20거래일 평균과 비교했어요. 장중에는 거래량이 계속 쌓이므로 마감 뒤 달라질 수 있어요.',
   };
 }

@@ -2,6 +2,8 @@ import type { CandleRaw } from '@/config/constants';
 
 export interface IntradayCandles extends CandleRaw {
   s: 'ok';
+  symbol?: string;
+  currency?: 'KRW' | 'USD';
   sessionDate: string;
   timeZone: string;
   interval: '5m';

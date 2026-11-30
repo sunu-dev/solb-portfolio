@@ -57,9 +57,9 @@ export default function JoobiAssistantLauncher({ symbol, name, inline = false, i
   return <>
     <button type="button" className={`${styles.launcher} ${iconOnly ? styles.iconOnly : inline ? styles.inline : styles.floating}`}
       aria-label="주비에게 물어보기" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-      <JoobiAvatar size={iconOnly ? 28 : inline ? 44 : 48} />
-      <span className={styles.label}><strong>주비에게 물어보기</strong>
-        <span>{notice && !acknowledged ? notice.title : symbol ? `${name || symbol}, 어떤 점이 궁금하세요?` : '궁금한 주식 이야기를 들려주세요'}</span></span>
+      <JoobiAvatar size={iconOnly || inline ? 28 : 48} />
+      <span className={styles.label}><strong>{inline ? '질문하기' : '주비에게 물어보기'}</strong>
+        <span className={inline && (!notice || acknowledged) ? 'sr-only' : undefined}>{notice && !acknowledged ? notice.title : symbol ? `${name || symbol}, 어떤 점이 궁금하세요?` : '궁금한 주식 이야기를 들려주세요'}</span></span>
     </button>
     {open && <AssistantDialog symbol={symbol ?? resumedSymbol} showUsNotice={showUsNotice} now={now} onClose={() => { setOpen(false); setResumedSymbol(undefined); }} />}
   </>;

@@ -18,7 +18,7 @@ interface AnalysisNavigationProps {
 interface NavigationItem {
   id: string;
   label: string;
-  group: 'now' | 'understand' | 'personal';
+  group: 'now' | 'news' | 'understand' | 'personal';
 }
 
 const DESTINATION_GAP = 16;
@@ -27,10 +27,10 @@ export default function AnalysisNavigation({
   scrollRef, hasChart, hasCheckup = false, hasResources, hasAssistant, hasPersonal = false, isFund = false, onReadingInteraction, layoutKey,
 }: AnalysisNavigationProps) {
   const items = useMemo<NavigationItem[]>(() => {
-    const sections: NavigationItem[] = [{ id: 'anchor-overview', label: '지금 상황', group: 'now' }];
-    if (hasChart) sections.push({ id: 'anchor-chart', label: '지금 상황', group: 'now' });
-    sections.push({ id: 'anchor-news', label: '지금 상황', group: 'now' });
-    if (hasCheckup) sections.push({ id: 'anchor-checkup', label: '지금 상황', group: 'now' });
+    const sections: NavigationItem[] = [{ id: 'anchor-overview', label: '시세', group: 'now' }];
+    if (hasChart) sections.push({ id: 'anchor-chart', label: '시세', group: 'now' });
+    if (hasCheckup) sections.push({ id: 'anchor-checkup', label: '시세', group: 'now' });
+    sections.push({ id: 'anchor-news', label: '뉴스', group: 'news' });
     const label = isFund ? '상품 이해' : '회사 이해';
     sections.push({ id: 'anchor-company', label, group: 'understand' });
     if (hasAssistant) sections.push({ id: 'anchor-assistant', label, group: 'understand' });
@@ -182,12 +182,17 @@ export default function AnalysisNavigation({
     if (offset) list.scrollTo({ left: list.scrollLeft + offset, behavior: 'auto' });
   }, [activeId, items]);
 
-  const goToSection = (id: string) => {
+  const goToSection = (id: string, focusDestination: boolean) => {
     const root = scrollRef.current;
     const target = root?.querySelector<HTMLElement>(`#${id}`);
     if (!root || !target) return;
     onReadingInteraction?.();
     if (target instanceof HTMLDetailsElement) target.open = true;
+    if (focusDestination) {
+      const heading = target.querySelector<HTMLElement>('h2, h3') ?? target;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
     const desiredTop = root.scrollTop + target.getBoundingClientRect().top
       - root.getBoundingClientRect().top - DESTINATION_GAP;
     const top = Math.max(0, Math.min(desiredTop, root.scrollHeight - root.clientHeight));
@@ -220,7 +225,7 @@ export default function AnalysisNavigation({
             data-analysis-group={item.group}
             aria-controls={item.id}
             aria-current={items.find(section => section.id === activeId)?.group === item.group ? 'location' : undefined}
-            onClick={() => goToSection(item.id)}
+            onClick={event => goToSection(item.id, event.detail === 0)}
           >
             {item.label}
           </button>

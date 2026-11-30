@@ -1,3 +1,5 @@
+import { formatStockVolumeRatio } from './stockCheckup';
+
 /**
  * 초보자용 차트 해설 SSOT — "이 차트, 지금 이런 상태예요".
  *
@@ -35,7 +37,7 @@ export interface NarrativeInput {
   recentLow: number;
   sma20: number | null;
   sma60: number | null;
-  volRatio: number;
+  volRatio?: number;
   level: 'basic' | 'detail';           // basic 차트엔 볼린저 띠 미렌더 → 볼린저 설명 생략(화면-설명 일치)
   // ── 여정 요약 입력(optional) — AnalysisPanel이 전달 ──
   periodLabel?: string;                // '최근 석 달' 등 (chartRange 종속 — 여정 기간 표기)
@@ -123,12 +125,13 @@ export function buildChartNarrative(i: NarrativeInput): ChartNarrative {
     nowMeans: '막대가 길수록 그날 가격이 크게 움직였다는 뜻이에요.',
   });
 
+  const volume = formatStockVolumeRatio(i.volRatio);
   cards.push({
     emoji: '📦', term: '거래량',
-    whatIsIt: '차트 맨 아래 막대는 그날 주식이 얼마나 많이 사고팔렸는지예요. 막대가 크면 그날 관심이 많았다는 뜻이에요.',
-    nowMeans: i.volRatio > 1.5 ? '최근 거래가 평소보다 활발한 편이에요.'
-      : i.volRatio < 0.6 ? '최근 거래는 평소보다 조용한 편이에요.'
-      : '최근 거래량은 평소와 비슷한 편이에요.',
+    whatIsIt: '거래량은 해당 거래일에 사고팔린 주식 수예요.',
+    nowMeans: volume
+      ? `최근 일봉에 집계된 거래량은 직전 20거래일 하루 평균의 ${volume} 수준이에요. 장중이라면 거래량이 더 늘어날 수 있어요.`
+      : '최근 거래량을 직전 20거래일 평균과 비교할 자료가 부족해요.',
   });
 
   return { summary, cards };
