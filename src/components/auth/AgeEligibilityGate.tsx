@@ -19,12 +19,15 @@ import {
 import AccountAccessStatus from './AccountAccessStatus';
 import JoobiLockup from '@/components/brand/JoobiLockup';
 import { withAbortDeadline } from '@/lib/withAbortDeadline';
+import { ACCOUNT_READ_BUDGET_MS } from '@/lib/accountAccessRead';
 import { resolveSignupRequirements, type SignupRequirements } from '@/lib/signupEligibility';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface AgeEligibilityGateProps {
   userId: string;
   onSignOut: () => void;
+  onSwitchAccount?: () => void;
+  onRetryAccess?: () => void;
   children?: React.ReactNode;
 }
 
@@ -35,7 +38,7 @@ async function readSignupRequirements(userId: string, signal: AbortSignal): Prom
   let result: SignupRequirements = { status: 'error', missing: [] };
   try {
     result = await withAbortDeadline(childSignal =>
-      resolveSignupRequirements(supabase, userId, sessionStorage, childSignal), 6000, signal);
+      resolveSignupRequirements(supabase, userId, sessionStorage, childSignal), ACCOUNT_READ_BUDGET_MS + 6000, signal);
     return result;
   } catch {
     return result;
@@ -55,7 +58,7 @@ export default function AgeEligibilityGate(props: AgeEligibilityGateProps) {
   return <AccountEligibilityGate key={props.userId} {...props} />;
 }
 
-function AccountEligibilityGate({ userId, onSignOut, children }: AgeEligibilityGateProps) {
+function AccountEligibilityGate({ userId, onSignOut, onSwitchAccount, onRetryAccess, children }: AgeEligibilityGateProps) {
   const [{ status, missing }, setGate] = useState<{ status: GateStatus; missing: SignupRequirements['missing'] }>({ status: 'checking', missing: [] });
   const [attempt, setAttempt] = useState(0);
   const requestRef = useRef<AbortController | null>(null);
@@ -108,10 +111,11 @@ function AccountEligibilityGate({ userId, onSignOut, children }: AgeEligibilityG
   if (status === 'eligible') return children ?? null;
 
   if (status === 'checking' || status === 'error') return <AccountAccessStatus
-    phase="consent" error={status === 'error'} onSwitchAccount={onSignOut} onRetry={() => {
+    phase="consent" error={status === 'error'} onSwitchAccount={onSwitchAccount ?? onSignOut} onRetry={() => {
       setGate({ status: 'checking', missing: [] });
       requestRef.current?.abort();
       setAttempt(value => value + 1);
+      onRetryAccess?.();
     }} />;
 
   return (

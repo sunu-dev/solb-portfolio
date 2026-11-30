@@ -13,16 +13,17 @@ export async function persistPendingConsent(
 ): Promise<void> {
   const pending = storage.getItem(PENDING_CONSENT_KEY);
   if (!pending) return;
-  const consent = JSON.parse(pending) as {
-    age_18_plus?: boolean;
-    terms?: string;
-    privacy?: string;
-    ts?: string;
-  };
-  if (consent.age_18_plus !== true || !consent.terms || !consent.privacy
-    || !consent.ts || !Number.isFinite(Date.parse(consent.ts))) {
-    throw new Error('invalid pending consent');
+  let consent: { age_18_plus?: unknown; terms?: unknown; privacy?: unknown; ts?: unknown } | null;
+  try {
+    consent = JSON.parse(pending);
+  } catch {
+    // An unreadable draft cannot attest agreement. Continue to the server's consent records.
+    return;
   }
+  if (consent?.age_18_plus !== true
+    || typeof consent.terms !== 'string' || !consent.terms.trim()
+    || typeof consent.privacy !== 'string' || !consent.privacy.trim()
+    || typeof consent.ts !== 'string' || !Number.isFinite(Date.parse(consent.ts))) return;
   const query = client.from('user_consents').upsert(
     [
       { user_id: userId, consent_type: AI_ADULT_CONSENT_TYPE, version: AGE_GATE_VERSION, agreed_at: consent.ts },

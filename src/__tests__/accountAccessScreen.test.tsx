@@ -25,6 +25,15 @@ describe('startup loading and recovery',()=>{
   expect(failed).toContain('서버 응답을 받지 못했어요');
   expect(failed).toContain('다시 연결하기');
  });
+ it.each([
+  ['consent', '이용 동의를 확인하지 못했어요', '저장된 동의 내역'],
+  ['invite', '이용 권한을 확인하지 못했어요', '초대 기록'],
+ ] as const)('identifies which signed-in check needs a retry for %s', (phase, title, detail) => {
+  const html = renderToStaticMarkup(createElement(AccountAccessStatus, { phase, error: true, onRetry: () => {} }));
+  expect(html).toContain(title);
+  expect(html).toContain(detail);
+  expect(html).toContain('다시 연결하기');
+ });
 });
 
 describe('articulated loading character', () => {

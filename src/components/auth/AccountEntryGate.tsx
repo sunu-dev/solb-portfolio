@@ -19,19 +19,21 @@ export default function AccountEntryGate({ user, onSignOut, onSwitchAccount, chi
   const status = currentInviteAccess(user.id, check);
 
   useEffect(() => {
-    let active = true;
-    void resolveInviteAccess(supabase, user.id).then(status => {
-      if (active) setCheck({ userId: user.id, status });
+    const controller = new AbortController();
+    void resolveInviteAccess(supabase, user.id, fetch, controller.signal).then(status => {
+      if (!controller.signal.aborted) setCheck({ userId: user.id, status });
     });
-    return () => { active = false; };
+    return () => controller.abort();
   }, [user.id, attempt]);
 
-  return <AgeEligibilityGate userId={user.id} onSignOut={onSignOut}>
+  const retryInvite = () => {
+    setCheck(null);
+    setAttempt(value => value + 1);
+  };
+  return <AgeEligibilityGate userId={user.id} onSignOut={onSignOut} onSwitchAccount={onSwitchAccount}
+    onRetryAccess={status === 'error' ? retryInvite : undefined}>
     {status === 'allowed' ? children : status === 'required'
       ? <InviteGate user={user} onVerified={() => setCheck({ userId: user.id, status: 'allowed' })} />
-      : <AccountAccessStatus phase="invite" error={status === 'error'} onRetry={() => {
-        setCheck(null);
-        setAttempt(value => value + 1);
-      }} onSwitchAccount={onSwitchAccount} />}
+      : <AccountAccessStatus phase="invite" error={status === 'error'} onRetry={retryInvite} onSwitchAccount={onSwitchAccount} />}
   </AgeEligibilityGate>;
 }

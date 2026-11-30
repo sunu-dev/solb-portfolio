@@ -5,7 +5,7 @@ import { currentInviteAccess, resolveInviteAccess } from '@/lib/inviteAccess';
 function setup() {
   const read = vi.fn().mockResolvedValue({ data: null, error: null });
   const abort = vi.fn((_signal: AbortSignal) => ({ maybeSingle: read }));
-  const eq = vi.fn(() => ({ abortSignal: abort }));
+  const eq = vi.fn(() => ({ retry: () => ({ abortSignal: abort }) }));
   const session = vi.fn().mockResolvedValue({ data: { session: { user: { id: 'a' }, access_token: 'test' } }, error: null });
   const client = { auth: { getSession: session }, from: vi.fn(() => ({ select: () => ({ eq }) })) } as unknown as SupabaseClient;
   const request = vi.fn(async (url: string) => Response.json(url === '/api/config'
@@ -38,6 +38,37 @@ describe('초대 확인 전 화면 진입 차단', () => {
     expect(await resolveInviteAccess(s.client, 'a', s.request as typeof fetch)).toBe('allowed');
     expect(s.eq).toHaveBeenCalledWith('user_id', 'a');
     expect(s.request).not.toHaveBeenCalled();
+  });
+  it('첫 응답이 7초 걸려도 실제 초대 결과를 기다린다', async () => {
+    vi.useFakeTimers();
+    const s = setup();
+    s.read.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve({ data: { invited_by_code: 'confirmed' }, error: null }), 7000)));
+    const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch);
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(await result).toBe('allowed');
+    expect(s.read).toHaveBeenCalledOnce();
+  });
+  it('350ms 만에 확인되는 기존 회원은 설정과 관리자 서버를 호출하지 않는다', async () => {
+    vi.useFakeTimers();
+    const s = setup();
+    s.read.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve({ data: { invited_by_code: 'confirmed' }, error: null }), 350)));
+    const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch);
+    await vi.advanceTimersByTimeAsync(350);
+    expect(await result).toBe('allowed');
+    expect(s.request).not.toHaveBeenCalled();
+  });
+  it('초대 기록의 일시적 503을 새로고침 없이 다시 읽는다', async () => {
+    vi.useFakeTimers();
+    const s = setup();
+    s.read.mockResolvedValueOnce({ data: null, error: { code: '' }, status: 503 })
+      .mockResolvedValueOnce({ data: { invited_by_code: 'confirmed' }, error: null });
+    const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(s.request).toHaveBeenCalledTimes(2);
+    expect(s.read).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(499);
+    expect(await result).toBe('allowed');
+    expect(s.read).toHaveBeenCalledTimes(2);
   });
   it('조회 실패를 미가입 또는 허용으로 오인하지 않는다', async () => {
     const s = setup();
@@ -80,20 +111,20 @@ describe('초대 확인 전 화면 진입 차단', () => {
     s.read.mockReturnValue(new Promise(() => {}));
     s.request.mockImplementation(url => url === '/api/config' ? new Promise(() => {}) : Promise.resolve(Response.json({ isAdmin: true })));
     const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch);
-    await vi.advanceTimersByTimeAsync(150);
+    await vi.advanceTimersByTimeAsync(750);
     expect(await result).toBe('allowed');
     expect(s.abort.mock.calls[0][0].aborted).toBe(true);
   });
-  it('모든 조회가 멈추면 6초에 오류를 알리고 진행 요청을 취소한다', async () => {
+  it('모든 조회가 멈추면 18.5초에 오류를 알리고 진행 요청을 취소한다', async () => {
     vi.useFakeTimers();
     const s = setup();
     s.read.mockReturnValue(new Promise(() => {}));
     s.request.mockImplementation(() => new Promise(() => {}));
     const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch);
-    await vi.advanceTimersByTimeAsync(6000);
+    await vi.advanceTimersByTimeAsync(18500);
     expect(await result).toBe('error');
     expect(s.abort.mock.calls[0][0].aborted).toBe(true);
-    expect(s.request).toHaveBeenCalledTimes(2);
+    expect(s.request).toHaveBeenCalledTimes(4);
   });
   it('관리자가 아니고 설정이 실패해도 늦게 도착한 본인 초대는 인정한다', async () => {
     vi.useFakeTimers();

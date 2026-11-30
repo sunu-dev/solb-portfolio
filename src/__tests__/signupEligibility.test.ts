@@ -14,7 +14,7 @@ function setup(pending = true) {
     terms: TERMS_VERSION, privacy: PRIVACY_VERSION, ts: new Date().toISOString() }) : null;
   const storage = { getItem: vi.fn(() => value), removeItem: vi.fn(() => { value = null; }) };
   const read = vi.fn().mockResolvedValue({ data: rows, error: null });
-  const eq = vi.fn(() => ({ in: () => ({ abortSignal: () => read() }) }));
+  const eq = vi.fn(() => ({ in: () => ({ retry: () => ({ abortSignal: () => read() }) }) }));
   const select = vi.fn(() => ({ eq }));
   const upsert = vi.fn().mockResolvedValue({ error: null });
   const client = { from: vi.fn(() => ({ select, upsert })) } as unknown as SupabaseClient;
@@ -90,13 +90,13 @@ describe('동의 조회 지연과 취소', () => {
       expect(s.read).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
   });
-  it('응답 없는 조회도 5.5초 안에 오류로 끝내며 통과하지 않는다', async () => {
+  it('두 번 모두 응답이 없으면 18.5초에 오류로 끝내며 통과하지 않는다', async () => {
     vi.useFakeTimers();
     try {
       const s = setup(false);
       s.read.mockImplementation(() => new Promise(() => {}));
       const result = resolveSignupRequirements(s.client, 'a', s.storage);
-      await vi.advanceTimersByTimeAsync(5500);
+      await vi.advanceTimersByTimeAsync(18500);
       await expect(result).resolves.toEqual({ status: 'error', missing: [] });
       expect(s.read).toHaveBeenCalledTimes(2);
     } finally { vi.useRealTimers(); }
