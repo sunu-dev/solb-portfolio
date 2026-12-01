@@ -3,11 +3,13 @@
 import { useId, useMemo, useState } from 'react';
 import { ArrowUpRight, ChevronRight, RefreshCw } from 'lucide-react';
 import { useMarketWatch } from '@/hooks/useMarketWatch';
+import { useSidecarHoldings } from '@/hooks/useSidecarHoldings';
 import { useNow } from '@/hooks/useNow';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { isWatchNews, presentWatchEvent, watchFeedState, type WatchEvent } from '@/lib/marketWatch';
 import { getStockIdentityKey } from '@/utils/stockCurrency';
 import type { StockItem } from '@/config/constants';
+import { sidecarMarketNames, type MarketHolding } from '@/lib/sidecarPresentation';
 import styles from './MarketWatch.module.css';
 import readingUI from '../ui/ReadingUI.module.css';
 import MarketFlowBriefing from './MarketFlowBriefing';
@@ -31,6 +33,7 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
   const clock = useNow(); const titleId = useId();
   const [filter, setFilter] = useState<Filter>('all'); const [showAll, setShowAll] = useState(false);
   const stocks = usePortfolioStore(state => state.stocks.investing);
+  const sidecarStocks = useSidecarHoldings(stocks, !compact && !!data?.events.some(event => event.sidecar));
   const setSection = usePortfolioStore(state => state.setCurrentSection);
   const setAnalysisSymbol = usePortfolioStore(state => state.setAnalysisSymbol);
   // News relevance does not require knowing the purchase price, in any broker.
@@ -69,7 +72,7 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
       {visible.map(event => compact ? <button type="button" key={event.id} className={styles.preview} onClick={openReport}>
         <span className={styles.meta}>{event.topic ? `${event.topic} · ` : ''}{statusLabels[event.status]} · {date(event.asOf)} (한국시간)</span>
         <strong>{event.title}</strong>{event.summary && <span className={styles.previewSummary}>{event.summary}</span>}<span className={styles.link}>{isWatchNews(event) ? '기사와 배경 보기' : '변화와 배경 보기'} <ChevronRight size={16} aria-hidden="true" /></span>
-      </button> : <WatchEventCard key={event.id} event={event} holdings={holdings} onStock={symbol => { onNavigate?.(); setAnalysisSymbol(symbol); }} />)}
+      </button> : <WatchEventCard key={event.id} event={event} holdings={holdings} exchangeHoldings={event.sidecar ? sidecarStocks[event.sidecar.market] : []} onStock={symbol => { onNavigate?.(); setAnalysisSymbol(symbol); }} />)}
     </div>
     {data && !events.length && state !== 'pending' && <p className={styles.message}>{filter !== 'all'
       ? '이 범위에서 표시할 새 기록이 없어요. 다른 시장 소식도 살펴보세요.'
@@ -92,11 +95,11 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
   </section>;
 }
 
-function WatchEventCard({ event, holdings, onStock }: { event: WatchEvent; holdings: StockItem[]; onStock: (symbol: string) => void }) {
+function WatchEventCard({ event, holdings, exchangeHoldings, onStock }: { event: WatchEvent; holdings: StockItem[]; exchangeHoldings: MarketHolding[]; onStock: (symbol: string) => void }) {
   const related = new Set((event.relatedSymbols ?? []).map(getStockIdentityKey));
   const connected = holdings.filter(stock => related.has(getStockIdentityKey(stock.symbol)));
-  const unique = [...new Map(connected.map(stock => [getStockIdentityKey(stock.symbol), stock])).values()];
-  const marketHoldings = holdings.some(stock => event.market === 'kr' ? /(?:^\d{6}$|\.K[SQ]$)/.test(stock.symbol)
+  const unique = event.kind === 'sidecar' ? exchangeHoldings : [...new Map(connected.map(stock => [getStockIdentityKey(stock.symbol), stock])).values()];
+  const marketHoldings = event.kind !== 'sidecar' && holdings.some(stock => event.market === 'kr' ? /(?:^\d{6}$|\.K[SQ]$)/.test(stock.symbol)
     : event.market === 'us' ? !/(?:^\d{6}$|\.K[SQ]$)/.test(stock.symbol) : false);
   return <details className={styles.event}>
     <summary data-ui-disclosure="composite"><span className={styles.meta}>{event.topic ? `${event.topic} · ` : ''}{statusLabels[event.status]} · {date(event.asOf)} (한국시간)</span>
@@ -107,7 +110,7 @@ function WatchEventCard({ event, holdings, onStock }: { event: WatchEvent; holdi
       <section><h4>무슨 뜻인가요?</h4><p>{event.meaning}</p></section>
       <section><h4>어떤 과정으로 이어지나요?</h4><p className={styles.meta}>이해를 돕는 일반적인 경로예요. 이번 사건의 원인으로 확정한 내용은 아니에요.</p><ol className={styles.path}>{event.path.map((step, index) => <li key={index}>{step}</li>)}</ol></section>
       <section><h4>다음에 무엇을 확인하나요?</h4><p>{event.watch}</p></section>
-      <section><h4>내 투자와 함께 보면</h4>{unique.length ? <><p>확인된 사업 분류가 겹치는 보유 종목이에요. 이번 사건의 직접적인 피해·수혜가 확인됐다는 뜻은 아니에요.</p><div className={styles.stocks}>{unique.map(stock => <button type="button" key={stock.symbol} onClick={() => onStock(stock.symbol)}>{stock.name || stock.symbol}<ChevronRight size={15} aria-hidden="true" /></button>)}</div></>
+      <section><h4>내 투자와 함께 보면</h4>{unique.length ? <><p>{event.sidecar ? `${sidecarMarketNames[event.sidecar.market]}에 상장된 내 보유 종목이에요. 종목별 거래 상태와 내 주문의 체결 여부는 증권사에서 확인해 주세요.` : '확인된 사업 분류가 겹치는 보유 종목이에요. 이번 사건의 직접적인 피해·수혜가 확인됐다는 뜻은 아니에요.'}</p><div className={styles.stocks}>{unique.map(stock => <button type="button" key={stock.symbol} onClick={() => onStock(stock.symbol)}>{stock.name || stock.symbol}<ChevronRight size={15} aria-hidden="true" /></button>)}</div></>
         : <p>{marketHoldings ? '이 소식과 같은 시장에 투자하고 있어요. 시장 전체의 변화와 회사별 실적·공시는 나눠서 확인해보세요.'
           : '보유 여부와 관계없이 알아둘 시장 소식이에요. 직접 연결이 확인되지 않은 종목에 영향을 단정하지 않아요.'}</p>}</section>
       <p className={styles.limits}>{event.limits}</p>

@@ -22,6 +22,7 @@ async function loadMarketWatch(now: number): Promise<WatchFeed> {
   if (events.error || runs.error) throw new Error('Market watch storage unavailable');
   const observed = (events.data ?? []).map(row => row.payload as WatchEvent);
   const observedRuns = (runs.data ?? []).flatMap(row => row.last_run ? [{ ...(row.last_run as WatchRun),
+      ...(row.last_error ? { failed: true } : {}),
       warnings: [...((row.last_run as WatchRun).warnings ?? []), ...(row.last_error ? ['최근 갱신을 완료하지 못해 마지막 확인 기록을 보여드려요.'] : [])],
     }] : []);
   return {
@@ -43,13 +44,16 @@ export async function refreshMarketWatch(scope: WatchScope) {
     if (previous.error) throw new Error('Could not read prior observations');
     const old = new Map((previous.data ?? []).map(row => [row.id as string, row.payload as WatchEvent]));
     const now = Date.now(); const checkedAt = new Date(now).toISOString();
-    const collection = await collectMarketWatch(scope, now);
+    const collection = await collectMarketWatch(scope, now, fetch, old);
     if (!collection.coverage.some(item => item.available > 0)) throw new Error('All market watch sources unavailable');
     const events = collection.candidates.map(candidate => {
       const event = mergeWatchEvent(candidate, old.get(candidate.id), checkedAt);
       if (candidate.kind === 'circuit-breaker' || candidate.kind === 'sidecar') {
         const history = [...(old.get(candidate.id)?.history ?? []), ...noticeHistory(candidate)];
-        event.history = [...new Map(history.map(item => [`${item.asOf}:${item.status}`, item])).values()]
+        // Older rows have no receipt URL. Replace them when that revision is rediscovered.
+        const identified = new Set(history.filter(item => item.sourceUrl).map(item => `${item.asOf}:${item.status}`));
+        const revisions = history.filter(item => item.sourceUrl || !identified.has(`${item.asOf}:${item.status}`));
+        event.history = [...new Map(revisions.map(item => [item.sourceUrl ?? `${item.asOf}:${item.status}`, item])).values()]
           .sort((a, b) => Date.parse(a.asOf) - Date.parse(b.asOf)).slice(-20);
       }
       return event;

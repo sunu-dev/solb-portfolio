@@ -1,5 +1,5 @@
 import { CIRCUIT_RULE_URL, type WatchTarget } from '@/config/marketWatch';
-import type { WatchCandidate, WatchEvent, WatchSource } from './marketWatch';
+import { sidecarDirection, sidecarPhase, type SidecarNotice, type WatchCandidate, type WatchEvent, type WatchSource } from './marketWatch';
 import { buildYahooQuote } from '@/utils/yahooQuote';
 
 const DAY = 86400000;
@@ -33,17 +33,20 @@ export const watchDay = (at: number | string, market: 'kr' | 'us' | 'global') =>
 export function krxWatchEvents(items: RssItem[], now: number): WatchCandidate[] {
   const groups = new Map<string, { items: RssItem[]; marketName: string; kind: 'circuit-breaker' | 'sidecar' }>();
   for (const item of items) {
+    const published = Date.parse(item.at);
     if (item.category !== '시장조치' || !['유가증권시장', '코스닥시장'].includes(item.publisher)
-      || now - Date.parse(item.at) > 2 * DAY) continue;
+      || !Number.isFinite(published) || published > now + 60_000 || now - published > 2 * DAY || !URL.canParse(item.url)) continue;
     const url = new URL(item.url);
     const receipt = url.searchParams.get('acptNo');
-    if (url.hostname !== 'kind.krx.co.kr' || url.pathname !== '/common/disclsviewer.do' || !/^\d{14}$/.test(receipt ?? '')) continue;
+    if (!['http:', 'https:'].includes(url.protocol) || url.host !== 'kind.krx.co.kr' || url.username || url.password
+      || url.pathname !== '/common/disclsviewer.do' || !/^\d{14}$/.test(receipt ?? '')) continue;
     // A result from an earlier session must not be relabelled as today's event.
     if (receipt!.slice(0, 8) !== watchDay(item.at, 'kr').replaceAll('-', '')) continue;
     const circuit = /(?:CB|서킷\s*브레이커)\s*(?:발동|해제)|(?:CB|서킷\s*브레이커)/i.test(item.title);
     const sidecar = /사이드\s*카|Side\s*car/i.test(item.title);
-    if ((!circuit && !sidecar) || /미발동|발동\s*(?:예정|가능|조건|요건|임박)|제도\s*안내/.test(item.title)) continue;
-    if (!/발동|해제|재개|종료/.test(item.title)) continue;
+    const correction = sidecar && sidecarPhase(item.title) === 'withdrawn';
+    if ((!circuit && !sidecar) || (!correction && /미발동|발동\s*(?:예정|가능|조건|요건|임박)|제도\s*안내/.test(item.title))) continue;
+    if (!/발동|해제|재개|종료/.test(item.title) && !(sidecar && sidecarPhase(item.title) === 'withdrawn')) continue;
     const kind = circuit ? 'circuit-breaker' : 'sidecar';
     const marketName = item.publisher === '유가증권시장' ? '코스피' : '코스닥';
     const id = `krx:${marketName}:${kind}:${watchDay(item.at, 'kr')}`;
@@ -59,18 +62,30 @@ export function krxWatchEvents(items: RssItem[], now: number): WatchCandidate[] 
     const stage = last.title.match(/([123])단계/)?.[1];
     const circuit = group.kind === 'circuit-breaker';
     const label = circuit ? '서킷브레이커' : '사이드카';
-    const state = resumed ? '해제 공시' : closed ? '당일 거래 종료 공시' : '발동 공시';
+    const direction = sidecarDirection(last.title);
+    const directionLabel = direction === 'buy' ? '매수 ' : direction === 'sell' ? '매도 ' : '';
+    const phase = sidecarPhase(last.title);
+    const state = !circuit && phase === 'withdrawn' ? '정정·취소 공시'
+      : resumed || !circuit && phase === 'released' ? '해제 공시' : closed ? '당일 거래 종료 공시' : '발동 공시';
+    const sidecar: SidecarNotice | undefined = circuit ? undefined : {
+      market: group.marketName === '코스피' ? 'KOSPI' : 'KOSDAQ', receipt: new URL(last.url).searchParams.get('acptNo')!,
+      direction, phase, publishedAt: last.at, triggeredAt: null, sourceUrl: last.url,
+    };
     return {
-      id, kind: group.kind, market: 'kr', title: `${group.marketName} ${stage ? `${stage}단계 ` : ''}${label} ${state}`,
-      summary: `한국거래소가 ${resumed ? '조치 해제와 거래 재개' : closed ? '당일 거래 종료' : circuit ? '해당 시장의 거래 일시 중단' : '프로그램매매 주문의 일시 제한'}를 공시했어요. 표시한 시각은 공시 시각이며 실제 조치 시각과 다를 수 있어요.`,
+      id, kind: group.kind, market: 'kr', title: `${group.marketName} ${stage ? `${stage}단계 ` : ''}${sidecar ? directionLabel : ''}${label} ${state}`,
+      ...(sidecar ? { sidecar } : {}),
+      summary: sidecar ? phase === 'withdrawn' ? '한국거래소가 사이드카 관련 공시를 정정하거나 취소했어요.'
+        : `한국거래소가 프로그램 ${directionLabel}주문의 효력 제한${phase === 'released' ? '을 해제했다고' : '을 시작했다고'} 공시했어요. 공시 시각과 실제 조치 시각은 다를 수 있어요.`
+        : `한국거래소가 ${resumed ? '조치 해제와 거래 재개' : closed ? '당일 거래 종료' : '해당 시장의 거래 일시 중단'}를 공시했어요. 표시한 시각은 공시 시각이며 실제 조치 시각과 다를 수 있어요.`,
       meaning: circuit ? '시장이 급격히 하락할 때 해당 시장의 거래를 멈추는 장치예요. 국내 1단계는 지수가 전일 종가보다 8% 이상 하락한 상태가 1분간 이어지면 발동하며, 20분간 거래를 중단해요. 실제 적용 단계와 후속 조치는 공시에서 확인해야 해요.'
         : '선물시장이 크게 움직일 때 프로그램매매 주문의 효력을 5분간 제한하는 장치예요. 시장 전체의 거래 중단과는 달라요.',
       path: circuit ? ['거래소의 시장 전체 거래 중단 조치', '단계에 따른 거래 중단 또는 종료', '거래소의 후속 재개 공시 확인']
         : ['선물시장의 급격한 변화', '프로그램매매 주문 효력의 일시 제한', '해제 여부와 현물시장 움직임 확인'],
-      watch: resumed ? '해제 공시가 나왔어도 주가 회복을 뜻하지 않아요. 이후 공시와 실제 체결 상태를 함께 확인해보세요.'
+      watch: sidecar ? '적용 시장과 주문 방향을 확인해 보세요. 사이드카 발동 중에도 개인의 일반 주식 주문은 계속할 수 있어요.'
+        : resumed ? '해제 공시가 나왔어도 주가 회복을 뜻하지 않아요. 이후 공시와 실제 체결 상태를 함께 확인해보세요.'
         : '적용 시장과 단계를 확인하고, 이후 해제·재개 공시를 살펴보세요. 정해진 시간이 지났다는 이유만으로 거래가 재개됐다고 표시하지 않아요.',
       limits: '거래소 RSS는 실시간 공시와 시차가 있을 수 있어요. 마지막 확인 공시를 보여주며, 가격 하락 원인이나 다음 주가 방향을 뜻하지 않아요.',
-      sectors: [], status: resumed ? 'resumed' : closed ? 'closed' : circuit ? 'halted' : 'observed', priority: circuit ? 100 : 85,
+      sectors: [], status: sidecar ? phase === 'released' ? 'resumed' : 'observed' : resumed ? 'resumed' : closed ? 'closed' : 'halted', priority: circuit ? 100 : 85,
       sources: [...notices.map(item => ({ label: '한국거래소 KIND · 공시 원문', url: item.url, at: item.at, title: item.title })),
         { label: '제도 설명 · 생활법령정보', url: CIRCUIT_RULE_URL, at: last.at }],
       asOf: last.at, fingerprint: notices.map(item => item.url).join('|'),
@@ -148,10 +163,17 @@ export function noticeHistory(candidate: WatchCandidate): WatchEvent['history'] 
     const resumed = /재개|해제/.test(source.title!); const closed = /3단계/.test(source.title!);
     const market = /코스닥/.test(source.title!) ? '코스닥' : '코스피';
     const circuit = candidate.kind === 'circuit-breaker';
-    return { at: source.at, asOf: source.at,
-      title: `${market} ${resumed ? '거래 재개 공시' : closed ? '당일 거래 종료 공시' : circuit ? '거래 일시 중단 공시' : '프로그램매매 일시 제한 공시'}`,
-      summary: circuit ? resumed ? '서킷브레이커 해제를 알렸어요.' : closed ? '3단계 서킷브레이커 발동을 알렸어요.' : '서킷브레이커 발동을 알렸어요.' : '사이드카 조치를 알렸어요.',
-      status: resumed ? 'resumed' as const : closed ? 'closed' as const : circuit ? 'halted' as const : 'observed' as const,
+    if (!circuit) {
+      const phase = sidecarPhase(source.title!);
+      return { at: source.at, asOf: source.at, sourceUrl: source.url, title: source.title!, summary:
+        phase === 'released' ? '프로그램매매 주문의 효력 제한 해제를 알렸어요.'
+          : phase === 'withdrawn' ? '거래소가 앞선 공시를 정정하거나 취소했어요.' : '프로그램매매 주문의 효력 제한을 알렸어요.',
+        status: phase === 'released' ? 'resumed' as const : 'observed' as const };
+    }
+    return { at: source.at, asOf: source.at, sourceUrl: source.url,
+      title: `${market} ${resumed ? '거래 재개 공시' : closed ? '당일 거래 종료 공시' : '거래 일시 중단 공시'}`,
+      summary: resumed ? '서킷브레이커 해제를 알렸어요.' : closed ? '3단계 서킷브레이커 발동을 알렸어요.' : '서킷브레이커 발동을 알렸어요.',
+      status: resumed ? 'resumed' as const : closed ? 'closed' as const : 'halted' as const,
     };
   });
 }

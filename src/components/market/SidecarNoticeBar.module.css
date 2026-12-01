@@ -1,0 +1,29 @@
+.band { background: var(--bg-subtle); border-bottom: 1px solid var(--border-strong); }
+.row { position: relative; isolation: isolate; color: var(--text-primary); }
+.row + .row { border-top: 1px solid var(--border-strong); }
+.row[data-sidecar-state="live"] { background: var(--surface-warm); }
+.row[data-sidecar-state="live"][data-sidecar-pulse]::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to top, transparent, var(--brand-highlight)); opacity: 0;
+  animation: sidecar-light 1100ms ease-out 1;
+}
+@keyframes sidecar-light { 0% { opacity: 0; } 28% { opacity: .26; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .row[data-sidecar-pulse]::before { animation: none; } }
+.summary, .body { max-width: 1360px; margin-inline: auto; padding-inline: clamp(16px, 3vw, 36px); }
+.summary { gap: 11px; min-height: 52px; }
+.summary > svg { flex: none; }
+.summary:focus-visible { outline-offset: -3px; }
+.copy, .meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
+.copy strong { font-size: 15px; color: var(--text-primary); }
+.meta { font-size: 12px; font-weight: 400; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.meta > span { color: var(--text-body); }
+.body { padding-bottom: 12px; font-size: 14px; line-height: 1.7; color: var(--text-body); word-break: keep-all; overflow-wrap: anywhere; }
+.body p { margin: 2px 0; }
+.owned { margin-top: 10px; }
+.owned > span { font-size: 12px; color: var(--text-secondary); }
+.owned ul { display: flex; flex-wrap: wrap; column-gap: 16px; list-style: none; margin: 0; padding: 0; }
+.body button, .body a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
+.body a { font-size: 13px; color: var(--text-body); text-decoration: underline; text-underline-offset: 3px; }
+.body button:hover { text-decoration: underline; }
+.body button:focus-visible, .body a:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+@media (max-width: 600px) { .copy { display: grid; gap: 2px; } }

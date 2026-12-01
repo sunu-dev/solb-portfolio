@@ -25,6 +25,8 @@ import { buildChartNarrative, dailyAverageReading } from '@/utils/chartNarrative
 import { STOCK_KR } from '@/config/constants';
 import { selectDetailPrice, withChartPrice, type ChartDetailPrice } from '@/lib/stockDetailQuote';
 import StockDetailQuote from './StockDetailQuote';
+import SidecarNoticeBar from '../market/SidecarNoticeBar';
+import { isOwnedSidecarCandidate } from '@/lib/sidecarPresentation';
 import StockDetailHolding from './StockDetailHolding';
 import { detailAmountIn } from '@/lib/stockDetailAmount';
 import { holdingPrice } from '@/utils/mergedHoldings';
@@ -1043,6 +1045,8 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
               <>
                 <StockDetailQuote quote={detailPrice} currency={quoteCurrency} fx={fx} loading={loading}
                   onRetry={() => { setLoading(true); setQuoteRequest(request => request + 1); }} />
+                {isOwnedSidecarCandidate(symbol, stocks.investing) &&
+                  <SidecarNoticeBar holdingSymbol={symbol} />}
 
                 <StockDetailIntroduction symbol={symbol} isFund={isFund}
                   profile={companyProfile ?? { business: { symbol, level: 'missing', sources: [], origin: 'engine', availability: 'loading' } }} />

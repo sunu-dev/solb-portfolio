@@ -3,7 +3,8 @@ import { SECTORS, SECTOR_COMPANY_EVIDENCE, type SectorDefinition } from '@/lib/s
 import { ECON_EXPLAIN, recentResults } from '@/lib/economicEvents';
 import { getEconomicFeed, readEconomicSchedule } from '@/lib/economicFeed';
 import { krxWatchEvents, parseWatchRss, quoteWatchEvent, sectorRotationEvent, watchDay, type RssItem, type WatchChart } from './marketWatchAnalysis';
-import type { WatchCandidate, WatchCoverage, WatchScope } from './marketWatch';
+import type { WatchCandidate, WatchCoverage, WatchEvent, WatchScope } from './marketWatch';
+import { enrichSidecar } from './marketWatchSidecarDocument';
 import { setTimeout as delay } from 'node:timers/promises';
 
 type Request = typeof fetch;
@@ -172,7 +173,7 @@ export async function probeWatchSources(now = Date.now()) {
     catch (error) { return { source: probe.source, ok: false, reason: error instanceof Error ? error.message : 'unknown' }; }
   }));
 }
-export async function collectMarketWatch(scope: WatchScope, now = Date.now(), request: Request = fetch): Promise<WatchCollection> {
+export async function collectMarketWatch(scope: WatchScope, now = Date.now(), request: Request = fetch, previous?: ReadonlyMap<string, WatchEvent>): Promise<WatchCollection> {
   const checkedAt = new Date(now).toISOString();
   const candidates: WatchCandidate[] = []; const coverage: WatchCoverage[] = []; const warnings: string[] = [];
   if (scope === 'industries') {
@@ -190,7 +191,7 @@ export async function collectMarketWatch(scope: WatchScope, now = Date.now(), re
     mapLimited(WATCH_TARGETS, target => readQuote(target, now, request)),
     readExchange(now, request).then(items => {
       if (items.length >= 3000) warnings.push('거래소 RSS의 최대 조회 건수에 도달했어요. 앞선 공시가 누락됐을 수 있어요.');
-      return krxWatchEvents(items, now);
+      return Promise.all(krxWatchEvents(items, now).map(candidate => enrichSidecar(candidate, now, request, previous?.get(candidate.id))));
     }).then(value => ({ ok: true as const, value })).catch(error => {
       console.warn('Market watch exchange source unavailable:', error instanceof Error ? error.message : 'unknown');
       return { ok: false as const, value: [] };

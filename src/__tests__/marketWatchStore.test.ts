@@ -14,6 +14,7 @@ describe('shared publication store', () => {
     const feed = await readMarketWatch();
     expect(mocks.collect).not.toHaveBeenCalled(); expect(mocks.rpc).not.toHaveBeenCalled();
     expect(feed.runs[0].warnings[0]).toContain('마지막 확인 기록');
+    expect(feed.runs[0].failed).toBe(true);
   });
   it('does not start a second collection when another instance holds the lease', async () => {
     mocks.rpc.mockResolvedValue({ data: false, error: null });

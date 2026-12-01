@@ -16,6 +16,7 @@ import Header from '@/components/layout/Header';
 import frameStyles from './AppFrame.module.css';
 import MarketSummary from '@/components/layout/MarketSummary';
 import OfflineNotice from '@/components/common/OfflineNotice';
+import SidecarNoticeBar from '@/components/market/SidecarNoticeBar';
 import MobileNav from '@/components/layout/MobileNav';
 import EconomicCalendar from '@/components/economy/EconomicCalendar';
 import BriefingDialog from '@/components/portfolio/BriefingDialog';
@@ -274,6 +275,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
       <div data-tour="macro-strip">
         <MarketSummary />
       </div>
+      {currentSection === 'portfolio' && !analysisSymbol && !showOnboarding && <SidecarNoticeBar />}
       <OfflineNotice />
 
       {/* Main body: content + right sidebar */}

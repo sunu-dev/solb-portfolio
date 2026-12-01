@@ -1,37 +1,62 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import type { WatchFeed } from '@/lib/marketWatch';
 
-let cached: { data: WatchFeed; at: number } | undefined;
-let pending: Promise<WatchFeed> | undefined;
-function load(): Promise<WatchFeed> {
-  if (pending) return pending;
-  if (cached && Date.now() - cached.at < 30000) return Promise.resolve(cached.data);
-  pending = fetch('/api/market-watch', { signal: AbortSignal.timeout(12000) }).then(async response => {
+interface FeedState { data?: WatchFeed; error?: string; loading: boolean }
+const initial: FeedState = { loading: true };
+let state = initial;
+let fetchedAt = 0;
+let pending: Promise<void> | undefined;
+let timer: ReturnType<typeof setInterval> | undefined;
+const listeners = new Set<() => void>();
+const unavailable = '시장 소식을 불러오지 못했어요.';
+
+function publish(next: FeedState) {
+  state = next;
+  listeners.forEach(notify => notify());
+}
+
+function update(force = false) {
+  if (!navigator.onLine) {
+    publish({ ...state, loading: false, error: unavailable });
+    return;
+  }
+  if (pending || (!force && !state.error && Date.now() - fetchedAt < 30_000)) return;
+  pending = fetch('/api/market-watch', { signal: AbortSignal.timeout(12_000) }).then(async response => {
     if (!response.ok) throw new Error('Market watch unavailable');
     const data = await response.json() as WatchFeed;
     if (!Array.isArray(data.events) || !Array.isArray(data.runs) || !Number.isFinite(Date.parse(data.servedAt))) throw new Error('Invalid market watch');
-    cached = { data, at: Date.now() }; return data;
-  }).finally(() => { pending = undefined; });
-  return pending;
+    fetchedAt = Date.now();
+    publish({ data, loading: false, error: navigator.onLine ? undefined : unavailable });
+  }).catch(() => publish({ ...state, loading: false, error: unavailable })).finally(() => { pending = undefined; });
 }
 
-export function useMarketWatch() {
-  const [state, setState] = useState<{ data?: WatchFeed; error?: string; loading: boolean }>({ loading: true });
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
-    const update = () => {
-      void load().then(data => { if (active) setState({ data, loading: false }); })
-        .catch(() => { if (active) setState(previous => ({ ...previous, error: '시장 소식을 불러오지 못했어요.', loading: false })); });
-    };
+function updateVisible() { if (document.visibilityState === 'visible') update(); }
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  if (listeners.size === 1) {
     update();
-    const visibleUpdate = () => { if (document.visibilityState === 'visible') update(); };
-    const timer = setInterval(visibleUpdate, 60000);
-    document.addEventListener('visibilitychange', visibleUpdate);
-    return () => { active = false; clearInterval(timer); document.removeEventListener('visibilitychange', visibleUpdate); };
-  }, [attempt]);
-  const retry = useCallback(() => { cached = undefined; setAttempt(value => value + 1); }, []);
-  return { ...state, retry };
+    timer = setInterval(updateVisible, 60_000);
+    document.addEventListener('visibilitychange', updateVisible);
+    window.addEventListener('online', updateVisible);
+    window.addEventListener('offline', updateVisible);
+  }
+  return () => {
+    listeners.delete(notify);
+    if (!listeners.size) {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', updateVisible);
+      window.removeEventListener('online', updateVisible);
+      window.removeEventListener('offline', updateVisible);
+    }
+  };
+}
+const snapshot = () => state;
+const serverSnapshot = () => initial;
+const retry = () => update(true);
+
+/** The home notice, briefing and market news subscribe to one public feed and timer. */
+export function useMarketWatch() {
+  return { ...useSyncExternalStore(subscribe, snapshot, serverSnapshot), retry };
 }

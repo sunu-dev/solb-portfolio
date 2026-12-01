@@ -2,9 +2,43 @@ import type { SectorId } from '@/lib/sectorExploration';
 import type { MarketFlowBrief } from './marketFlowEngine';
 
 export type WatchScope = 'market' | 'industries';
+export interface SidecarNotice {
+  market: 'KOSPI' | 'KOSDAQ';
+  direction: 'buy' | 'sell' | null;
+  receipt: string;
+  publishedAt: string;
+  triggeredAt: string | null;
+  phase: 'triggered' | 'released' | 'withdrawn';
+  sourceUrl: string;
+}
+
+export function sidecarDirection(title: string): SidecarNotice['direction'] {
+  const buy = title.includes('매수');
+  const sell = title.includes('매도');
+  return buy === sell ? null : buy ? 'buy' : 'sell';
+}
+
+export function sidecarPhase(title: string): SidecarNotice['phase'] {
+  if (/취소|철회|무효|정정/.test(title)) return 'withdrawn';
+  if (/재개|해제|종료/.test(title)) return 'released';
+  return 'triggered';
+}
+
+export const SIDECAR_WINDOW_MS = 5 * 60_000;
+
+export function sidecarIsLive(notice: SidecarNotice, now: number): boolean {
+  if (notice.phase !== 'triggered' || !['buy', 'sell'].includes(notice.direction ?? '') || !notice.triggeredAt) return false;
+  const triggered = Date.parse(notice.triggeredAt);
+  const published = Date.parse(notice.publishedAt);
+  return /^\d{14}$/.test(notice.receipt)
+    && notice.sourceUrl === `https://kind.krx.co.kr/common/disclsviewer.do?method=searchInitInfo&acptNo=${notice.receipt}`
+    && Number.isFinite(triggered)
+    && new Date(triggered + 9 * 3_600_000).toISOString().slice(0, 10).replaceAll('-', '') === notice.receipt.slice(0, 8)
+    && published <= now && triggered <= now && now - triggered < SIDECAR_WINDOW_MS;
+}
 export type WatchStatus = 'observed' | 'monitoring' | 'halted' | 'resumed' | 'closed' | 'reported' | 'released' | 'publication';
 export interface WatchSource { label: string; url: string; at: string; title?: string }
-export interface WatchRevision { at: string; asOf: string; title: string; summary: string; status: WatchStatus }
+export interface WatchRevision { at: string; asOf: string; title: string; summary: string; status: WatchStatus; sourceUrl?: string }
 export interface WatchEvent {
   id: string;
   kind: 'move' | 'circuit-breaker' | 'sidecar' | 'economic' | 'industry-news' | 'market-news';
@@ -26,6 +60,7 @@ export interface WatchEvent {
   updatedAt: string;
   lastObservedAt: string;
   history: WatchRevision[];
+  sidecar?: SidecarNotice;
   relatedSymbols?: string[];
   measure?: { symbol: string; change: number; unit: '%' | '%포인트'; date: string };
   lastNotableAt?: string;
@@ -37,6 +72,7 @@ export interface WatchCoverage {
 }
 export interface WatchRun {
   scope: WatchScope; checkedAt: string; coverage: WatchCoverage[]; warnings: string[];
+  failed?: boolean;
 }
 export interface WatchFeed {
   events: WatchEvent[]; runs: WatchRun[]; servedAt: string;
@@ -51,6 +87,17 @@ export function isWatchNews(event: Pick<WatchEvent, 'kind'>): boolean {
 
 /** Adapt previously stored category headings without rewriting historical publications. */
 export function presentWatchEvent(event: WatchEvent): WatchEvent {
+  // Stored market-day threads predate structured notices. Their original receipt is
+  // sufficient for a history link, but cannot establish a trigger clock.
+  if (event.kind === 'sidecar' && !event.sidecar) {
+    const market = event.id.startsWith('krx:코스피:sidecar:') ? 'KOSPI'
+      : event.id.startsWith('krx:코스닥:sidecar:') ? 'KOSDAQ' : null;
+    const last = event.sources.filter(source => source.title && source.at === event.asOf
+      && /^https:\/\/kind\.krx\.co\.kr\/common\/disclsviewer\.do\?method=searchInitInfo&acptNo=\d{14}$/.test(source.url))
+      .sort((a, b) => b.url.localeCompare(a.url))[0];
+    if (market && last) return { ...event, sidecar: { market, direction: sidecarDirection(last.title!), phase: sidecarPhase(last.title!),
+      receipt: last.url.slice(-14), publishedAt: last.at, triggeredAt: null, sourceUrl: last.url } };
+  }
   if (!isWatchNews(event)) return event;
   const legacyTopic = event.title.match(/^(.+) 관련 소식$/)?.[1];
   const headline = (title: string, summary: string) => /^.+ 관련 소식$/.test(title) && summary.trim() ? summary.trim() : title;
@@ -84,6 +131,8 @@ function newsArticleUrl(event: WatchEvent): string | undefined {
 /** A stable thread survives quiet periods, the next trading day, and a halt being lifted. */
 export function mergeWatchEvent(candidate: WatchCandidate, previous: WatchEvent | undefined, now: string): WatchEvent {
   if (previous && Date.parse(candidate.asOf) < Date.parse(previous.asOf)) return previous;
+  if (previous?.sidecar && candidate.sidecar && candidate.asOf === previous.asOf
+    && candidate.sidecar.receipt < previous.sidecar.receipt) return previous;
   const changed = !previous || candidate.fingerprint !== previous.fingerprint;
   const lastNotableAt = candidate.priority >= 20 ? now : previous?.lastNotableAt;
   const recentNotable = lastNotableAt && Date.parse(now) - Date.parse(lastNotableAt) < 2 * 86400000;
