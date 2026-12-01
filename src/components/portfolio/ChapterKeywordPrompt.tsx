@@ -6,6 +6,7 @@ import { usePortfolioStore } from '@/store/portfolioStore';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useModalViewport } from '@/hooks/useModalViewport';
 import { canShowAutomaticPrompt } from '@/lib/automaticPrompt';
+import { useMarketWatch } from '@/hooks/useMarketWatch';
 
 /**
  * Chapter Keyword Prompt — 매월 1~3일 첫 진입 시 한 번 노출.
@@ -20,6 +21,7 @@ const SEEN_KEY = 'solb_chapter_keyword_prompted';
 
 export default function ChapterKeywordPrompt() {
   const hasHoldings = usePortfolioStore(state => state.stocks.investing.some(stock => !stock.demo));
+  const { loading: checkingMarket } = useMarketWatch();
   const [open, setOpen] = useState(false);
   const [keyword, setKeyword] = useState('');
   const [chapterId, setChapterId] = useState('');
@@ -28,7 +30,7 @@ export default function ChapterKeywordPrompt() {
   useModalViewport(open, viewportRef);
 
   useEffect(() => {
-    if (!hasHoldings) return;
+    if (!hasHoldings || checkingMarket) return;
     try {
       const time = computeChapterTime();
       // 1~3일이 아니거나 이미 키워드 있거나 이미 prompted한 챕터면 skip
@@ -46,7 +48,7 @@ export default function ChapterKeywordPrompt() {
       }, 1200);
       return () => clearTimeout(timer);
     } catch { /* ignore */ }
-  }, [hasHoldings]);
+  }, [hasHoldings, checkingMarket]);
 
   const handleSave = () => {
     if (!chapterId) return;
