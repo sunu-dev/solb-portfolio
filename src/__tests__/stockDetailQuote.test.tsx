@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import StockDetailQuote from '@/components/analysis/StockDetailQuote';
-import { chartDetailPrice, selectDetailPrice, withChartPrice } from '@/lib/stockDetailQuote';
+import StockDetailQuote, { StockSessionMetrics } from '@/components/analysis/StockDetailQuote';
+import { chartDetailPrice, detailSessionPrices, selectDetailPrice, withChartPrice } from '@/lib/stockDetailQuote';
+import { buildYahooQuote } from '@/utils/yahooQuote';
 import type { IntradayCandles } from '@/lib/intradayCandles';
 import type { StockCurrency } from '@/utils/stockCurrency';
 
@@ -15,6 +16,24 @@ function quoteHtml(data: Parameters<typeof selectDetailPrice>[0], currency: Stoc
 }
 
 describe('종목 상세 가격과 기준', () => {
+  it('only prints source-backed OHLC from the same session and keeps genuine flat prices', () => {
+    const t = monday / 1000;
+    const source = buildYahooQuote({ meta: { regularMarketTime: t, regularMarketPrice: 10, previousClose: 9, regularMarketDayHigh: 11 } })!;
+    const quote = { ...source, pc: source.pc!, d: source.d!, dp: source.dp! };
+    const price = selectDetailPrice(quote, undefined, 'USD');
+    const daily = { s: 'ok', t: [t], c: [10], o: [9.5], h: [11], l: [9], v: [10] };
+    const prior = { ...daily, t: [friday / 1000] };
+    expect(detailSessionPrices(price, quote, prior, 'USD')).toMatchObject({ previous: 9, open: undefined, high: 11, low: undefined });
+    const prices = detailSessionPrices(price, quote, daily, 'USD');
+    expect(prices).toMatchObject({ previous: 9, open: 9.5, high: 11, low: 9 });
+    expect(renderToStaticMarkup(<StockSessionMetrics prices={prices} currency="USD" />)).toContain('$9.50');
+    expect(detailSessionPrices(price, { ...quote, t: friday / 1000 }, prior, 'USD')).toBeNull();
+    expect(detailSessionPrices(price, undefined, { ...daily, h: [8] }, 'USD')).toBeNull();
+    expect(detailSessionPrices(price, { c: 10, pc: 10, o: 10, h: 10, l: 10, t, provider: 'Finnhub' }, undefined, 'USD'))
+      .toMatchObject({ previous: 10, open: 10, high: 10, low: 10 });
+    expect(detailSessionPrices(price, { c: 10, pc: 10, o: 10, h: 10, l: 10, t }, undefined, 'USD'))
+      .toMatchObject({ previous: 10, open: undefined, high: undefined, low: undefined });
+  });
   it('uses the quoted currency, previous close, and exchange-local time', () => {
     const stamp = Date.parse('2026-11-27T01:00:00Z') / 1000;
     const us = quoteHtml({ c: 112.5, pc: 100, t: stamp });

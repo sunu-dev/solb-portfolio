@@ -9,7 +9,7 @@ import { lockBodyScroll } from '@/lib/bodyScrollLock';
 import FinancialText from '../common/FinancialText';
 import ShortPriceHistory from './ShortPriceHistory';
 import StockDetailIntroduction from './StockDetailIntroduction';
-import { StockReadingEntry, StockReadingProvider } from './StockReading';
+import { StockReadingProvider } from './StockReading';
 import { useCandleData } from '@/hooks/useStockData';
 import { fetchCompanyNews } from '@/lib/newsFeed';
 import { useAnalysisQuota } from '@/hooks/useAnalysisQuota';
@@ -23,8 +23,11 @@ import {
 } from '@/utils/technical';
 import { buildChartNarrative, dailyAverageReading } from '@/utils/chartNarrative';
 import { STOCK_KR } from '@/config/constants';
-import { selectDetailPrice, withChartPrice, type ChartDetailPrice } from '@/lib/stockDetailQuote';
-import StockDetailQuote from './StockDetailQuote';
+import { getSearchCatalogState, subscribeSearchCatalog } from '@/lib/stockSearchClient';
+import { findListedStock } from '@/lib/stockSearchIndex';
+import { detailSessionPrices, selectDetailPrice, withChartPrice, type ChartDetailPrice } from '@/lib/stockDetailQuote';
+import StockDetailQuote, { StockSessionMetrics } from './StockDetailQuote';
+import chartStyles from './StockChart.module.css';
 import SidecarNoticeBar from '../market/SidecarNoticeBar';
 import { isOwnedSidecarCandidate } from '@/lib/sidecarPresentation';
 import StockDetailHolding from './StockDetailHolding';
@@ -48,7 +51,9 @@ import StockCompanyOverview from './StockCompanyOverview';
 import { companyDisplayName, isDetailEtp, type DetailCompanyProfile } from '@/lib/companyBusinessProfile';
 import { fetchDetailCompanyProfile } from '@/lib/fetchDetailCompanyProfile';
 import StockVisitSummary from './StockVisitSummary';
-import CompanyMark from '../common/CompanyMark';
+import JoobiLockup from '../brand/JoobiLockup';
+import WatchToggle from '../common/WatchToggle';
+import { selectDetailFiling, StockFilingLink } from './StockFilingLink';
 import { usageEvent } from '@/lib/usageTelemetry';
 import { STOCK_LESSONS } from '@/config/stockLearning';
 import { buildStockCheckup, formatStockVolumeRatio, getStockVolumeRatio } from '@/utils/stockCheckup';
@@ -218,7 +223,8 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   const mentorRequestRef = useRef<AbortController | null>(null);
   const { quota: aiQuota, remaining: aiRemaining, status: quotaStatus, acceptResponse: acceptQuotaResponse } = useAnalysisQuota(!!analysisSymbol);
   const now = useNow();
-  const [companyProfile, setCompanyProfile] = useState<DetailCompanyProfile | null>(null);
+  const [profileResult, setCompanyProfile] = useState<{ symbol: string; profile: DetailCompanyProfile } | null>(null);
+  const companyProfile = profileResult?.symbol === analysisSymbol ? profileResult?.profile ?? null : null;
   const [companyProfileRequest, setCompanyProfileRequest] = useState(0);
   const wideMode = useSyncExternalStore(subscribeWideMode, readWideMode, serverWideMode);
 
@@ -227,6 +233,12 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   const readingKey = `${owner}:${symbol}`;
   const learningEntry = learningEntries[readingKey];
   const kr = symbol ? (STOCK_KR[symbol] || symbol) : '';
+  const [catalog, setCatalog] = useState(getSearchCatalogState);
+  const needsCatalog = !!symbol && !!companyProfile && (!companyProfile.classification || companyProfile.classification.status === 'not-covered');
+  useEffect(() => {
+    if (needsCatalog) return subscribeSearchCatalog(setCatalog);
+  }, [needsCatalog]);
+  const catalogListing = useMemo(() => symbol && needsCatalog ? findListedStock(catalog.index, symbol) : undefined, [catalog.index, needsCatalog, symbol]);
   const [activeReadingKey, setActiveReadingKey] = useState(readingKey);
   const [holdingKey, setHoldingKey] = useState('');
   // Reset before a changed company/account is painted, keeping each company's saved reader.
@@ -267,7 +279,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     if (!symbol) return;
     const controller = new AbortController();
     void fetchDetailCompanyProfile(symbol, controller.signal).then(profile => {
-      if (!controller.signal.aborted) setCompanyProfile(profile);
+      if (!controller.signal.aborted) setCompanyProfile({ symbol, profile });
     });
     return () => controller.abort();
   }, [symbol, owner, companyProfileRequest]);
@@ -288,9 +300,9 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
   // 단일종목 레버리지·인버스: 매수 매력도·매매 방향(차트 신호·기술 지표 '매수' 배지)을 가리고
   // 위험 해설만 — §6 자문업 차단. 영속 종목명(stockData.name) 우선 → 한국 ETF 16종 키워드 탐지.
-  const displayName = symbol ? companyDisplayName(symbol, [records[0]?.stock.name, explorationCompany(symbol)?.name, kr, companyProfile?.classification?.name, companyProfile?.identityName]) : '';
+  const displayName = symbol ? companyDisplayName(symbol, [records[0]?.stock.name, explorationCompany(symbol)?.name, kr, companyProfile?.classification?.name, companyProfile?.identityName, catalogListing?.description]) : '';
   const isLev = isSingleStockLeverage(symbol || '', displayName);
-  const isFund = isLev || !!fundProfile(symbol || '') || isDetailEtp(companyProfile);
+  const isFund = isLev || !!fundProfile(symbol || '') || isDetailEtp(companyProfile) || catalogListing?.isEtp === true;
 
   const analysis = useMemo(() => {
     const raw = symbol ? rawCandles[symbol] : null;
@@ -424,11 +436,15 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   if (!symbol) return null;
 
   const cachedQuote = macroData[symbol] as QuoteData | undefined;
-  const quoteCurrency = getStockCurrency(symbol);
+  const listingSymbol = catalogListing?.symbol || companyProfile?.resolvedSymbol || companyProfile?.classification?.symbol || symbol;
+  const quoteCurrency = getStockCurrency(listingSymbol);
   const detailPrice = withChartPrice(selectDetailPrice(cachedQuote, rawCandles[symbol], quoteCurrency), chartPrice, symbol, quoteCurrency);
+  const sessionPrices = detailSessionPrices(detailPrice, cachedQuote, rawCandles[symbol], quoteCurrency);
   const tradeQuote = detailPrice?.source === 'quote' ? detailPrice : undefined;
   const price = detailPrice?.price ?? 0;
-  const isKoreanStock = isKoreanStockSymbol(symbol);
+  const isKoreanStock = isKoreanStockSymbol(listingSymbol);
+  const listingMarket = /\.KQ$/i.test(listingSymbol) ? '코스닥' : /\.KS$/i.test(listingSymbol) ? '코스피' : isKoreanStock ? '한국' : '미국';
+  const filing = isFund ? undefined : selectDetailFiling(listingSymbol, companyProfile);
   const profileCurrency = companyProfile?.currency || quoteCurrency;
   // 상세 내 종목 스위처 — 보유/관심/매도 종목 순회(검색 살펴보기 등 목록 밖 종목은 미노출).
   const allSymbols = getAllSymbols();
@@ -681,6 +697,14 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     markReadingHandled();
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     analysisBodyRef.current?.querySelector<HTMLElement>(`#${id}`)?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  };
+  const openSection = (id: string) => {
+    const target = analysisBodyRef.current?.querySelector<HTMLElement>(`#${id}`);
+    if (!target) return;
+    const heading = target.querySelector<HTMLElement>('h2, h3') ?? target;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    goTo(id);
   };
   const fundTopic = (topic: string): FundQuestionId => {
     if (['target', 'returns', 'pitfall', 'compare', 'distribution', 'currency', 'watch'].includes(topic)) return topic as FundQuestionId;
@@ -975,16 +999,9 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
           aria-label={`${displayName} 살펴보기`}
         >
           <div className={panelStyles.header}>
-            <div className={panelStyles.identity}>
-              <CompanyMark key={symbol} symbol={symbol} />
-              <div>
-                <h2 className={panelStyles.name} tabIndex={-1} data-dialog-initial-focus>{displayName}</h2>
-                <div className={panelStyles.symbol}>{symbol} · {isKoreanStock ? '한국' : '미국'} · {isLev ? '레버리지·인버스 상품' : isFund ? '상장상품' : companyProfile?.classification?.status === 'classified' ? '주식' : '종목'}</div>
-              </div>
-            </div>
+            <JoobiLockup variant="header" />
             <div className={panelStyles.controls}>
               <JoobiAssistantLauncher key={`ask:${symbol}`} symbol={symbol} name={displayName} inline />
-              {/* 넓게 보기 — 읽는 순서를 유지하고 패널·차트 폭을 900 → 1160px로 확장. */}
               <button
                 onClick={(event) => {
                   if (event.detail > 0) event.currentTarget.blur();
@@ -1030,6 +1047,13 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
             </div>
           </div>
 
+          <div className={panelStyles.identity}>
+            <div>
+              <h2 className={panelStyles.name} tabIndex={-1} data-dialog-initial-focus>{displayName}</h2>
+              <p className={panelStyles.symbol}>{listingMarket} <span>{symbol.replace(/\.(?:KS|KQ)$/i, '')}</span>{isFund && <span>{isLev ? '레버리지·인버스 상품' : '상장상품'}</span>}</p>
+            </div>
+            <WatchToggle symbol={listingSymbol} name={displayName} />
+          </div>
           <AnalysisNavigation key={symbol} scrollRef={analysisBodyRef}
             hasChart={true} hasCheckup={!isFund} hasResources={!isLev} hasAssistant={!isLev}
             hasPersonal={!!symbol && (!!stockData || (!isLev && price > 0))} isFund={isFund}
@@ -1043,29 +1067,27 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
           <div key={readingKey} ref={analysisBodyRef} className={`flex-1 analysis-body ${panelStyles.body}`}>
             {(
               <>
+                <div className={panelStyles.overview}>
+                <div className={panelStyles.marketColumn}>
                 <StockDetailQuote quote={detailPrice} currency={quoteCurrency} fx={fx} loading={loading}
                   onRetry={() => { setLoading(true); setQuoteRequest(request => request + 1); }} />
                 {isOwnedSidecarCandidate(symbol, stocks.investing) &&
                   <SidecarNoticeBar holdingSymbol={symbol} />}
 
-                <StockDetailIntroduction symbol={symbol} isFund={isFund}
-                  profile={companyProfile ?? { business: { symbol, level: 'missing', sources: [], origin: 'engine', availability: 'loading' } }} />
-                <StockReadingEntry />
-
                 {
-                  <div className="detail-chart-col">
-                    <div className={panelStyles.chartToolbar}>
-                    <h3 id="anchor-chart" className={panelStyles.chartHeading}>가격 차트</h3>
+                  <div className={`detail-chart-col ${chartStyles.column}`}>
+                    <div className={chartStyles.toolbar}>
+                    <h3 id="anchor-chart" className={chartStyles.heading}>가격 차트</h3>
 
-                    {!isLev && <div className={panelStyles.chartLevels} role="group" aria-label="차트 표현">
+                    {!isLev && <div className={chartStyles.mode} role="group" aria-label="차트 표현">
                       {(['basic', 'detail'] as ChartLevel[]).map(lvl => <button key={lvl}
-                        type="button" className={panelStyles.chartLevel} aria-pressed={chartLevel === lvl}
+                        type="button" aria-pressed={chartLevel === lvl}
                         onClick={() => setChartLevel(lvl)}><span>{lvl === 'basic' ? '기본' : '상세'}</span></button>)}
                     </div>}
 
                     </div>
                     {/* Timeframe selector */}
-                    <div className={panelStyles.periods} role="group" aria-label="차트 기간">
+                    <div className={chartStyles.periods} role="group" aria-label="차트 기간">
                       {([
                         { label: '1일', days: 1 },
                         { label: '1주일', days: 5 },
@@ -1079,14 +1101,15 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                           onClick={() => setChartRange(tf.days)}
                           aria-pressed={chartRange === tf.days}
                           type="button"
-                          className={panelStyles.period}
                         >
                           <span>{tf.label}</span>
                         </button>
                       ))}
                     </div>
 
-                    {chartRange === 1 ? <IntradayStockChart key={`${owner}:${symbol}`} symbol={symbol} currency={quoteCurrency} onPrice={setChartPrice} level={isLev ? 'basic' : chartLevel}
+                    <StockSessionMetrics prices={sessionPrices} currency={quoteCurrency} />
+
+                    {chartRange === 1 ? <IntradayStockChart key={`${owner}:${symbol}`} symbol={symbol} currency={quoteCurrency} onPrice={setChartPrice} sessionPrices={sessionPrices} level={isLev ? 'basic' : chartLevel}
                       analysisQuota={{ status: quotaStatus, remaining: aiRemaining, acceptResponse: acceptQuotaResponse }} allowAnalysis={!isLev}
                       onNews={() => goTo('anchor-news')} /> : !analysis ? (
                       <ShortPriceHistory raw={rawCandles[symbol]} currency={quoteCurrency} visibleBars={chartRange} status={candleStatus} onRetry={() => void fetchCandle()} />
@@ -1308,6 +1331,13 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                       : '일별 가격 자료를 불러오지 못했어요. 차트에서 기간을 바꾸거나 다시 불러와 주세요.'}
                   </div>
                 )}
+                </div>
+                <aside className={panelStyles.contextColumn} aria-label={isFund ? '상품 개요' : '기업 개요'}>
+                  <StockDetailIntroduction symbol={symbol} isFund={isFund} onOpen={() => openSection('anchor-company')}
+                    profile={companyProfile ?? { business: { symbol, level: 'missing', sources: [], origin: 'engine', availability: 'loading' } }} />
+                  {filing && <StockFilingLink filing={filing} />}
+                </aside>
+                </div>
 
                 {!isFund && <div id="anchor-checkup" style={{ scrollMarginTop: 56 }}>
                   <StockCheckup checkup={buildStockCheckup({ price, candles: rawCandles[symbol], currency: quoteCurrency })} />
@@ -1317,7 +1347,8 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
                 <div id="anchor-news" className={panelStyles.news}>
                   <StockDailyBrief key={`daily:${symbol}`} symbol={symbol} />
-                  <StockReturnBrief key={`brief:${owner}:${symbol}`} owner={owner} symbol={symbol} items={tickerNews}
+                  {filing && <button type="button" className={panelStyles.filingJump} onClick={() => openSection('stock-filing')}>회사 공시 원문 보기 <ChevronRight size={15} aria-hidden="true" /></button>}
+                  <StockReturnBrief key={`brief:${owner}:${symbol}`} owner={owner} symbol={symbol} name={displayName} items={tickerNews}
                     contextPacket={contextPacket}
                     onRetryNews={() => { setNewsState(null); setNewsRequest(value => value + 1); }}
                     newsStatus={newsStatus} isFund={isFund} price={tradeQuote?.price ?? 0} quoteAt={tradeQuote?.at?.getTime()}
@@ -1332,7 +1363,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                   {!isFund && <StockCompanyOverview symbol={symbol} name={displayName} profile={companyProfile ?? { business: { symbol, level: 'missing', sources: [], origin: 'engine', availability: 'loading' } }} onRetry={() => { setCompanyProfile(null); setCompanyProfileRequest(n => n + 1); }}
                     exploration={readingVisits.get(readingKey)} onExplorationChange={saveExploration} onOpenStock={openExploredStock} />}
                   {isFund && <div data-company-exploration-anchor>
-                    <ContextExploration key={readingKey} symbol={symbol} profile={companyProfile ?? undefined}
+                    <ContextExploration key={readingKey} symbol={symbol} isFund profile={companyProfile ?? undefined}
                       topics={stockExploration(symbol, companyProfile ?? undefined)} context={`${displayName} 살펴보기`}
                       initialReadingState={readingVisits.get(readingKey)?.reading}
                       onReadingChange={reading => saveExploration({ reading })}

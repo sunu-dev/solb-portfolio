@@ -21,6 +21,7 @@ const YAHOO_INDEX_MAP: Record<string, string> = {
 };
 
 interface QuoteResult {
+  provider?: 'Finnhub';
   c: number;
   d: number;
   dp: number;
@@ -52,7 +53,7 @@ async function fetchFromFinnhub(symbol: string, apiKey: string): Promise<QuoteRe
       `${FINNHUB_BASE}/quote?symbol=${encodeURIComponent(symbol)}&token=${apiKey}`,
       1500, response => response.json()
     );
-    return Number.isFinite(d?.c) && d.c > 0 ? d : null;
+    return Number.isFinite(d?.c) && d.c > 0 ? { ...d, provider: 'Finnhub' } : null;
   } catch { return null; }
 }
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { cleanAssistantAnswer } from '@/lib/assistantEvidence';
 import type { ContentBlock } from '@anthropic-ai/sdk/resources/messages';
 import { resolveAssistantSubject } from '@/lib/assistantSubject';
-import { companyResearchPacket, companyResearchCoverage, companyListingIssue } from '@/lib/assistantCompanyResearch';
+import { companyResearchPacket, companyResearchCoverage, companyListingIssue, resolveCompanyResearch } from '@/lib/assistantCompanyResearch';
 import { assistantNeedsArticles, assistantNeedsMarketEvidence, assistantQuestionPrompt, assistantContextIssue, parseAssistantQuestion } from '@/lib/assistantQuestion';
 import { assistantArticleWindow, fetchedArticleEvidence, companyRetrievalInstruction, needsArticleSupplement } from '@/lib/assistantArticleSources';
 const resolve = (text: string) => resolveAssistantSubject({ text, unclearTerms: [], market: 'kr', symbol: '340810.KQ' }).question;
@@ -14,6 +14,12 @@ function fetch(url: string, title: string, date = '', text = body): ContentBlock
     content: { type: 'document', title, citations: null, source: { type: 'text', media_type: 'text/plain', data: `${date ? 'Published '+date : ''}\n${text}` } } } };
 }
 describe('company-first research', () => {
+  it('keeps issuer sources after a listing appears and distinguishes products tracking the issuer', () => {
+    const question = { text: '앤트로픽 최근 소식', unclearTerms: [] };
+    expect(resolveCompanyResearch(question, [{ symbol: 'ANT', label: '앤트로픽' }])?.domains).toContain('anthropic.com');
+    expect(resolveCompanyResearch({ ...question, text: '그래닛셰어즈 앤트로픽(ANT) 2X 최근 소식' },
+      [{ symbol: 'AIL', label: '그래닛셰어즈 앤트로픽(ANT) 2X' }])).toBeUndefined();
+  });
   it.each(['앤스로픽이 상장하면 어떨거 같아', '앤트로픽 최근 소식', 'Anthropic IPO 전망'])('clears stale security/market context: %s', text => {
     const q = resolve(text);
     expect(q.companyResearch?.id).toBe('anthropic');

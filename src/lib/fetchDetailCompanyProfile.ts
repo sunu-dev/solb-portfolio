@@ -4,7 +4,8 @@ import { readDetailCompanyProfile } from './companyBusinessProfile';
 export async function fetchDetailCompanyProfile(symbol: string, signal: AbortSignal) {
   try {
     const response = await fetch('/api/company-profile?symbol=' + encodeURIComponent(symbol), {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+      // Include connection and cold-start time in addition to the server's 3s database budget.
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
     });
     const json = await response.json();
     return readDetailCompanyProfile(symbol, response.status, json?.data);

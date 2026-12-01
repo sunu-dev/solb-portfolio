@@ -2,6 +2,7 @@ import { STOCK_KR } from '@/config/constants';
 import { LEARNING_LINKS, LEARNING_TERMS } from '@/config/stockLearningGraph';
 import { companyBusinessProfile, companyDisplayName, isDetailEtp, readDetailCompanyProfile, type DetailCompanyProfile } from './companyBusinessProfile';
 import { COMPANY_STORIES, companyStory } from './companyStories';
+import { JUSUNG_STORY } from './jusungBusiness';
 import {
   EXPLORATION_TOPICS, SEMICONDUCTOR_COMPANIES, explorationCompany, explorationFollowupReason,
   explorationRole, sectorForTopic, type ExplorationId,
@@ -101,7 +102,8 @@ function fundPage(ref: ReadingRef, context: ReadingContext | undefined, fund?: F
     }
     for (const other of relatedFunds(fund).slice(0, 2)) links.push(stockLink(other.symbol, fundComparisonReason(fund, other)));
   }
-  links.push(termById(fund ? 'etf' : 'benchmark'), termById('index'), termById('return'));
+  if (fund) links.push(termById('etf'), termById('index'), termById('return'));
+  else links.push(termById('return', '가격 변화와 받은 현금을 함께 보는 수익률의 뜻을 읽어요.'), termById('index'), termById('benchmark'));
   return {
     ref, title: stockName(ref.id, context), kindLabel: fund ? 'ETF·상품' : '상장상품',
     summary: fund ? fundSummary(fund) : '상품의 투자 대상과 운용 방식은 아직 확인하지 못했어요. 수익률을 읽을 때 쓰는 기본 개념부터 살펴보세요.',
@@ -118,15 +120,19 @@ function stockPage(ref: ReadingRef, context?: ReadingContext): ReadingPage {
     symbol: ref.id, level: 'missing', sources: [], origin: 'engine', availability: 'loading',
   });
   const restricted = business.level === 'restricted';
-  const sectors = restricted ? [] : classifiedSectors(ref.id, profile).sectors;
+  const classification = classifiedSectors(ref.id, profile);
+  const story = business.level === 'detailed' && business.summary && !business.origin ? companyStory(ref.id) : undefined;
   const chipRole = !restricted && SEMICONDUCTOR_COMPANIES.find(item => sameStock(item.symbol, ref.id));
   const links: (ReadingLink | undefined)[] = [];
   if (chipRole) links.push(topicLink(chipRole.related[0]));
-  const sector = sectors[0];
+  if (story === JUSUNG_STORY) {
+    links.push(topicLink('atomic-layer-deposition'), topicLink('equipment-orders'), topicLink('semiconductors'));
+  }
+  const sector = !restricted && story !== JUSUNG_STORY && classification.sectors[0];
   if (sector) {
     links.push(topicLink(sectorOverview(sector.id), sector.intro));
     const peer = sector.companies.find(symbol => !sameStock(symbol, ref.id));
-    if (peer) links.push(roleLink(peer));
+    if (peer && classification.basis === 'reviewed') links.push(roleLink(peer));
   }
   if (business.summary) {
     for (const { id } of financialTermMatches(business.summary).slice(0, 2)) links.push(termById(id));
@@ -138,7 +144,6 @@ function stockPage(ref: ReadingRef, context?: ReadingContext): ReadingPage {
   if (business.customers) sections.push({ title: '누가 쓰나요?', body: business.customers });
   if (business.revenue) sections.push({ title: '어떻게 돈을 버나요?', body: business.revenue });
   if (business.watch) sections.push({ title: '실적에서 확인할 점', body: business.watch });
-  const story = business.summary && !business.origin ? companyStory(ref.id) : undefined;
   if (story) sections.push(...story.questions.map(({ question, answer }) => ({ title: question, body: answer })));
   return {
     ref, title: stockName(ref.id, context), kindLabel: restricted || (!profile?.classification && !business.summary) ? '종목' : '기업',
@@ -232,7 +237,7 @@ for (const symbol of new Set(EXPLORATION_TOPICS.flatMap(topic => topic.companies
   if (link) names.set(link.title, link);
 }
 for (const [identity, story] of Object.entries(COMPANY_STORIES)) {
-  if (!names.has(story.name)) names.set(story.name, stockLink(identity.replace(/^KR:/, ''), story.headline));
+  if (!names.has(story.name)) names.set(story.name, stockLink(story.listing ?? identity.replace(/^KR:/, ''), story.headline));
 }
 for (const [word, topic] of topicAliases) if (!names.has(word)) names.set(word, topicLink(topic));
 const tokens = [...names.keys()].filter(word => word.length >= 2).sort((a, b) => b.length - a.length);

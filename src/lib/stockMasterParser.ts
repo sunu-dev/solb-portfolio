@@ -4,6 +4,7 @@ export interface CatalogStock {
   description: string;
   englishName?: string;
   sourceFile?: string;
+  isEtp?: boolean;
 }
 
 export const MASTER_FILES = [
@@ -26,7 +27,8 @@ export function parseStockMaster(bytes: Uint8Array, market: 'KS' | 'KQ' | 'US'):
       // Only USD stocks/ETPs, never warrants or indices. Dot class tickers use Yahoo's dash.
       if (!['2', '3'].includes(fields[8]) || fields[9] !== 'USD') continue;
       if (!symbol || !/^[A-Z][A-Z0-9.-]{0,14}$/.test(symbol) || !description) continue;
-      stocks.push({ symbol: symbol.replaceAll('.', '-'), description, englishName });
+      stocks.push({ symbol: symbol.replaceAll('.', '-'), description, englishName,
+        ...(fields[8] === '3' && { isEtp: true }) });
     }
   } else {
     let start = 0;
@@ -41,7 +43,8 @@ export function parseStockMaster(bytes: Uint8Array, market: 'KS' | 'KQ' | 'US'):
       // Common/preferred stock, foreign stock, REIT, ETF and ETN; exclude ELW/rights.
       if (!['ST', 'FS', 'RT', 'EF', 'EN'].includes(group)) continue;
       if (!/^[0-9A-Z]{6}$/.test(symbol) || !description) continue;
-      stocks.push({ symbol: `${symbol}.${market}`, description });
+      stocks.push({ symbol: `${symbol}.${market}`, description,
+        ...((group === 'EF' || group === 'EN') && { isEtp: true }) });
     }
   }
   return stocks;

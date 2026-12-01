@@ -21,7 +21,7 @@ export function companyBusinessProfile(symbol: string, profile?: StoredIndustryP
       && verified.sources.length && verified.validUntil && Date.parse(verified.validUntil) > Date.now()) return verified;
     return { symbol, origin: 'engine', level: 'missing', sources: [], availability: verified.availability === 'unavailable' || verified.availability === 'loading' ? verified.availability : 'rechecking' };
   }
-  const story = companyStory(symbol);
+  const story = companyStory(matched && !symbol.includes('.') ? matched.symbol : symbol);
   if (story) return { symbol, level: 'detailed', summary: story.summary, customers: story.customers, revenue: story.revenue, watch: story.watch, sources: story.sources };
   const reviewed = explorationCompany(symbol);
   if (reviewed?.business) return { symbol, level: 'summary', summary: reviewed.business, sources: [reviewed.source] };

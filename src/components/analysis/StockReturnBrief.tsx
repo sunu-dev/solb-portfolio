@@ -17,9 +17,11 @@ import { matchesStockContext, type StockContextPacket } from '@/lib/stockContext
 import StockContextExplanation from './StockContextExplanation';
 import readingUI from '../ui/ReadingUI.module.css';
 import styles from "./StockReturnBrief.module.css";
+import { groupStockPriceBulletins } from "@/lib/stockPriceBulletins";
 interface Props {
   owner: string;
   symbol: string;
+  name?: string;
   items: NewsItem[];
   newsStatus: "loading" | "ok" | "empty" | "error";
   price: number;
@@ -51,6 +53,7 @@ export default function StockReturnBrief(props: Props) {
 function ReturnVisit({
   owner,
   symbol,
+  name,
   items,
   newsStatus,
   price,
@@ -82,6 +85,7 @@ function ReturnVisit({
   );
   const freshKeys = new Set(newItems.map(newsKey));
   const shown = [...newItems, ...news.filter(item => !freshKeys.has(newsKey(item)))].slice(0, 5);
+  const { individual, groups } = groupStockPriceBulletins(shown, name);
   current.news = shown.map(newsKey);
   const topics = [...new Set(news.flatMap(item => discoveryTags(item.title)))];
   const context = !isFund && contextPacket && newsStatus === 'ok' && shown.some(item => matchesStockContext(contextPacket, symbol, item, now)) ? contextPacket : undefined;
@@ -96,6 +100,38 @@ function ReturnVisit({
         ? "금리 발표 뒤에는 이 회사의 차입 조건과 고객 수요가 실제로 바뀌었는지 확인해요."
         : undefined;
   const staleQuote = !current.quoteAt || now - current.quoteAt > 36 * 3600000;
+  function renderArticle(item: NewsItem) {
+    const index = shown.indexOf(item);
+    return (
+      <li key={newsKey(item)}>
+        {baseline && freshKeys.has(newsKey(item)) && <span className={styles.fresh}>지난 확인 뒤 발행</span>}
+        <a
+          href={item.link}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => usageEvent("fresh_news_open")}
+        >
+          {item.title}
+          <span className={styles.meta}>
+            {item.source || "출처 미표기"} ·{" "}
+            {date(Date.parse(item.pubDate))}<span className="sr-only"> · 원문 새 창</span>
+          </span>
+        </a>
+        {backgroundTopics[index] && (backgroundTopics.indexOf(backgroundTopics[index]) === index || !!renderExplanation?.(`news-${newsKey(item)}`)) && <button
+          type="button"
+          className={styles.backgroundLink}
+          data-news-background
+          data-reading-return={`news-${newsKey(item)}`}
+          id={`news-background-${newsKey(item)}`}
+          aria-expanded={!!renderExplanation?.(`news-${newsKey(item)}`)}
+          onClick={() => onLearn(discoveryTags(item.title)[0] ?? "evidence", `news-${newsKey(item)}`)}
+        >
+          {isFund ? "상품 구조 알아보기" : `관련 개념 · ${lessonById(discoveryTags(item.title)[0] ?? "evidence")?.title ?? "자료 확인하기"}`} →
+        </button>}
+        {renderExplanation?.(`news-${newsKey(item)}`)}
+      </li>
+    );
+  }
   return (
     <section
       className={styles.brief}
@@ -148,37 +184,13 @@ function ReturnVisit({
                   : "최근 7일 안에 발행된 기사"}{" "}
                 · 제목에서 찾은 소식이에요.
               </p>
-              <ul>
-                {shown.map((item, index) => (
-                  <li key={newsKey(item)}>
-                    {baseline && freshKeys.has(newsKey(item)) && <span className={styles.fresh}>지난 확인 뒤 발행</span>}
-                    <a
-                      href={item.link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => usageEvent("fresh_news_open")}
-                    >
-                      {item.title}
-                      <span className={styles.meta}>
-                        {item.source || "출처 미표기"} ·{" "}
-                        {date(Date.parse(item.pubDate))} · 원문 새 창
-                      </span>
-                    </a>
-                    {backgroundTopics[index] && (backgroundTopics.indexOf(backgroundTopics[index]) === index || !!renderExplanation?.(`news-${newsKey(item)}`)) && <button
-                      type="button"
-                      className={styles.backgroundLink}
-                      data-news-background
-                      data-reading-return={`news-${newsKey(item)}`}
-                      id={`news-background-${newsKey(item)}`}
-                      aria-expanded={!!renderExplanation?.(`news-${newsKey(item)}`)}
-                      onClick={() => onLearn(discoveryTags(item.title)[0] ?? "evidence", `news-${newsKey(item)}`)}
-                    >
-                      {isFund ? "상품 구조 알아보기" : `관련 개념 · ${lessonById(discoveryTags(item.title)[0] ?? "evidence")?.title ?? "자료 확인하기"}`} →
-                    </button>}
-                    {renderExplanation?.(`news-${newsKey(item)}`)}
-                  </li>
-                ))}
-              </ul>
+              {individual.length > 0 && <ul>{individual.map(renderArticle)}</ul>}
+              {groups.map(([day, rows]) => (
+                <details key={day} className={styles.priceBulletins}>
+                  <summary className={readingUI.disclosure}>{Number(day.slice(5, 7))}월 {Number(day.slice(8))}일 장중 시세 기사 {rows.length}건</summary>
+                  <ul>{rows.map(renderArticle)}</ul>
+                </details>
+              ))}
             </>
           ) : (
             <div className={styles.empty} data-return-unchanged>

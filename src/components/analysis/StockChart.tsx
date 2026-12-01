@@ -1,10 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { tsToDate, usePortfolioStore } from '@/store/portfolioStore';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { usePortfolioStore } from '@/store/portfolioStore';
 import type { Time, UTCTimestamp, ISeriesApi } from 'lightweight-charts';
 import type { CandleRaw } from '@/config/constants';
 import type { ChartView } from '@/lib/chartTechnicalContext';
+import styles from './StockChart.module.css';
+import { stockQuoteZone } from '@/lib/stockDetailQuote';
+import { tradingDate } from '@/lib/intradayCandles';
 
 // 차트 캔버스 테마 — lightweight-charts는 CSS 변수를 못 받으므로 모드별 concrete hex.
 // 보더는 실행 시 CSS 토큰의 실제 색을 읽는다. CSS 변수 문자열을 캔버스에 넘기지 않는다.
@@ -35,6 +38,8 @@ interface StockChartProps {
   visibleBars?: number; // 0 = fit all
   currency?: 'KRW' | 'USD';
   intradayTimeZone?: string;
+  sessionEnd?: number;
+  previousClose?: number;
   analysisViews?: readonly ChartView[];
   referencePrices?: { price: number; title: string }[];
 }
@@ -48,6 +53,8 @@ export default function StockChart({
   visibleBars = 60,
   currency = 'USD',
   intradayTimeZone,
+  sessionEnd,
+  previousClose,
   analysisViews,
   referencePrices,
 }: StockChartProps) {
@@ -66,19 +73,28 @@ export default function StockChart({
   const observersRef = useRef<ResizeObserver[]>([]);
   const darkMode = usePortfolioStore((s) => s.darkMode);
   const [legend, setLegend] = useState<ChartLegend | null>(null);
+  const [spoken, setSpoken] = useState('');
+  const keyboard = useRef<((event: KeyboardEvent<HTMLDivElement>) => void) | null>(null);
+  const helpId = useId();
+  const smallVolume = level === 'basic' && !showVolume && !analysisViews?.length && raw.v.some(value => value > 0);
+  const dailyDate = useMemo(() => raw.t.length && !intradayTimeZone
+    ? tradingDate(raw.t[raw.t.length - 1], stockQuoteZone(currency)) : null, [raw.t, intradayTimeZone, currency]);
 
   useEffect(() => {
     if (!containerRef.current || !raw?.t?.length) return;
     const fallbackTheme = darkMode ? CHART_THEME.dark : CHART_THEME.light;
     const css = getComputedStyle(containerRef.current);
     const color = (token: string, fallback: string) => css.getPropertyValue(token).trim() || fallback;
-    const theme = { bg: color('--surface', fallbackTheme.bg), text: color('--text-secondary', fallbackTheme.text), grid: color('--border-light', fallbackTheme.grid), line: color('--text-body', fallbackTheme.line) };
+    const theme = { bg: color('--surface', fallbackTheme.bg), text: color('--text-secondary', fallbackTheme.text), grid: color('--border-light', fallbackTheme.grid), line: color('--brand-primary', fallbackTheme.line) };
     const borderColor = theme.grid;
+    const chartHeight = (width: number) => level === 'detail' ? 220 : width <= 460 ? 190 : 248;
 
-    const toTime = (timestamp: number): Time => intradayTimeZone ? timestamp as UTCTimestamp : tsToDate(timestamp);
-    const timeLabel = (time: Time) => typeof time === 'number' && intradayTimeZone
-      ? new Intl.DateTimeFormat('ko-KR', { timeZone: intradayTimeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(time * 1000))
-      : String(time);
+    const dailyFormat = new Intl.DateTimeFormat('en-CA', { timeZone: stockQuoteZone(currency), year:'numeric', month:'2-digit', day:'2-digit' });
+    const clockFormat = intradayTimeZone ? new Intl.DateTimeFormat('ko-KR', {
+      timeZone: intradayTimeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }) : null;
+    const toTime = (timestamp: number): Time => intradayTimeZone ? timestamp as UTCTimestamp : dailyFormat.format(timestamp * 1000);
+    const timeLabel = (time: Time) => typeof time === 'number' && clockFormat ? clockFormat.format(time * 1000) : String(time);
     let isMounted = true;
 
     import('lightweight-charts').then((LightweightCharts) => {
@@ -93,7 +109,7 @@ export default function StockChart({
 
       const chartOpts = {
         width: containerRef.current.clientWidth,
-        height: level === 'basic' ? 280 : 220,
+        height: chartHeight(containerRef.current.clientWidth),
         layout: {
           background: { type: LightweightCharts.ColorType.Solid, color: theme.bg },
           textColor: theme.text,
@@ -122,12 +138,22 @@ export default function StockChart({
       }));
       const markReferences = (series: Pick<ISeriesApi<'Line'>, 'createPriceLine'>) => referencePrices?.forEach(point => series.createPriceLine({ price: point.price,
         color: theme.text, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: point.title }));
+      let primary: ISeriesApi<'Line'> | ISeriesApi<'Candlestick'>;
       if (!showCandles) {
         const closingSeries = chart.addSeries(LightweightCharts.LineSeries, {
           color: theme.line, lineWidth: 2, pointMarkersVisible: raw.t.length === 1, priceLineVisible: false, lastValueVisible: false, priceFormat,
         });
-        closingSeries.setData(candleData.map(day => ({ time: day.time, value: day.close })));
+        const closes: { time: Time; value?: number }[] = candleData.map(day => ({ time: day.time, value: day.close }));
+        // The provider's dated session boundary can reserve space for trading still to come.
+        // Whitespace has a time but no price. It must never enter OHLC, return or volume calculations.
+        const last = raw.t[raw.t.length - 1];
+        if (intradayTimeZone && sessionEnd && sessionEnd > last && sessionEnd - last <= 12 * 3600) {
+          for (let t = (Math.floor(last / 300) + 1) * 300; t < sessionEnd; t += 300) closes.push({ time: toTime(t) });
+          closes.push({ time: toTime(sessionEnd) });
+        }
+        closingSeries.setData(closes);
         markReferences(closingSeries);
+        primary = closingSeries;
       } else {
       const candleSeries = chart.addSeries(LightweightCharts.CandlestickSeries, {
         upColor: '#EF4452',
@@ -140,27 +166,55 @@ export default function StockChart({
       });
       candleSeries.setData(candleData);
       markReferences(candleSeries);
+      primary = candleSeries;
       }
+      if (intradayTimeZone && previousClose !== undefined) primary.createPriceLine({
+        price: previousClose, color: GUIDE_COLOR, lineStyle: LightweightCharts.LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: '',
+      });
 
       // Volume
-      if (showVolume) {
+      if (showVolume || smallVolume) {
       const volSeries = chart.addSeries(LightweightCharts.HistogramSeries, {
         priceFormat: { type: 'volume' },
         priceScaleId: '',
+        priceLineVisible: false,
+        lastValueVisible: !smallVolume,
       });
       volSeries.priceScale().applyOptions({
-        scaleMargins: { top: 0.85, bottom: 0 },
+        scaleMargins: { top: smallVolume ? 0.94 : 0.85, bottom: 0 },
       });
       const volData = raw.t.map((t, i) => ({
         time: toTime(t),
         value: raw.v[i],
-        color: raw.c[i] >= raw.o[i] ? 'rgba(239,68,82,0.2)' : 'rgba(49,130,246,0.2)',
+        color: smallVolume || raw.c[i] === raw.o[i] ? color('--text-disabled', '#B0B8C1') : raw.c[i] > raw.o[i] ? 'rgba(239,68,82,0.3)' : 'rgba(49,130,246,0.3)',
       }));
       volSeries.setData(volData);
       }
 
       // 크로스헤어 OHLC 판독(학습용) — 캔들 호버 시 그날 시/고/저/종·거래량·전일대비.
       // logical index로 매칭(string/BusinessDay time 포맷 차이에 안전).
+      let keyboardIndex: number | null = null;
+      function legendAt(index: number) {
+        const day = candleData[index];
+        const prev = candleData[index - 1]?.close;
+        return { date: timeLabel(day.time), o: day.open, h: day.high, l: day.low, c: day.close,
+          v: raw.v[index] ?? 0, chgPct: prev > 0 ? (day.close / prev - 1) * 100 : null };
+      }
+      keyboard.current = event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const range = chart.timeScale().getVisibleLogicalRange();
+        const first = Math.max(0, Math.min(candleData.length - 1, Math.ceil(range?.from ?? 0)));
+        const last = Math.max(first, Math.min(candleData.length - 1, Math.floor(range?.to ?? candleData.length - 1)));
+        const step = event.key === 'ArrowLeft' ? -1 : 1;
+        keyboardIndex = event.key === 'Home' ? first : event.key === 'End' ? last :
+          Math.max(first, Math.min(last, keyboardIndex === null ? last : keyboardIndex + step));
+        const point = candleData[keyboardIndex];
+        chart.setCrosshairPosition(point.close, point.time, primary);
+        const selected = legendAt(keyboardIndex);
+        setLegend(selected);
+        setSpoken(selected.date + ' ' + fmtPrice(selected.c) + (currency === 'KRW' ? '원' : '달러'));
+      };
       chart.subscribeCrosshairMove((param) => {
         if (!isMounted) return;
         const li = param.logical;
@@ -170,10 +224,7 @@ export default function StockChart({
         }
         const idx = Math.round(li);
         if (idx < 0 || idx >= candleData.length) { setLegend(null); return; }
-        const d = candleData[idx];
-        const prev = idx > 0 ? candleData[idx - 1].close : null;
-        const chgPct = prev != null && prev !== 0 ? ((d.close - prev) / prev) * 100 : null;
-        setLegend({ date: timeLabel(d.time), o: d.open, h: d.high, l: d.low, c: d.close, v: raw.v[idx] ?? 0, chgPct });
+        setLegend(legendAt(idx));
       });
 
       // SMA lines helper
@@ -253,7 +304,7 @@ export default function StockChart({
       // Resize observer for main chart
       const ro = new ResizeObserver(entries => {
         for (const e of entries) {
-          if (chartRef.current) chartRef.current.resize(e.contentRect.width, level === 'basic' ? 280 : 220);
+          if (chartRef.current) chartRef.current.resize(e.contentRect.width, chartHeight(e.contentRect.width));
         }
       });
       ro.observe(containerRef.current!);
@@ -366,19 +417,22 @@ export default function StockChart({
     });
 
     return () => {
-      isMounted = false;
+      isMounted = false; keyboard.current = null;
       if (chartRef.current) { chartRef.current.remove(); chartRef.current = null; }
       if (macdChartRef.current) { macdChartRef.current.remove(); macdChartRef.current = null; }
       if (rsiChartRef.current) { rsiChartRef.current.remove(); rsiChartRef.current = null; }
       observersRef.current.forEach(ro => ro.disconnect());
       observersRef.current = [];
     };
-  }, [raw, sma5, sma20, sma60, level, bollingerBands, macdData, rsiData, visibleBars, darkMode, currency, intradayTimeZone, showCandles, showVolume, showAverages, showBollinger, showMacd, showRsi, referencePrices]);
+  }, [raw, sma5, sma20, sma60, level, bollingerBands, macdData, rsiData, visibleBars, darkMode, currency, intradayTimeZone, sessionEnd, previousClose, showCandles, showVolume, smallVolume, showAverages, showBollinger, showMacd, showRsi, referencePrices]);
 
   return (
-    <div>
+    <div className={styles.plot}>
       <div className="relative">
-        <div ref={containerRef} role="img" aria-label={intradayTimeZone ? `거래소 현지 시각 기준 5분 간격 ${showCandles ? '캔들' : '가격 흐름'}${showVolume ? '·거래량' : ''} 차트` : level === 'basic' ? '날짜별 종가 추이. 아래에서 기간과 가격 범위를 확인할 수 있어요.' : '일별 캔들 및 거래량 차트'} className="w-full rounded-lg overflow-hidden" />
+        <span className="sr-only" id={helpId}>왼쪽·오른쪽 화살표로 가격을 확인할 수 있어요. Home과 End 키로 처음과 마지막 가격으로 이동해요.</span>
+        <span className="sr-only" role="status">{spoken}</span>
+        <div ref={containerRef} role="img" tabIndex={0} aria-describedby={helpId} onKeyDown={event => keyboard.current?.(event)}
+          onBlur={() => { chartRef.current?.clearCrosshairPosition(); setLegend(null); setSpoken(''); }} aria-label={intradayTimeZone ? `거래소 현지 시각 기준 5분 간격 ${showCandles ? '캔들' : '가격 흐름'}${showVolume ? '·거래량' : ''} 차트` : level === 'basic' ? '날짜별 종가 추이. 아래에서 기간과 가격 범위를 확인할 수 있어요.' : '일별 캔들 및 거래량 차트'} className={styles.canvas} />
         {legend && (
           <div
             className="absolute pointer-events-none"
@@ -422,7 +476,7 @@ export default function StockChart({
         </>
       )}
 
-      {intradayTimeZone ? <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 10, textAlign: 'center' }}>거래소 현지 시각 기준 · {showCandles ? '봉 하나는 5분 동안의 시가·고가·저가·마지막 가격을 보여줘요.' : '5분마다 마지막으로 거래된 가격을 이었어요.'}</p> : level === 'basic' ? <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 10, textAlign: 'center' }}>하루 거래를 마친 가격을 연결한 선이에요.</p> : <div className="flex gap-4 mt-2 text-[11px] text-[#8B95A1] justify-center flex-wrap">
+      {intradayTimeZone ? null : level === 'basic' ? <p className={styles.source}>일별 가격 · {dailyDate} 거래일까지 · Yahoo Finance</p> : <div className="flex gap-4 mt-2 text-[11px] text-[#8B95A1] justify-center flex-wrap">
         {sma20.length > 0 && <span><span className="text-[#ffa726]">━</span> 20일</span>}
         {sma60.length > 0 && <span><span className="text-[#a29bfe]">━</span> 60일</span>}
         {level === 'detail' && sma5.length > 0 && <span><span className="text-[#4fc3f7]">━</span> 5일</span>}

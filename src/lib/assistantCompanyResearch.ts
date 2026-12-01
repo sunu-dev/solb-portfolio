@@ -21,7 +21,12 @@ export function resolveCompanyResearch(question: AssistantQuestion, listed: {sym
   // A named company is required: general IPO definitions and macro hypotheticals stay conceptual.
   if (!ipo && !business) return undefined;
   if (/왜.*(?:올랐|오른|떨어|내렸)|급등|급락|등락|주가|시세/.test(text) && !ipo) return undefined;
-  if (company && !listed.length) return { ...company, topic: ipo ? 'ipo' : 'business' };
+  // An issuer entering the listings retains its official research sources.
+  // A product name can also contain the issuer's name while referring to a different security.
+  if (company && (!listed.length || (listed.length === 1 && company.aliases.some(alias =>
+    alias.toLowerCase() === listed[0].label.toLowerCase())))) {
+    return { ...company, topic: ipo ? 'ipo' : 'business' };
+  }
   if (listed.length === 1 && (ipo || /사업|기업\s*현황|회사\s*현황|어떤\s*회사|뭐\s*(?:하는|만드)/.test(text))) {
     return { id: listed[0].symbol, name: listed[0].label, aliases: [listed[0].label, listed[0].symbol], domains: [], topic: ipo ? 'ipo' : 'business' };
   }

@@ -42,3 +42,9 @@
 .visit button { min-height:44px; padding:8px 0; border:0; background:transparent; color:var(--text-primary); font:inherit; font-size:13px; font-weight:550; text-align:left; cursor:pointer; }
 .visit button:focus-visible, .backgroundLink:focus-visible, .actions button:focus-visible { outline:2px solid var(--text-body); outline-offset:3px; }
 @media(max-width:480px) { .period {display:none;} .empty {padding:18px 16px;} .header {margin-bottom:12px;} .notice summary {justify-content:flex-start;} .notice {flex-basis:100%;} }
+
+.priceBulletins { border-block-end: 1px solid var(--border-light); }
+.priceBulletins > summary { min-height: 48px; color: var(--text-body); font-size: 14px; }
+.priceBulletins ul { margin: 0 0 8px; padding-inline-start: 14px; border-inline-start: 2px solid var(--border-light); }
+.priceBulletins li { padding-block: 10px; }
+.priceBulletins li:last-child { border: 0; }

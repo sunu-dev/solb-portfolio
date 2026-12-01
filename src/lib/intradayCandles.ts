@@ -8,11 +8,12 @@ export interface IntradayCandles extends CandleRaw {
   timeZone: string;
   interval: '5m';
   asOf: number;
+  sessionEnd?: number;
   snapshotId?: string;
   receivedAt?: number;
 }
 interface YahooIntradayResult {
-  meta?: { exchangeTimezoneName?: string };
+  meta?: { exchangeTimezoneName?: string; currentTradingPeriod?: { regular?: { start?: number; end?: number } } };
   timestamp?: unknown[];
   indicators?: { quote?: { open?: unknown[]; high?: unknown[]; low?: unknown[]; close?: unknown[]; volume?: unknown[] }[] };
 }
@@ -40,7 +41,13 @@ export function latestIntradaySession(input: YahooIntradayResult, now = Date.now
   if (!sorted.length) return null;
   const sessionDate = tradingDate(sorted.at(-1)!.t, timeZone);
   const session = sorted.filter(bar => tradingDate(bar.t, timeZone) === sessionDate);
+  const regular = input.meta?.currentTradingPeriod?.regular;
+  const start = regular?.start, end = regular?.end;
+  const sessionEnd = typeof start === 'number' && typeof end === 'number'
+    && Number.isSafeInteger(start) && Number.isSafeInteger(end) && end > start && end - start <= 12 * 3600
+    && start <= session[0].t && session.at(-1)!.t <= end && tradingDate(end, timeZone) === sessionDate ? end : undefined;
   return { s: 'ok', sessionDate, timeZone, interval: '5m', asOf: session.at(-1)!.t,
+    ...(sessionEnd ? { sessionEnd } : {}),
     t: session.map(bar => bar.t), o: session.map(bar => bar.o), h: session.map(bar => bar.h),
     l: session.map(bar => bar.l), c: session.map(bar => bar.c), v: session.map(bar => bar.v) };
 }

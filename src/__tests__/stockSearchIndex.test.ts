@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import snapshot from '../../public/stock-catalog.json';
-import { createStockSearchIndex, searchStockIndex } from '@/lib/stockSearchIndex';
+import { createStockSearchIndex, findListedStock, searchStockIndex } from '@/lib/stockSearchIndex';
 const index = createStockSearchIndex(snapshot.stocks);
 const symbols = (query: string) => searchStockIndex(index, query).map(item => item.symbol);
 
 describe('전체 종목 한글 검색', () => {
+  it('신규 상품의 검증된 유형을 보존하고 거래소가 다르거나 불명확한 코드는 연결하지 않는다', () => {
+    const listing = { symbol: '0241D0.KS', description: '신규 상품', isEtp: true };
+    const rows = createStockSearchIndex([listing]);
+    expect(findListedStock(rows, '0241D0.KS')).toEqual(listing);
+    expect(findListedStock(rows, '0241D0')).toEqual(listing);
+    expect(findListedStock(rows, '0241D0.KQ')).toBeUndefined();
+    expect(findListedStock(createStockSearchIndex([listing, { ...listing, symbol: '0241D0.KQ' }]), '0241D0')).toBeUndefined();
+  });
   it.each(['스테이블코인 디벨롭먼트', '스테이블코인 디벨로프먼트', 'Stablecoin Development', 'SDEV', 'ㅅㅌㅇㅂㅋㅇㄷㅂㄹㅁㅌ'])('%s로 영문명만 있는 SDEV를 찾는다', query => {
     const [found] = searchStockIndex(index, query);
     expect(found.symbol).toBe('SDEV');

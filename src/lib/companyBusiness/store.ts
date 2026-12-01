@@ -47,8 +47,8 @@ export async function readPublishedBusiness(symbol: string, now = new Date().toI
   if (['etp', 'instrument', 'shell', 'conflict'].includes(resolved.status)) return { status: 'none' };
   const db = getServiceClient(); if (!db) return { status: 'unavailable' };
   try {
-    // Leave room inside the client's 5-second deadline for the database round trip
-    // and a cold function connection. A failure still hides any previously withdrawn story.
+    // Bound the database reads independently of connection and cold-start time on the client.
+    // A failure still hides any previously withdrawn story.
     const row = await readBusinessRow(db, resolved.symbol);
     if (!row) return { status: 'unavailable' };
     const data = row.data;

@@ -2,9 +2,10 @@ import type { CandleRaw, QuoteData } from '@/config/constants';
 import { tradingDate, type IntradayCandles } from '@/lib/intradayCandles';
 import { getYahooSymbolCandidates, type StockCurrency } from '@/utils/stockCurrency';
 
-type QuoteFields = Partial<Pick<QuoteData, 'c' | 't' | 'pc' | 'd' | 'dp'>>;
+type QuoteFields = Partial<QuoteData>;
 export interface DetailPrice {
   source: 'quote' | 'daily' | 'intraday';
+  provider?: QuoteData['provider'];
   price: number;
   at: Date | null;
   change: number | undefined;
@@ -53,7 +54,31 @@ export function selectDetailPrice(quote: QuoteFields | undefined, daily: Pick<Ca
     } else if (change === 0) change = undefined;
     else if (percent === 0) percent = undefined;
   }
-  return { source: 'quote', price: quote.c, at: quoteAt, change, percent };
+  return { source: 'quote', provider: quote.provider, price: quote.c, at: quoteAt, change, percent };
+}
+
+/** Session OHLC cannot be recovered from the legacy price-filled Yahoo quote fields. */
+export function detailSessionPrices(price: DetailPrice | null, quote: QuoteFields | undefined, daily: CandleRaw | undefined, currency: StockCurrency) {
+  if (!price?.at) return null;
+  const zone = stockQuoteZone(currency);
+  const date = tradingDate(price.at.getTime() / 1000, zone);
+  const quoteAt = asDate(quote?.t);
+  const sameQuote = quoteAt && tradingDate(quoteAt.getTime() / 1000, zone) === date ? quote : undefined;
+  const index = (daily?.t.length ?? 0) - 1;
+  const dailyAt = asDate(daily?.t[index]);
+  const bar = dailyAt && tradingDate(dailyAt.getTime() / 1000, zone) === date ? daily : undefined;
+  function reported(key: 'o' | 'h' | 'l') {
+    const actual = sameQuote?.provider === 'Finnhub' || sameQuote?.reportedSessionFields?.includes(key);
+    if (actual && positive(sameQuote?.[key])) return sameQuote[key];
+    const value = bar?.[key][index];
+    return positive(value) ? value : undefined;
+  }
+  const open = reported('o'), high = reported('h'), low = reported('l');
+  const previous = positive(sameQuote?.pc) ? sameQuote.pc : undefined;
+  const validRange = (high === undefined || low === undefined || low <= high)
+    && (open === undefined || high === undefined || open <= high) && (open === undefined || low === undefined || open >= low);
+  if (!previous && (!validRange || !open && !high && !low)) return null;
+  return { date, previous, open: validRange ? open : undefined, high: validRange ? high : undefined, low: validRange ? low : undefined };
 }
 
 export interface ChartDetailPrice extends DetailPrice {

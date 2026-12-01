@@ -31,6 +31,10 @@ export function buildYahooQuote(result: YahooChart, allowMissingPreviousClose = 
   if (previous === null && !allowMissingPreviousClose) return null;
   const positive = (value: number | undefined) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : price;
   return {
+    provider: 'Yahoo Finance',
+    reportedSessionFields: ([
+      ['o', meta?.regularMarketOpen], ['h', meta?.regularMarketDayHigh], ['l', meta?.regularMarketDayLow],
+    ] as const).flatMap(([key, value]) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? [key] : []),
     c: price,
     d: previous === null ? null : +(price - previous).toFixed(2),
     dp: previous === null ? null : +((price - previous) / previous * 100).toFixed(2),

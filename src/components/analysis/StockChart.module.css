@@ -1,0 +1,16 @@
+.column { display:flex; flex-direction:column; min-width:0; }
+.toolbar { display:flex; order:-2; align-items:center; justify-content:space-between; gap:10px; min-height:40px; }
+.heading { margin:0; font-size:16px; font-weight:620; color:var(--text-primary); }
+.mode, .periods { display:flex; align-items:center; gap:2px; }
+.mode button, .periods button { background:transparent; color:var(--text-secondary); border:0; cursor:pointer; font:inherit; line-height:1.2; font-weight:550; }
+.mode button { min-height:40px; padding:0 9px; font-size:13px; }
+.mode button[aria-pressed=true] { color:var(--text-primary); font-weight:680; text-decoration:underline; text-underline-offset:5px; }
+.periods { justify-content:center; flex-wrap:wrap; margin:4px 0 7px; }
+.periods button { min-width:0; min-height:40px; padding:6px clamp(8px,2vw,17px); font-size:13px; border-radius:8px; }
+.periods button[aria-pressed=true] { background:var(--pill-active-bg); color:var(--pill-active-fg); font-weight:650; }
+.mode button:focus-visible, .periods button:focus-visible, .canvas:focus-visible { outline:2px solid var(--text-secondary); outline-offset:2px; }
+.intraday { display:contents; font-size:13px; line-height:1.7; color:var(--text-body); }
+.plot { order:-1; min-width:0; }
+.source { margin:5px 0 6px; color:var(--text-secondary); text-align:right; font-size:12px; line-height:1.6; }
+.canvas { width:100%; overflow:hidden; }
+@media(max-width:440px){.periods { gap:1px; }.periods button{padding-inline:clamp(6px,2.2vw,9px);font-size:12px}.source{font-size:11px}.mode button{min-height:36px}}

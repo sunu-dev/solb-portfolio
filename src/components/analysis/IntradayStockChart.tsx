@@ -5,17 +5,18 @@ import { tradingDate, type IntradayCandles } from '@/lib/intradayCandles';
 import StockChart from './StockChart';
 import { StockReadingText } from './StockReading';
 import IntradayPriceSummary from './IntradayPriceSummary';
-import { chartDetailPrice, type ChartDetailPrice } from '@/lib/stockDetailQuote';
+import { chartDetailPrice, type ChartDetailPrice, type detailSessionPrices } from '@/lib/stockDetailQuote';
 import ChartPriceExplanation, { type ChartQuota } from './ChartPriceExplanation';
 import { chartTechnicalContext, CHART_VIEWS, CHART_VIEW_LABEL, type ChartView } from '@/lib/chartTechnicalContext';
 import FinancialText from '../common/FinancialText';
 import readingUI from '../ui/ReadingUI.module.css';
 import appUI from '../ui/AppUI.module.css';
 import styles from './IntradayStockChart.module.css';
+import chartStyles from './StockChart.module.css';
 
 const EMPTY: number[] = [];
-interface Props { symbol: string; currency: 'KRW' | 'USD'; level: 'basic' | 'detail'; analysisQuota?: ChartQuota; allowAnalysis?: boolean; onNews?: () => void; onPrice?: (price: ChartDetailPrice | null) => void }
-export default function IntradayStockChart({ symbol, currency, level, analysisQuota, allowAnalysis = true, onNews, onPrice }: Props) {
+interface Props { symbol: string; currency: 'KRW' | 'USD'; level: 'basic' | 'detail'; analysisQuota?: ChartQuota; allowAnalysis?: boolean; onNews?: () => void; onPrice?: (price: ChartDetailPrice | null) => void; sessionPrices?: ReturnType<typeof detailSessionPrices> }
+export default function IntradayStockChart({ symbol, currency, level, analysisQuota, allowAnalysis = true, onNews, onPrice, sessionPrices }: Props) {
   const [state, setState] = useState<{ data?: IntradayCandles; error?: string; notice?: string; ready: boolean }>({ ready: false });
   const [retry, setRetry] = useState(0);
   const [views, setViews] = useState<ChartView[]>([]);
@@ -61,35 +62,40 @@ export default function IntradayStockChart({ symbol, currency, level, analysisQu
   const referencePrices = useMemo(() => activeViews.includes('levels') && context ? [context.facts.levels.nearestPreviousTurnAbove, context.facts.levels.nearestPreviousTurnBelow]
     .filter((point): point is NonNullable<typeof point> => !!point).map(point => ({ price: point.price, title: `${point.at} 이전 전환` })) : undefined, [context, activeViews]);
   const overlays = context?.overlays;
-  return <div data-intraday-chart style={{ fontSize: 13, lineHeight: 1.7, color: 'var(--text-body)' }}>
+  const previousClose = data && sessionPrices?.date === data.sessionDate ? sessionPrices.previous : undefined;
+  return <div data-intraday-chart className={chartStyles.intraday}>
+    <div className={chartStyles.plot}>
     {!ready && <p role="status" style={{ minHeight: 180, paddingTop: 60, textAlign: 'center' }}>오늘의 장중 흐름을 불러오고 있어요…</p>}
     {error && <p role="status">{error}{data ? ' 마지막으로 받은 자료를 표시하고 있어요.' : ''}</p>}
     {notice && <p role="status">{notice}</p>}
     {ready && !data && !error && <p role="status">최근 거래일의 장중 자료가 없어요. 다른 기간을 선택하면 일별 가격을 확인할 수 있어요.</p>}
     {ready && (error || !data) && <button type="button" onClick={() => setRetry(value => value + 1)} style={{ minHeight: 44, padding: '8px 14px', border: '1px solid var(--border-light)', borderRadius: 8, background: 'var(--surface)', color: 'var(--text-primary)', cursor: 'pointer' }}>장중 자료 다시 불러오기</button>}
     {data && <>
-      <p data-intraday-session className={styles.session}>
-        <time dateTime={data.sessionDate}>{new Intl.DateTimeFormat('ko-KR', {
-          year: 'numeric', month: 'long', day: 'numeric', timeZone: data.timeZone,
-        }).format(data.asOf * 1000)}</time>
-        {' · '}{data.timeZone === 'Asia/Seoul' ? '한국 정규장' : data.timeZone === 'America/New_York' ? '미국 정규장' : '거래소 정규장'}
-        {' · '}<StockReadingText>5분봉</StockReadingText>{level === 'basic' && !activeViews.includes('candles') && '의 마지막 가격'}
-        {(level === 'detail' || activeViews.includes('volume')) && <> · <StockReadingText>거래량</StockReadingText></>}
-      </p>
-
       {!!activeViews.length && <p className={styles.studyLegend}>함께 보기: {activeViews.map(view => CHART_VIEW_LABEL[view]).join(' · ')}</p>}
       <StockChart key={data.sessionDate} raw={data} sma5={activeViews.includes('trend') ? overlays?.sma5 ?? EMPTY : EMPTY}
         sma20={activeViews.includes('trend') ? overlays?.sma20 ?? EMPTY : EMPTY} sma60={activeViews.includes('trend') ? overlays?.sma60 ?? EMPTY : EMPTY}
         bollingerBands={activeViews.includes('bollinger') ? overlays?.bands : undefined} rsiData={activeViews.includes('rsi') ? overlays?.rsi : undefined}
         macdData={activeViews.includes('macd') ? overlays?.macd : undefined} analysisViews={activeViews} referencePrices={referencePrices}
-        level={level} visibleBars={0} currency={currency} intradayTimeZone={data.timeZone} />
-      {context && <details className={styles.studyControls}>
-        <summary className={readingUI.disclosure}>다른 관점으로 차트 보기</summary>
+        level={level} visibleBars={0} currency={currency} intradayTimeZone={data.timeZone} sessionEnd={data.sessionEnd} previousClose={previousClose} />
+      <p data-intraday-session className={chartStyles.source}>
+        <StockReadingText>5분봉</StockReadingText>{' · '}
+        <time dateTime={new Date(data.asOf * 1000).toISOString()}>{new Intl.DateTimeFormat('ko-KR', {
+          timeZone: data.timeZone, year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23',
+        }).format(data.asOf * 1000)}</time> {data.timeZone === 'Asia/Seoul' ? '한국시간' : '미국 동부시간'}까지
+        {(level === 'detail' || activeViews.includes('volume')) && <> · <StockReadingText>거래량</StockReadingText></>}{' · Yahoo Finance'}
+      </p>
+    </>}
+    </div>
+    {data && <details className={styles.more}>
+      <summary className={readingUI.disclosure}>차트 해설과 지표 보기</summary>
+      {context && <section className={styles.studyControls} aria-label="다른 관점으로 차트 보기">
+        <h4>다른 관점으로 차트 보기</h4>
+        {previousClose !== undefined && <p className={styles.note}>가로 점선은 전 거래일 종가예요. 차트는 정규장에서 받은 가격만 이었어요.</p>}
         <div className={styles.studyButtons}>{CHART_VIEWS.map(view => <button key={view} type="button" className={appUI.secondaryButton}
           aria-pressed={activeViews.includes(view)} disabled={!context.availableViews.includes(view)}
           onClick={() => setViews(current => current.includes(view) ? current.filter(v => v !== view) : [...current, view])}>{CHART_VIEW_LABEL[view]}</button>)}</div>
         <p className={styles.note}>차트 표시를 바꾸는 데는 AI 설명 횟수를 쓰지 않아요.</p>
-      </details>}
+      </section>}
       {!!activeViews.length && <details className={styles.guide}>
         <summary className={readingUI.disclosure}>표시한 선과 지표 읽는 법</summary>
         {activeViews.includes('trend') && <p><FinancialText>이동평균선은 받은 5분봉의 마지막 가격을 5개·20개·60개씩 평균 낸 선이에요. 자료가 충분히 쌓인 평균선부터 표시해요.</FinancialText></p>}
@@ -104,7 +110,7 @@ export default function IntradayStockChart({ symbol, currency, level, analysisQu
       <IntradayPriceSummary data={data} currency={currency} level={level} />
       {allowAnalysis && analysisQuota && <ChartPriceExplanation key={`${symbol}:${data.sessionDate}`} symbol={symbol} currency={currency} data={data}
         quota={analysisQuota} onNews={onNews} selectedViews={activeViews} onData={(next, message, selectedViews) => { setState({ ready: true, data: next, notice: message }); if (selectedViews) setViews(current => [...new Set([...current, ...selectedViews])]); }} />}
-      <p style={{ marginTop: 6, fontSize: 12 }}>마지막 자료 {new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(data.asOf * 1000))} (한국시간) · Yahoo Finance · 자료가 지연될 수 있어요.</p>
-    </>}
+
+    </details>}
   </div>;
 }

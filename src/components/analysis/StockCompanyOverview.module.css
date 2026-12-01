@@ -74,3 +74,51 @@
 .companyQuestions > .businessQuestion { margin:0; padding:0; border-top:1px solid var(--border-light); border-radius:0; background:none; }
 .companyQuestions > .businessQuestion:last-child { border-bottom:1px solid var(--border-light); }
 .industryVisual .artwork { max-width:420px; padding-bottom:16px; }
+
+.equipmentFeature { display: grid; gap: 20px; align-items: center; }
+.equipmentFeature .title { max-width: 19em; }
+.equipmentFeature .primarySource { margin-top: 6px; font-weight: 550; }
+.processFigure { margin: 0; min-width: 0; }
+.processFigure figcaption { max-width: 34em; margin-top: 8px; color: var(--text-secondary); font-size: 12px; line-height: 1.65; }
+.cutaway {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 2.8;
+  min-height: 110px;
+  max-height: 165px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+}
+/* Cross-section through a trench: the film follows its walls and floor. */
+.cutaway::before, .cutaway::after { content: ''; position: absolute; inset: 0; }
+.cutaway::before {
+  background: var(--text-body);
+  clip-path: polygon(0 48%, 34% 48%, 38% 76%, 58% 76%, 62% 48%, 100% 48%, 100% 100%, 0 100%);
+}
+.cutaway::after {
+  background: var(--text-secondary);
+  clip-path: polygon(0 42%, 35.5% 42%, 39.5% 70%, 56.5% 70%, 60.5% 42%, 100% 42%, 100% 47%, 61.7% 47%, 57.7% 75%, 38.3% 75%, 34.3% 47%, 0 47%);
+}
+.filmLabel, .waferLabel { position: absolute; z-index: 1; font-size: 12px; line-height: 1.4; font-weight: 600; }
+.filmLabel { left: 8%; bottom: 58%; padding-bottom: 7px; color: var(--text-primary); }
+.filmLabel::after { content: ''; position: absolute; left: 50%; bottom: 0; height: 6px; border-left: 1px solid currentColor; }
+.waferLabel { right: 8%; bottom: 12%; color: var(--surface); }
+.nextReads { margin-top: 24px; border-top: 1px solid var(--border-strong); }
+.nextRead { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-height: 64px; padding: 13px 3px 13px 0; border-bottom: 1px solid var(--border-light); color: var(--text-primary); text-decoration: none; }
+.nextRead > svg { flex: none; color: var(--text-secondary); }
+.readTitle { display: grid; gap: 4px; }
+.readTitle small { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
+.readTitle strong { font-size: 16px; font-weight: 600; line-height: 1.5; letter-spacing: -.025em; }
+.nextRead:hover strong, .otherBusiness a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.nextRead:focus-visible, .otherBusiness :is(summary, a):focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 3px; }
+.otherBusiness { margin-top: 14px; color: var(--text-body); font-size: 14px; }
+.otherBusiness summary { width: fit-content; min-height: 44px; padding-block: 8px; cursor: pointer; }
+.otherBusiness p { max-width: 50em; margin: 0; }
+.otherBusiness a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 16px; }
+@container (min-width: 660px) {
+  .equipmentFeature { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 32px; }
+  .cutaway { aspect-ratio: 2.15; }
+}

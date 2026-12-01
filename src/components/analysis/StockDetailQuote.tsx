@@ -1,4 +1,4 @@
-import { type DetailPrice, stockQuoteZone } from '@/lib/stockDetailQuote';
+import { type DetailPrice, type detailSessionPrices, stockQuoteZone } from '@/lib/stockDetailQuote';
 import { formatKrw, formatUsd, type UsdKrwState } from '@/utils/koreanNumber';
 import type { StockCurrency } from '@/utils/stockCurrency';
 import styles from './StockDetailQuote.module.css';
@@ -20,17 +20,26 @@ function comparison(quote: DetailPrice, currency: StockCurrency) {
     ? '0.01% 미만 ' + (percent > 0 ? '상승' : '하락')
     : sign + Math.abs(percent).toFixed(2) + '%';
   return <div className={styles.comparison}>
+    <span>전 거래일 종가 대비</span>
     <span className={styles.change} data-direction={difference > 0 ? 'up' : 'down'}>
       {delta}{delta && rate ? ' (' + rate + ')' : rate}
     </span>
-    <span>전 거래일 종가 대비</span>
   </div>;
+}
+
+export function StockSessionMetrics({ prices, currency }: { prices: ReturnType<typeof detailSessionPrices>; currency: StockCurrency }) {
+  if (!prices) return null;
+  const rows = [['전일 종가', prices.previous], ['시가', prices.open], ['고가', prices.high], ['저가', prices.low]] as const;
+  return <dl className={styles.metrics} aria-label={prices.date + ' 거래일 가격'}>
+    {rows.map(([label, value]) => value === undefined ? null : <div key={label}><dt>{label}</dt><dd>{amount(value, currency)}</dd></div>)}
+  </dl>;
 }
 
 export default function StockDetailQuote({ quote, currency, fx, loading, onRetry }: {
   quote: DetailPrice | null; currency: StockCurrency; fx: UsdKrwState; loading: boolean; onRetry: () => void;
 }) {
   const daily = quote?.source === 'daily';
+  const provider = quote?.source === 'quote' ? quote.provider : 'Yahoo Finance';
   const zoneLabel = currency === 'KRW' ? '한국시간' : '미국 동부시간';
   const when = quote?.at && new Intl.DateTimeFormat('ko-KR', {
     timeZone: stockQuoteZone(currency), year: 'numeric', month: 'numeric', day: 'numeric',
@@ -45,6 +54,10 @@ export default function StockDetailQuote({ quote, currency, fx, loading, onRetry
       </div>
       <div className={styles.context}>
         <p>{quote.at && when ? <><time dateTime={quote.at.toISOString()}>{when}</time> {zoneLabel} 기준</> : daily ? '일별 자료 날짜 미확인' : '시세 기준 시각 미확인'}</p>
+        <details className={styles.source}>
+          <summary className={styles.referenceSummary}>시세 출처</summary>
+          <p>{provider ?? '최근 받은 종목 시세'}{quote.source === 'quote' ? ' · 주당 가격' : daily ? ' · 일별 가격' : ' · 정규장 5분봉의 마지막 가격'}. 시세와 차트는 갱신 시각이 다를 수 있어요. 시가·고가·저가는 같은 거래일에 확인된 시세 또는 일별 차트 자료를 사용해요.</p>
+        </details>
         <details className={styles.fx}>
           <summary className={styles.referenceSummary}>{currency === 'KRW' ? '달러로 보기' : '원화로 보기'}</summary>
           {fx.stale ? <p>환산에 필요한 환율을 확인하지 못했어요.</p>

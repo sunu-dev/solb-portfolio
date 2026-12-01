@@ -87,9 +87,10 @@ export function StockReadingText({ children }: { children: string }) {
   return reader ? <Passage text={children} page={reader.root} /> : <FinancialText>{children}</FinancialText>;
 }
 
-export function StockReadingEntry() {
+export function StockReadingEntry({ target }: { target?: ReadingRef } = {}) {
   const reader = useContext(StockReadingContext);
-  const featured = reader?.root.links.find(link => link.ref.kind !== 'term' || !link.ref.id.startsWith('chart-'));
+  const featured = reader?.root.links.find(link => target ? link.ref.kind === target.kind && link.ref.id === target.id
+    : link.ref.kind !== 'term' || !link.ref.id.startsWith('chart-'));
   if (!featured) return null;
   return <nav className={styles.entry} aria-label="관련 읽을거리" data-stock-reading-entry>
     <StockReadingLink to={featured.ref} className={styles.featuredLink}>

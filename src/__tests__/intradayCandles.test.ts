@@ -6,6 +6,15 @@ const now = Date.parse('2026-10-10T12:00:00Z');
 const fixture = (times: number[], timeZone = 'America/New_York') => ({ meta: { exchangeTimezoneName: timeZone }, timestamp: times,
   indicators: { quote: [{ open: times.map(() => 100), high: times.map(() => 103), low: times.map(() => 99), close: times.map(() => 102), volume: times.map(() => 10) }] } });
 describe('latest intraday trading session', () => {
+  it('uses an announced session close only on the actual bar date without manufacturing any future prices', () => {
+    const start = ts('2026-10-09T13:30:00Z');
+    const end = start + 3.5 * 3600;
+    const item = fixture([start, start + 300]);
+    const withEnd = (end: number) => latestIntradaySession({ ...item, meta: { ...item.meta, currentTradingPeriod: { regular: { start, end } } } }, now);
+    expect(withEnd(end)).toMatchObject({ sessionEnd: end, t: [start, start + 300], c: [102, 102] });
+    expect(withEnd(end + 86400)?.sessionEnd).toBeUndefined();
+    expect(withEnd(start)?.sessionEnd).toBeUndefined();
+  });
   it('shows Friday on a weekend and never combines multiple trading days', () => {
     const t = ['2026-10-08T19:55:00Z', '2026-10-09T13:30:00Z', '2026-10-09T19:55:00Z'].map(ts);
     const result = latestIntradaySession(fixture(t), now)!;

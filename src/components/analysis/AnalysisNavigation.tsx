@@ -30,9 +30,9 @@ export default function AnalysisNavigation({
     const sections: NavigationItem[] = [{ id: 'anchor-overview', label: '시세', group: 'now' }];
     if (hasChart) sections.push({ id: 'anchor-chart', label: '시세', group: 'now' });
     if (hasCheckup) sections.push({ id: 'anchor-checkup', label: '시세', group: 'now' });
-    sections.push({ id: 'anchor-news', label: '뉴스', group: 'news' });
     const label = isFund ? '상품 이해' : '회사 이해';
     sections.push({ id: 'anchor-company', label, group: 'understand' });
+    sections.push({ id: 'anchor-news', label: '뉴스·공시', group: 'news' });
     if (hasAssistant) sections.push({ id: 'anchor-assistant', label, group: 'understand' });
     if (hasResources) sections.push({ id: 'anchor-resources', label, group: 'understand' });
     sections.push({ id: 'anchor-learning', label, group: 'understand' });

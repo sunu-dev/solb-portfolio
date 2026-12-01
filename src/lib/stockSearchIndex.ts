@@ -39,6 +39,15 @@ export function createStockSearchIndex(stocks: CatalogStock[]) {
   });
 }
 
+export function findListedStock(index: IndexedStock[], input: string): CatalogStock | undefined {
+  const symbol = input.trim().toUpperCase();
+  const exact = index.find(row => row.item.symbol === symbol);
+  if (exact) return exact.item;
+  if (!/^[A-Z0-9]{6}$/.test(symbol) || !/\d/.test(symbol)) return;
+  const domestic = index.filter(row => row.item.symbol === symbol + '.KS' || row.item.symbol === symbol + '.KQ');
+  return domestic.length === 1 ? domestic[0].item : undefined;
+}
+
 export function searchStockIndex(index: ReturnType<typeof createStockSearchIndex>, input: string, limit = 20): CatalogStock[] {
   const query = normalizeSearchText(input);
   if (!query) return [];

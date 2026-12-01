@@ -2,6 +2,7 @@ import { ArrowUpRight, FileText } from 'lucide-react';
 import { StockReadingText } from './StockReading';
 import { companyDetailCopy } from '@/lib/companyDetailCopy';
 import { companyBusinessProfile } from '@/lib/companyBusinessProfile';
+import { JUSUNG_STORY } from '@/lib/jusungBusiness';
 import { classifiedSectors, sectorCompany, type SectorProfile } from '@/lib/sectorExploration';
 import { explorationCompany } from '@/lib/contextExploration';
 import { getStockIdentityKey } from '@/utils/stockCurrency';
@@ -14,6 +15,7 @@ import { companyBusinessFlow } from '@/lib/companyBusinessFlow';
 import StockPriceDrivers from './StockPriceDrivers';
 import InstrumentExplorationEntry from '../explore/InstrumentExplorationEntry';
 import type { ExplorationReadingState } from '../explore/ContextExploration';
+import DepositionOverview from './DepositionOverview';
 
 export default function StockCompanyOverview({ symbol, name, profile, onRetry, exploration, onExplorationChange, onOpenStock }: {
   symbol: string; name: string; profile?: SectorProfile; onRetry?: () => void;
@@ -25,6 +27,7 @@ export default function StockCompanyOverview({ symbol, name, profile, onRetry, e
   const restricted = business.level === 'restricted';
   const summary = business.summary;
   const { story, guide, continuation } = companyDetailCopy(business);
+  if (story === JUSUNG_STORY) return <DepositionOverview name={name} />;
   const detail = business.origin === 'engine' ? (business.level === 'detailed' ? business : undefined) : story;
   const firstQuestion = story?.questions[0];
   const comparison = guide?.comparison;
@@ -85,8 +88,8 @@ export default function StockCompanyOverview({ symbol, name, profile, onRetry, e
     </details>)}</div>}
     {!restricted && <div data-company-exploration-anchor className={comparison ? styles.peerComparison : undefined}>
       {comparison && peer && <p data-company-peer-comparison><StockReadingText>{comparison.peerReason}</StockReadingText></p>}
-      <InstrumentExplorationEntry label={sector ? `${sector.name} 기업 비교` : '산업 둘러보기'} symbol={symbol} profile={profile} sector={sector?.id}
-      description={comparison ? undefined : peers?.length ? peers.join(' · ') : sector ? '제품과 고객 비교' : '관심 있는 산업에서 기업 찾아보기'}
+      <InstrumentExplorationEntry label={sector ? `${sector.name} ${classification.basis === 'reviewed' ? '기업 비교' : '업종 둘러보기'}` : '산업 둘러보기'} symbol={symbol} profile={profile} sector={sector?.id}
+      description={comparison ? undefined : classification.basis === 'reviewed' && peers?.length ? peers.join(' · ') : sector ? '이 업종에서 다루는 제품과 서비스' : '관심 있는 산업에서 기업 찾아보기'}
       scope={sector ? undefined : '이 종목의 업종 정보는 아직 없어요. 관심 있는 산업을 직접 골라볼 수 있어요.'}
       open={exploration?.open} onOpenChange={open => onExplorationChange?.({ ...exploration, open })}
       reading={exploration?.reading} onReadingChange={reading => onExplorationChange?.({ ...exploration, reading })} onOpenStock={onOpenStock} /></div>}

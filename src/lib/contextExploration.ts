@@ -2,10 +2,11 @@ import { DISCOVERY_SIGNALS } from '@/config/stockQuestions';
 import { MARKET_GUIDES, type MarketGuideId } from '@/config/marketGuides';
 import { getCompanyEvidence } from '@/lib/guideCompanyEvidence';
 import { getStockIdentityKey } from '@/utils/stockCurrency';
+import { JUSUNG_PRODUCT_URL } from './jusungBusiness';
 import type { EconomicKind } from '@/lib/economicEvents';
 import { INDUSTRY_SECTORS, SECTORS, classifiedSectors, sectorById, sectorCompany, sectorOverview, type SectorId, type SectorProfile, type SectorTopicId } from '@/lib/sectorExploration';
 
-export type ExplorationId = MarketGuideId | 'ai' | 'semiconductors' | 'leaders' | 'compare' | 'hbm' | 'hbm-production' | 'memory-cycle' | 'gpu' | SectorTopicId;
+export type ExplorationId = MarketGuideId | 'ai' | 'semiconductors' | 'leaders' | 'compare' | 'hbm' | 'hbm-production' | 'memory-cycle' | 'gpu' | 'atomic-layer-deposition' | 'equipment-orders' | SectorTopicId;
 export interface ExplorationTopic {
   id: ExplorationId; title: string; shortTitle?: string; summary: string;
   steps: { title: string; body: string }[];
@@ -71,7 +72,27 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
       { title: '회사 전체와 사업 한 부분을 나눠요', body: '삼성전자는 스마트폰·가전도 판매해요. 메모리 업황이 같아도 회사 전체 실적은 다르게 움직일 수 있어요.' },
     ], watch: '같은 기간의 메모리 수요·가격 설명과 데이터센터 매출을 나눠 살펴봐요.',
     condition: '아래 기업은 확인한 사업 역할을 보여주는 예시예요. 업종 전체 목록이나 투자 순위가 아니에요.',
-    related: ['hbm', 'gpu', 'memory-cycle', 'leaders', 'compare'], companies: ['NVDA', '000660.KS', '005930.KS', 'MU'], sources: [micronSource, hynixSource, ...businessSources.slice(0, 2)] },
+    related: ['hbm', 'gpu', 'memory-cycle', 'leaders', 'compare', 'atomic-layer-deposition'], companies: ['NVDA', '000660.KS', '005930.KS', 'MU'], sources: [micronSource, hynixSource, ...businessSources.slice(0, 2)] },
+  { id: 'atomic-layer-deposition', shortTitle: '원자층 증착의 원리', title: '원자층 증착(ALD)은 어떻게 작동할까요?',
+    summary: '칩의 바탕인 웨이퍼에 막을 아주 얇게 입히는 기술이에요. 재료를 번갈아 공급하고 표면에서 반응시켜 막을 조금씩 키워요.',
+    steps: [
+      { title: '한 번에 얇게, 원하는 두께까지', body: '한 재료가 표면에 붙으면 남은 재료를 걷어낸 뒤 다음 재료를 넣어요. 이 순서를 몇 번 반복하는지에 따라 막의 두께를 조절할 수 있어요.' },
+      { title: '홈의 바닥과 옆면도 덮어야 해요', body: '칩 안에는 좁고 깊은 홈이 있어요. 표면을 따라 반응이 일어나면 평평한 곳과 굴곡진 곳에 고르게 막을 입히는 데 도움이 돼요.' },
+    ],
+    watch: '장비 소개를 읽을 때 어떤 칩에 쓰는지, 어떤 표면에 어떤 막을 만드는지 찾아보세요.',
+    condition: '공정 설명만으로는 장비의 판매량을 알기 어려워요. 실제 납품과 매출은 계약과 실적 자료에서 확인할 수 있어요.',
+    related: ['equipment-orders', 'sector:equipment', 'semiconductors'], companies: [],
+    sources: [{ label: '주성엔지니어링 · 반도체 장비', url: JUSUNG_PRODUCT_URL }, { label: 'ASM · 원자층 증착 공정', url: 'https://www.asm.com/our-technology-products/ald' }] },
+  { id: 'equipment-orders', shortTitle: '장비 수주와 매출의 차이', title: '장비 수주는 언제 매출이 될까요?',
+    summary: '수주는 고객이 장비를 주문했다는 뜻이에요. 매출은 계약에서 약속한 장비나 서비스를 고객에게 넘긴 만큼 실적에 반영해요.',
+    steps: [
+      { title: '계약에서는 납품 기간을 읽어요', body: '가령 연말에 장비를 주문하고 이듬해 인도받기로 했다면 계약일과 납품일은 서로 다른 분기에 속해요. 공급 계약 공시의 금액과 기간을 함께 살펴보세요.' },
+      { title: '실적에서는 매출을 잡는 기준을 읽어요', body: '분기보고서 재무제표의 주석에는 회사가 매출을 어느 시점에, 또는 어느 기간에 걸쳐 기록하는지 나와요. 계약에서 맡은 납품과 설치 의무에 따라 달라질 수 있어요.' },
+    ],
+    watch: '공급 계약의 시작·종료일을 적어두고 해당 분기의 장비 매출과 비교해 보세요.',
+    condition: '회사가 고객별 매출을 공개하지 않으면, 특정 계약에서 이번 분기에 얼마를 벌었는지 구분하기 어려워요.',
+    related: ['earnings', 'sector:equipment:driver', 'atomic-layer-deposition'], companies: [],
+    sources: [{ label: 'IFRS 재단 · 고객과의 계약에서 생기는 수익', url: 'https://www.ifrs.org/issued-standards/list-of-standards/ifrs-15-revenue-from-contracts-with-customers/' }] },
   { id: 'leaders', shortTitle: '대장주를 판단하는 기준', title: '대장주는 어떤 기준으로 판단하나요?',
     summary: '대장주는 공식 순위가 아니에요. 회사 크기·제품 점유율·주가 흐름 중 어떤 기준인지 먼저 정하고, 그 산업에서 회사가 맡는 역할을 살펴봐요.',
     steps: [

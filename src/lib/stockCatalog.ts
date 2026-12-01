@@ -17,7 +17,7 @@ const loadMarket = unstable_cache(async (file: string, market: 'KS' | 'KQ' | 'US
   const baseline = (snapshot.counts as Record<string, number>)[file] || minimum;
   if (stocks.length < Math.max(minimum, baseline * 0.8)) throw new Error(`master ${file}: incomplete data`);
   return { stocks, updatedAt: new Date().toISOString() };
-}, ['stock-master-v1'], { revalidate: 86400 });
+}, ['stock-master-with-etp-v1'], { revalidate: 86400 });
 
 export async function getStockCatalog() {
   const batches = await Promise.all(MASTER_FILES.map(async ({ file, market, minimum }) => {

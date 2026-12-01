@@ -1,10 +1,12 @@
 import { explorationCompany } from './contextExploration';
 import { getStockIdentityKey } from '@/utils/stockCurrency';
 import { euroRo } from '@/utils/koreanJosa';
+import { JUSUNG_STORY } from './jusungBusiness';
 
 interface StorySource { label: string; url: string; reviewedAt: string }
 interface CompanyQuestion { id: string; question: string; answer: string }
 export interface CompanyStory {
+  listing?: string;
   name: string;
   headline: string;
   summary: string;
@@ -20,6 +22,7 @@ const source = (label: string, url: string): StorySource => ({ label, url, revie
 
 /** Reviewed business explanations. No company facts are inferred from an industry label. */
 export const COMPANY_STORIES: Record<string, CompanyStory> = {
+  'KR:036930': JUSUNG_STORY,
   'KR:340810': {
     name: '시선AI', headline: '얼굴을 알아보고, PC 화면을 보호하는 회사',
     summary: '얼굴로 본인을 확인하는 프로그램과 출입 장비를 만들어요. PC 화면을 지키는 SEEU ON은 사용자가 자리를 비우거나 다른 사람이 화면에 접근하면 화면을 가려줘요.',
@@ -131,7 +134,12 @@ export const COMPANY_STORIES: Record<string, CompanyStory> = {
   },
 };
 
-export const companyStory = (symbol: string) => COMPANY_STORIES[getStockIdentityKey(symbol)];
+export function companyStory(symbol: string): CompanyStory | undefined {
+  const story = COMPANY_STORIES[getStockIdentityKey(symbol)];
+  if (!story?.listing) return story;
+  const listing = symbol.trim().toUpperCase();
+  return listing.includes('.') && listing !== story.listing ? undefined : story;
+}
 export function companyBusinessSummary(symbol: string, products?: string) {
   return companyStory(symbol)?.summary ?? explorationCompany(symbol)?.business
     ?? (products ? `주요 제품·사업은 ‘${products}’${euroRo(products)} 등록돼 있어요.` : undefined);

@@ -118,6 +118,8 @@ export interface MacroEntry {
 }
 
 export interface QuoteData {
+  provider?: 'Yahoo Finance' | 'Finnhub';
+  reportedSessionFields?: ('o' | 'h' | 'l')[];
   c: number;   // current price
   d: number;   // change
   dp: number;  // change percent

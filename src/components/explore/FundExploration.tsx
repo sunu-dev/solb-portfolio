@@ -12,6 +12,7 @@ import styles from './FundExploration.module.css';
 import { fundExplorationEntry } from '@/lib/fundExplorationEntry';
 import InstrumentExplorationEntry from './InstrumentExplorationEntry';
 import type { ExplorationReadingState } from './ContextExploration';
+import { StockReadingEntry } from '../analysis/StockReading';
 
 export interface FundReadingState { trail:FundQuestionId[]; scenario?:string; targetOpen?:boolean; industry?:ExplorationReadingState }
 const scenarios = [
@@ -62,8 +63,8 @@ function FundReader({fund,symbol,initialReading,onOpenStock,onNews,onReadingChan
     aria-label={`${symbol} 상품 구조와 연결된 질문`}>
     <p className={styles.eyebrow}><span>{symbol} · 상품 이해</span>{mechanism&&<span className={styles.badge}><FinancialText>{fund?fundStrategyLabel(fund):mechanism.label}</FinancialText></span>}</p>
     {onReturn&&<button className={styles.action} type="button" onClick={onReturn}>← {returnLabel}</button>}
-    {trail.length>0&&<nav className={styles.history} aria-label="상품 설명 탐색 경로"><button type="button" onClick={()=>navigate(trail.slice(0,-1))}>← 이전 설명</button><button type="button" onClick={()=>navigate([])}>상품 구조로</button></nav>}
-    <h3 ref={heading} tabIndex={-1}><FinancialText>{question?.title ?? `${symbol} 한눈에`}</FinancialText></h3>
+    {fund&&trail.length>0&&<nav className={styles.history} aria-label="상품 설명 탐색 경로"><button type="button" onClick={()=>navigate(trail.slice(0,-1))}>← 이전 설명</button><button type="button" onClick={()=>navigate([])}>상품 구조로</button></nav>}
+    <h3 ref={heading} tabIndex={-1}><FinancialText>{fund ? question?.title ?? `${symbol} 한눈에` : '투자설명서에서 확인할 점'}</FinancialText></h3>
     {fund&&mechanism&&questions ? <>
       {question?<div className={styles.answer} data-fund-answer={question.id}>{question.paragraphs.map(text=><p key={text}><FinancialText>{text}</FinancialText></p>)}</div>:<><p className={styles.summary} data-explanation-summary><FinancialText>{fundSummary(fund)}</FinancialText></p>{daily&&<div className={styles.note} data-explanation-daily><p><FinancialText>{daily.period}</FinancialText></p><p>{daily.costs}</p></div>}</>}
       {!question&&entry&&<InstrumentExplorationEntry {...entry} image={`/illustrations/funds/${mechanism.icon}-v1.png`} open={targetOpen} onOpenChange={setTargetOpen}
@@ -94,7 +95,11 @@ function FundReader({fund,symbol,initialReading,onOpenStock,onNews,onReadingChan
       <details key={current ?? 'intro'} className={styles.sources} data-fund-more><summary className={readingUI.disclosure}>다른 궁금증 더 보기</summary><div className={styles.questions}>{(Object.keys(questions) as FundQuestionId[]).filter(id=>id!==current&&!next.slice(0,2).includes(id)).map(id=><button data-fund-question={id} className={styles.question} type="button" key={id} onClick={()=>navigate([...trail,id])}>{questions[id].title} →</button>)}</div></details>
       {onNews&&<button className={styles.action} type="button" onClick={onNews} style={{marginTop:16}}>구조를 알았다면, 최근 소식 확인하기 →</button>}
       <details className={styles.sources}><summary className={readingUI.disclosure}>설명에 사용한 자료와 확인일</summary><p>상품 개요 확인: {fund.checkedAt}. 구성·비용·운용 방식은 바뀔 수 있어요. 일반 구조 설명과 오늘의 변동 원인은 구분해요.</p><a href={fund.sourceUrl} target="_blank" rel="noopener noreferrer">{symbol} 상품 개요 원문 (새 창)</a><a href={fund.issuerUrl} target="_blank" rel="noopener noreferrer">{symbol} 운용사 원문·구성·공시 확인 (새 창)</a>{fund.multiple&&<a href="https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-alerts/sec" target="_blank" rel="noopener noreferrer">미국 SEC · 일일 레버리지와 여러 날 수익률 (새 창)</a>}{benchmark&&<a href={benchmark.source} target="_blank" rel="noopener noreferrer">{benchmark.name} · 지수 설명 원문 (새 창)</a>}{symbol==='KORU'&&<a href="https://www.sec.gov/Archives/edgar/data/1424958/000119312526078549/d60837d497k.htm" target="_blank" rel="noopener noreferrer">KORU · 2026 투자설명서, 비중 제한·일일 목표·환율 (새 창)</a>}</details>
-    </>:<><p className={styles.summary}>펀드·상장상품으로 분류된 종목이에요. 이 상품의 투자 대상과 운용 방식은 아직 확인하지 못했어요.</p><p className={styles.note}>일반적으로 투자 대상의 가격·이자·배당과 상품의 운용 방식이 수익을 만들어요. 이름만으로 추종지수나 배수를 추정하지 않아요. 아래에서 설명이 준비된 상품을 살펴볼 수 있어요.</p></>}
+    </>:<>
+      <p className={styles.summary} data-explanation-summary>이 상품의 투자 대상과 운용 방식은 아직 확인하지 못했어요.</p>
+      <p className={styles.note}>투자설명서에서 어떤 자산에 투자하는지, 수익과 손실이 어떻게 정해지는지, 보수와 수수료는 얼마인지 살펴보세요.</p>
+      <StockReadingEntry target={{ kind: 'term', id: 'return' }} />
+    </>}
     {!embedded&&<details className={styles.directory}><summary className={readingUI.disclosure}>다른 ETF의 수익 구조 살펴보기 · {FUNDS.length}개</summary><p className={styles.note}>{FUND_SELECTION}</p><label htmlFor={searchId}>티커·이름·투자 대상으로 찾기<input id={searchId} value={query} onChange={event=>{setQuery(event.target.value);setVisibleCount(20);}} placeholder="QQQ, 반도체, 국채, 배당" type="search"/></label><p className={styles.note} role="status">{matching.length}개 상품{matching.length>visibleCount?` · ${visibleCount}개 표시 중`:''}</p><div className={styles.directoryList}>{matching.slice(0,visibleCount).map(item=><StockExplorationLink key={item.symbol} symbol={item.symbol} onNavigate={openStock}><strong>{item.symbol}</strong><small>{item.target}</small></StockExplorationLink>)}</div>{matching.length>visibleCount&&<button className={styles.action} type="button" onClick={()=>setVisibleCount(count=>count+20)}>다음 {Math.min(20,matching.length-visibleCount)}개 더 보기</button>}</details>}
   </section>;
 }

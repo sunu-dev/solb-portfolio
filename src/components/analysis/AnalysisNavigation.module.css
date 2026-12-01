@@ -7,9 +7,9 @@
 .list {
   display: flex;
   align-items: stretch;
-  gap: 28px;
+  gap: clamp(16px, 3vw, 36px);
   overflow-x: auto;
-  padding-inline: 36px;
+  padding-inline: var(--detail-edge);
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
@@ -24,7 +24,7 @@
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 550;
   letter-spacing: -.025em;
   white-space: nowrap;
@@ -38,6 +38,6 @@
 .item:focus-visible { outline: 2px solid var(--text-body); outline-offset: -4px; }
 @media (hover: hover) { .item:hover { color: var(--text-primary); } }
 @media (max-width: 768px) {
-  .list { padding-inline: 16px; gap: 8px; }
-  .item { flex: 1; }
+  .list { gap: clamp(9px, 3vw, 20px); }
+  .item { font-size: 14px; }
 }

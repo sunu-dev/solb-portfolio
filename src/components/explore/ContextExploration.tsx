@@ -17,11 +17,12 @@ import styles from './ContextExploration.module.css';
 import SectorIllustration, { hasSectorIllustration } from './SectorIllustration';
 import FundExploration, { type FundReadingState } from './FundExploration';
 import { fundProfile } from '@/lib/fundExploration';
+import { isDetailEtp, type DetailCompanyProfile } from '@/lib/companyBusinessProfile';
 
 type Step = { topic: ExplorationId } | { company: string } | { sector: SectorId } | { industry: string; industryCompany?: string };
 export interface ExplorationReadingState { trail: Step[]; expanded: boolean; catalogDismissed: boolean; fund?:FundReadingState }
 interface Props {
-  topics: ExplorationId[]; context: string; industryOnly?:boolean; compact?: boolean; symbol?: string; profile?: SectorProfile;
+  topics: ExplorationId[]; context: string; industryOnly?:boolean; compact?: boolean; symbol?: string; profile?: SectorProfile & DetailCompanyProfile; isFund?: boolean;
   initialReadingState?: ExplorationReadingState;
   onReadingChange?: (reading: ExplorationReadingState) => void;
   onOpenStock?: (symbol: string, reading: ExplorationReadingState) => void;
@@ -30,7 +31,7 @@ interface Props {
 }
 
 /** Local, session-only reading trail. No AI call, portfolio write, or tracking of reading content. */
-export default function ContextExploration({ topics, context, industryOnly = false, compact = false, symbol, profile, initialReadingState, onReadingChange, onOpenStock, onNews, onClose }: Props) {
+export default function ContextExploration({ topics, context, industryOnly = false, compact = false, symbol, profile, isFund, initialReadingState, onReadingChange, onOpenStock, onNews, onClose }: Props) {
   const [trail, setTrail] = useState<Step[]>(initialReadingState?.trail ?? []);
   const [expanded, setExpanded] = useState(initialReadingState?.expanded ?? !compact);
   const [catalogDismissed, setCatalogDismissed] = useState(initialReadingState?.catalogDismissed ?? false);
@@ -60,12 +61,12 @@ export default function ContextExploration({ topics, context, industryOnly = fal
     });
   };
   const fund=symbol?fundProfile(symbol):undefined;
-  const isFundReader=!compact && !!symbol && (!!fund || profile?.classification?.status==='etp');
+  const isFundReader=!compact && !!symbol && (!!isFund || !!fund || isDetailEtp(profile));
   const emitReading=useEffectEvent((reading:ExplorationReadingState)=>onReadingChange?.(reading));
   useEffect(()=>{
     if(!isFundReader) emitReading({trail,expanded,catalogDismissed});
   },[trail,expanded,catalogDismissed,isFundReader]);
-  if (!compact && symbol && (fund || profile?.classification?.status==='etp')) return <FundExploration key={symbol} symbol={symbol} fund={fund} initialReading={initialReadingState?.fund} onNews={onNews}
+  if (isFundReader && symbol) return <FundExploration key={symbol} symbol={symbol} fund={fund} initialReading={initialReadingState?.fund} onNews={onNews}
     onReadingChange={fund=>onReadingChange?.({trail,expanded,catalogDismissed,fund})}
     onOpenStock={onOpenStock?(next,fund)=>onOpenStock(next,{trail,expanded,catalogDismissed,fund}):undefined}/>;
   if (!topics.length) return null;

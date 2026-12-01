@@ -6,8 +6,63 @@ import StockDetailIntroduction from '@/components/analysis/StockDetailIntroducti
 import { getStockReadingPage } from '@/lib/stockReadingGraph';
 import { StockReadingContext } from '@/components/analysis/StockReadingContext';
 import type { SectorProfile } from '@/lib/sectorExploration';
+import { companyBusinessProfile } from '@/lib/companyBusinessProfile';
+import { JUSUNG_PRODUCT_URL, JUSUNG_REPORT_URL } from '@/lib/jusungBusiness';
+import ContextExploration from '@/components/explore/ContextExploration';
 
 describe('company-first reading', () => {
+  it.each(['search', 'profile'] as const)('keeps a newly listed ETP on product reading when identified by %s', source => {
+    const symbol = '0241D0.KS';
+    const profile = source === 'profile' ? { identityKind: 'etp' as const } : undefined;
+    const isFund = source === 'search';
+    const root = getStockReadingPage({ kind: 'stock', id: symbol }, { symbol, profile, isFund })!;
+    expect(root.kindLabel).toBe('상장상품');
+    expect(root.links.every(link => link.ref.kind === 'term')).toBe(true);
+    const html = renderToStaticMarkup(<StockReadingContext.Provider value={{ root, href: ref => '/read/' + ref.id, open: () => {} }}>
+      <ContextExploration symbol={symbol} topics={['earnings']} context="상품 이해" isFund={isFund} profile={profile} />
+    </StockReadingContext.Provider>);
+    expect(html).toContain('data-explanation-overview="fund"');
+    expect(html).toContain('투자설명서에서 확인할 점');
+    expect(html).toContain('href="/read/return"');
+    expect(html).not.toMatch(/data-company-overview|설비 투자|공장 투자|장비 수주/);
+  });
+  it('takes a semiconductor equipment maker from its product to the process, the report and two distinct reading paths', () => {
+    const symbol = '036930.KQ';
+    const profile = { classification: getStoredIndustry(symbol), business: companyBusinessProfile(symbol) };
+    const root = getStockReadingPage({ kind: 'stock', id: symbol }, { symbol, profile })!;
+    const overview = renderToStaticMarkup(<StockReadingContext.Provider value={{ root, href: ref => '/read/' + ref.id, open: () => {} }}>
+      <StockCompanyOverview symbol={symbol} name="주성엔지니어링" profile={profile} />
+    </StockReadingContext.Provider>);
+    const intro = renderToStaticMarkup(<StockDetailIntroduction symbol={symbol} profile={profile} isFund={false} onOpen={() => {}} />);
+    expect(intro).toContain('웨이퍼에 얇은 막을 입히는 장비');
+    expect(intro).toContain('장비가 하는 일');
+    expect(overview).not.toContain('웨이퍼에 얇은 막을 입히는 장비');
+    expect(overview).toContain('증착 단면도');
+    expect(overview).toContain(JUSUNG_PRODUCT_URL);
+    expect(overview).toContain(JUSUNG_REPORT_URL);
+    const next = ['atomic-layer-deposition', 'equipment-orders'];
+    expect(root.links.slice(0, 2).map(link => link.ref.id)).toEqual(next);
+    for (const id of next) {
+      expect(overview).toContain(`data-reader-place="company:${id}"`);
+      const topic = getStockReadingPage({ kind: 'topic', id }, { symbol, profile })!;
+      expect(topic.links.length).toBeGreaterThanOrEqual(2);
+      expect(topic.sources[0].url).toMatch(/^https:/);
+    }
+    expect(overview.indexOf(JUSUNG_PRODUCT_URL)).toBeLessThan(overview.indexOf('data-reader-place'));
+    expect(overview).not.toMatch(/블룸에너지|제너럴 일렉트릭|장비 사진/);
+  });
+  it('only shows reviewed equipment when the listing and publication agree', () => {
+    expect(companyBusinessProfile('036930').level).toBe('detailed');
+    expect(companyBusinessProfile('036930.KS').level).toBe('missing');
+    expect(companyBusinessProfile('036930', {
+      symbol: '036930.KS', name: '다른 상장', status: 'not-covered', checkedAt: '2026-12-01',
+    }).level).toBe('missing');
+    const profile: SectorProfile = { business: { symbol: '036930.KQ', origin: 'engine', level: 'missing', sources: [], availability: 'rechecking' } };
+    expect(renderToStaticMarkup(<StockDetailIntroduction symbol="036930.KQ" profile={profile} isFund={false} onOpen={() => {}} />)).toBe('');
+    const html = renderToStaticMarkup(<StockCompanyOverview symbol="036930.KQ" name="주성엔지니어링" profile={profile} />);
+    expect(html).toContain('근거를 다시 확인');
+    expect(html).not.toMatch(/원자층|증착 단면도|jusung\.com/);
+  });
   it.each(['005930', '005930.KS'])('continues the quote into a sourced business comparison for %s', symbol => {
     const context = { symbol, name: '삼성전자' };
     const root = getStockReadingPage({ kind: 'stock', id: symbol }, context)!;
@@ -44,6 +99,10 @@ describe('company-first reading', () => {
     const intro = renderToStaticMarkup(<StockDetailIntroduction symbol="123455.KQ" profile={profile} isFund={false} />);
     const overview = renderToStaticMarkup(<StockCompanyOverview symbol="123455.KQ" profile={profile} name="테스트" />);
     expect(intro).toBe('');
+    const card = renderToStaticMarkup(<StockDetailIntroduction symbol="123455.KQ" profile={profile} isFund={false} onOpen={() => {}} />);
+    expect(card).toContain('거래소 등록 제품');
+    expect(card).toContain('온도 센서');
+    expect(card).toContain('등록 정보 보기');
     expect(overview).toContain('온도 센서');
     expect(overview).toContain('한국거래소');
   });
