@@ -1,0 +1,205 @@
+/* One small scene per real server stage. The resting styles are the meaningful pose;
+   motion only runs when the reader allows it. Paper stays paper-coloured in both themes. */
+.scene {
+  --paper:#fffdf8; --paper-shade:#ece4d4; --edge:#b8aa90; --rule:#d8cfbf; --ink:#5f5040;
+  --leaf:#6c9a3b; --chart:#5d8c86; --lens:rgb(205 229 238 / 62%);
+  --folder:#eccb80; --folder-front:#f4d993; --folder-edge:#c7a35a; --board:#dcbf92; --board-edge:#b8966a;
+  display:inline-flex; flex-shrink:0;
+}
+:global(.dark) .scene { --paper:#f1ece2; --paper-shade:#ddd4c2; --edge:#a3977f; --rule:#c9bfac; --ink:#9a8670; }
+.scene svg { width:100%; height:100%; overflow:visible; }
+.shadow { fill:var(--text-tertiary); opacity:.14; }
+
+.paper { fill:var(--paper); stroke:var(--edge); stroke-width:14; stroke-linejoin:round; }
+.paperShade { fill:var(--paper-shade); stroke:var(--edge); stroke-width:14; stroke-linejoin:round; }
+.fold { fill:none; stroke:var(--edge); stroke-width:10; stroke-linecap:round; }
+.line { fill:none; stroke:var(--rule); stroke-width:22; stroke-linecap:round; }
+.chart { fill:none; stroke:var(--chart); stroke-width:24; stroke-linecap:round; stroke-linejoin:round; }
+.lens { fill:var(--lens); stroke:var(--ink); stroke-width:28; }
+.handle { fill:none; stroke:var(--ink); stroke-width:46; stroke-linecap:round; }
+.headline { fill:var(--ink); opacity:.72; }
+.picture { fill:var(--rule); }
+.folderBack { fill:var(--folder); stroke:var(--folder-edge); stroke-width:12; stroke-linejoin:round; }
+.folderFront { fill:var(--folder-front); stroke:var(--folder-edge); stroke-width:12; stroke-linejoin:round; }
+.plus circle { fill:var(--leaf); }
+.plus path { fill:none; stroke:#fff; stroke-width:16; stroke-linecap:round; }
+.board { fill:var(--board); stroke:var(--board-edge); stroke-width:12; }
+.clip { fill:var(--ink); }
+.box { fill:none; stroke:var(--edge); stroke-width:10; }
+.check { fill:none; stroke:var(--leaf); stroke-width:24; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:1; stroke-dashoffset:0; }
+.impact { fill:none; stroke:var(--ink); stroke-width:14; stroke-linecap:round; opacity:0; }
+
+/* Sprout parts. Origins are in the portrait's own units. */
+.worry,.brows { opacity:0; }
+.actor { transform-origin:640px 1100px; }
+.leftLeaf { transform-origin:665px 475px; }
+.rightLeaf { transform-origin:680px 470px; }
+.leftEye { transform-origin:551px 761px; }
+.rightEye { transform-origin:781px 761px; }
+.props,.plane,.magnifier,.newspaper,.cardOne,.cardTwo,.foundCard,.plus,.stack,.sheetOne,.sheetTwo,.sheetThree { transform-box:fill-box; transform-origin:center; }
+.turningPage { transform-box:fill-box; transform-origin:0 50%; opacity:0; }
+
+/* Resting poses: where each prop ends up and where Joobi looks. */
+.plane { transform:translate(1010px,760px) rotate(-14deg); }
+.magnifier { transform:translate(690px,1032px); }
+.newspaper { transform:rotate(-3deg); }
+.foundCard { transform:translate(270px,-235px) rotate(8deg); }
+.plus { transform:translate(840px,960px); }
+.sheetOne { transform:translate(14px,16px); }
+.sheetTwo { transform:translate(7px,8px); }
+.scene[data-stage='checking'] .face { transform:translate(22px,-8px); }
+.scene[data-stage='sources'] .face { transform:translate(4px,12px); }
+.scene[data-stage='articles'] .face { transform:translate(-6px,14px); }
+.scene[data-stage='supplement'] .face { transform:translate(24px,-2px); }
+.scene[data-stage='writing'] .face { transform:translate(0,18px); }
+.scene[data-stage='validating'] .face { transform:translate(-10px,12px); }
+
+@media (prefers-reduced-motion:no-preference) {
+  .props { animation:propIn 280ms ease-out both; }
+  .leftEye,.rightEye { animation:blink 4.6s ease-in-out infinite; }
+
+  /* 질문을 보낼 준비 — the plane leaves, Joobi follows it with a flick of the leaf. */
+  .scene[data-stage='checking'] .plane { animation:planeFly 1.8s ease-in-out infinite; }
+  .scene[data-stage='checking'] .face { animation:gazePlane 1.8s ease-in-out infinite; }
+  .scene[data-stage='checking'] .rightLeaf { animation:toss 1.8s ease-in-out infinite; }
+
+  /* 자료 확인 — the magnifier sweeps the card and the eyes go with it. */
+  .scene[data-stage='sources'] .magnifier { animation:sweep 3.2s ease-in-out infinite; }
+  .scene[data-stage='sources'] .face { animation:gazeSweep 3.2s ease-in-out infinite; }
+  .scene[data-stage='sources'] .actor { animation:lean 3.2s ease-in-out infinite; }
+
+  /* 보도 읽기 — three lines read left to right, then a page turns. */
+  .scene[data-stage='articles'] .face { animation:readLines 4.8s ease-in-out infinite; }
+  .scene[data-stage='articles'] .turningPage { animation:turnPage 4.8s ease-in-out infinite; }
+  .scene[data-stage='articles'] .newspaper { animation:holdPaper 4.8s ease-in-out infinite; }
+
+  /* 배경 더 찾기 — two cards flick up, the third one comes out with a plus. */
+  .scene[data-stage='supplement'] .cardOne { animation:flickOne 3.4s ease-in-out infinite; }
+  .scene[data-stage='supplement'] .cardTwo { animation:flickTwo 3.4s ease-in-out infinite; }
+  .scene[data-stage='supplement'] .foundCard { animation:found 3.4s ease-in-out infinite; }
+  .scene[data-stage='supplement'] .plus { animation:plusPop 3.4s ease-out infinite; }
+  .scene[data-stage='supplement'] .face { animation:gazeFolder 3.4s ease-in-out infinite; }
+  .scene[data-stage='supplement'] .actor { animation:peek 3.4s ease-in-out infinite; }
+
+  /* 설명을 정리 — loose sheets arrive, two taps square them up, the neat pile is set aside. */
+  .scene[data-stage='writing'] .stack { animation:stackTap 3.6s ease-in-out infinite; }
+  .scene[data-stage='writing'] .sheetOne { animation:sheetOne 3.6s ease-in-out infinite; }
+  .scene[data-stage='writing'] .sheetTwo { animation:sheetTwo 3.6s ease-in-out infinite; }
+  .scene[data-stage='writing'] .sheetThree { animation:sheetThree 3.6s ease-in-out infinite; }
+  .scene[data-stage='writing'] .impact { animation:impact 3.6s linear infinite; }
+  .scene[data-stage='writing'] .actor { animation:tapBody 3.6s ease-in-out infinite; }
+  .scene[data-stage='writing'] .leftLeaf { animation:tapLeft 3.6s ease-in-out infinite; }
+  .scene[data-stage='writing'] .rightLeaf { animation:tapRight 3.6s ease-in-out infinite; }
+  .scene[data-stage='writing'] .face { animation:gazeStack 3.6s ease-in-out infinite; }
+
+  /* 답변과 근거 확인 — a check on each row and a small nod with it. */
+  .scene[data-stage='validating'] .check[data-row='0'] { animation:checkOne 3.6s ease-out infinite; }
+  .scene[data-stage='validating'] .check[data-row='1'] { animation:checkTwo 3.6s ease-out infinite; }
+  .scene[data-stage='validating'] .check[data-row='2'] { animation:checkThree 3.6s ease-out infinite; }
+  .scene[data-stage='validating'] .actor { animation:nod 3.6s ease-in-out infinite; }
+  .scene[data-stage='validating'] .face { animation:gazeRows 3.6s ease-in-out infinite; }
+}
+
+@keyframes propIn { from { opacity:0; transform:scale(.88); } to { opacity:1; transform:scale(1); } }
+@keyframes blink { 0%,44%,50%,100% { transform:scaleY(1); } 47% { transform:scaleY(.1); } }
+
+@keyframes planeFly {
+  0% { transform:translate(820px,1000px) rotate(-6deg) scale(.7); opacity:0; }
+  15% { opacity:1; }
+  55% { transform:translate(1010px,760px) rotate(-14deg) scale(1); opacity:1; }
+  100% { transform:translate(1190px,500px) rotate(-24deg) scale(.8); opacity:0; }
+}
+@keyframes gazePlane { 0% { transform:translate(8px,10px); } 55% { transform:translate(22px,-6px); } 100% { transform:translate(26px,-14px); } }
+@keyframes toss { 0%,45%,100% { transform:rotate(0); } 10% { transform:rotate(-10deg); } 25% { transform:rotate(14deg); } }
+
+@keyframes sweep { 0%,100% { transform:translate(540px,1045px); } 45%,55% { transform:translate(830px,1020px); } }
+@keyframes gazeSweep { 0%,100% { transform:translate(-22px,12px); } 45%,55% { transform:translate(22px,10px); } }
+@keyframes lean { 0%,100% { transform:rotate(-2deg); } 45%,55% { transform:rotate(2deg); } }
+
+@keyframes readLines {
+  0% { transform:translate(-24px,8px); } 18% { transform:translate(16px,8px); }
+  20% { transform:translate(-24px,14px); } 38% { transform:translate(16px,14px); }
+  40% { transform:translate(-24px,20px); } 58% { transform:translate(16px,20px); }
+  68%,92% { transform:translate(12px,10px); } 100% { transform:translate(-24px,8px); }
+}
+@keyframes turnPage {
+  0%,66% { opacity:0; transform:scaleX(1); }
+  70% { opacity:1; transform:scaleX(1); }
+  82% { opacity:1; transform:scaleX(.05); }
+  94% { opacity:1; transform:scaleX(-1); }
+  100% { opacity:0; transform:scaleX(-1); }
+}
+@keyframes holdPaper { 0%,60%,100% { transform:rotate(-3deg); } 80% { transform:rotate(-1deg) translateY(-8px); } }
+
+@keyframes flickOne { 0%,24%,100% { transform:translateY(0); } 10% { transform:translateY(-80px); } }
+@keyframes flickTwo { 0%,20%,46%,100% { transform:translateY(0); } 32% { transform:translateY(-80px); } }
+@keyframes found {
+  0%,46% { transform:translate(0,0) rotate(0); opacity:1; }
+  58% { transform:translate(40px,-170px) rotate(4deg); }
+  70%,90% { transform:translate(270px,-235px) rotate(8deg); opacity:1; }
+  96% { transform:translate(270px,-235px) rotate(8deg); opacity:0; }
+  97% { transform:translate(0,0) rotate(0); opacity:0; }
+  100% { transform:translate(0,0) rotate(0); opacity:1; }
+}
+@keyframes plusPop {
+  0%,62% { transform:translate(840px,960px) scale(0); }
+  70% { transform:translate(840px,960px) scale(1.25); }
+  76%,100% { transform:translate(840px,960px) scale(1); }
+}
+@keyframes gazeFolder { 0%,50%,100% { transform:translate(2px,22px); } 70%,90% { transform:translate(24px,-2px); } }
+@keyframes peek { 0%,50%,100% { transform:translateY(8px) rotate(2deg); } 70%,90% { transform:translateY(0) rotate(0); } }
+
+@keyframes stackTap {
+  0%,30%,38%,50%,100% { transform:translateY(0); }
+  34% { transform:translateY(-44px); }
+  45% { transform:translateY(-36px); }
+}
+@keyframes sheetOne {
+  0% { transform:translate(-280px,-60px) rotate(-30deg); opacity:0; }
+  14%,30% { transform:translate(-90px,-14px) rotate(-14deg); opacity:1; }
+  38% { transform:translate(-30px,6px) rotate(-6deg); }
+  50%,82% { transform:translate(14px,16px) rotate(0); opacity:1; }
+  94% { transform:translate(170px,16px) rotate(0); opacity:0; }
+  100% { transform:translate(-280px,-60px) rotate(-30deg); opacity:0; }
+}
+@keyframes sheetTwo {
+  0% { transform:translate(280px,-90px) rotate(26deg); opacity:0; }
+  18%,30% { transform:translate(95px,-26px) rotate(12deg); opacity:1; }
+  38% { transform:translate(36px,0) rotate(5deg); }
+  50%,82% { transform:translate(7px,8px) rotate(0); opacity:1; }
+  94% { transform:translate(163px,8px) rotate(0); opacity:0; }
+  100% { transform:translate(280px,-90px) rotate(26deg); opacity:0; }
+}
+@keyframes sheetThree {
+  0% { transform:translate(-30px,-260px) rotate(-12deg); opacity:0; }
+  22%,30% { transform:translate(-24px,-40px) rotate(-7deg); opacity:1; }
+  38% { transform:translate(-8px,-8px) rotate(-2deg); }
+  50%,82% { transform:translate(0,0) rotate(0); opacity:1; }
+  94% { transform:translate(156px,0) rotate(0); opacity:0; }
+  100% { transform:translate(-30px,-260px) rotate(-12deg); opacity:0; }
+}
+@keyframes impact { 0%,37%,43%,49%,55%,100% { opacity:0; } 38%,41%,50%,53% { opacity:1; } }
+@keyframes tapBody {
+  0%,30%,42%,55%,100% { transform:translateY(0) scale(1); }
+  34% { transform:translateY(-10px); }
+  38%,50% { transform:scale(1.03,.96); }
+  45% { transform:translateY(-8px); }
+}
+@keyframes tapLeft { 0%,30%,56%,100% { transform:rotate(0); } 34%,45% { transform:rotate(-12deg); } 38%,50% { transform:rotate(8deg); } }
+@keyframes tapRight { 0%,30%,56%,100% { transform:rotate(0); } 34%,45% { transform:rotate(14deg); } 38%,50% { transform:rotate(-8deg); } }
+@keyframes gazeStack {
+  0% { transform:translate(-14px,10px); } 22% { transform:translate(10px,6px); }
+  30%,82% { transform:translate(0,18px); } 92% { transform:translate(22px,16px); } 100% { transform:translate(-14px,10px); }
+}
+
+@keyframes checkOne { 0%,6% { stroke-dashoffset:1; opacity:1; } 14%,84% { stroke-dashoffset:0; opacity:1; } 94%,100% { stroke-dashoffset:0; opacity:0; } }
+@keyframes checkTwo { 0%,28% { stroke-dashoffset:1; opacity:1; } 36%,84% { stroke-dashoffset:0; opacity:1; } 94%,100% { stroke-dashoffset:0; opacity:0; } }
+@keyframes checkThree { 0%,50% { stroke-dashoffset:1; opacity:1; } 58%,84% { stroke-dashoffset:0; opacity:1; } 94%,100% { stroke-dashoffset:0; opacity:0; } }
+@keyframes nod {
+  0%,10%,18%,32%,40%,54%,62%,100% { transform:rotate(0) translateY(0); }
+  14%,36%,58% { transform:rotate(3deg) translateY(8px); }
+}
+@keyframes gazeRows {
+  0%,14% { transform:translate(-12px,6px); } 22%,36% { transform:translate(-12px,10px); }
+  44%,58% { transform:translate(-12px,14px); } 70%,100% { transform:translate(0,4px); }
+}

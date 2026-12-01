@@ -1,6 +1,6 @@
 .section { color: var(--text-primary); }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-.header h1 { margin: 0 0 6px; font-size: 22px; font-weight: 750; letter-spacing: -.6px; }
+.header h1 { margin: 0 0 6px; font-family:var(--font-title);font-size:var(--type-page-size);font-weight:var(--type-page-weight);letter-spacing:var(--type-page-tracking);line-height:var(--type-page-leading);text-decoration-line:underline;text-decoration-color:var(--title-marker);text-decoration-thickness:var(--title-marker-thickness);text-underline-offset:var(--title-marker-offset);text-decoration-skip-ink:none; }
 .header p, .coverage p { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
 .refresh { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border: 1px solid var(--border-light); border-radius: 12px; background: var(--surface); color: var(--text-primary); cursor: pointer; }
 .tabs { display: flex; gap: 20px; overflow-x: auto; margin-bottom: 18px; border-bottom: 1px solid var(--border-light); }

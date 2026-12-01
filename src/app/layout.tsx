@@ -15,6 +15,16 @@ const joobiWordmark = localFont({
   adjustFontFallback: false,
 });
 
+// Page titles: a subset of Sunflower Bold holding only title glyphs (scripts/subset-title-font.mjs).
+const joobiTitle = localFont({
+  src: '../../public/fonts/brand/joobi-title-sunflower-bold.woff',
+  weight: '700',
+  variable: '--font-title-face',
+  display: 'swap',
+  fallback: ['Pretendard Variable', 'Pretendard', 'sans-serif'],
+  adjustFontFallback: false,
+});
+
 export const metadata: Metadata = {
   metadataBase: new URL('https://joobi.kr'),
   title: '주비 | 내 주식 비서',
@@ -40,7 +50,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko" className={cn("h-full antialiased", "font-sans", joobiWordmark.variable)} style={{ colorScheme: 'light' }}>
+    <html lang="ko" className={cn("h-full antialiased", "font-sans", joobiWordmark.variable, joobiTitle.variable)} style={{ colorScheme: 'light' }}>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <link rel="manifest" href="/manifest.json" />

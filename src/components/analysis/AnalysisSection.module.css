@@ -1,6 +1,6 @@
 .root { max-width:880px;margin:0 auto;color:var(--text-primary);min-width:0; }
 .header { margin:4px 0 28px; }
-.header h1 { font-size:26px;font-weight:800;letter-spacing:-.035em;margin:6px 0 10px;outline:none; }
+.header h1 { font-family:var(--font-title);font-size:var(--type-page-size);font-weight:var(--type-page-weight);letter-spacing:var(--type-page-tracking);line-height:var(--type-page-leading);text-decoration-line:underline;text-decoration-color:var(--title-marker);text-decoration-thickness:var(--title-marker-thickness);text-underline-offset:var(--title-marker-offset);text-decoration-skip-ink:none;margin:6px 0 10px;outline:none; }
 .header>p { color:var(--text-body);font-size:14px;line-height:1.7;word-break:keep-all;overflow-wrap:anywhere; }
 .header .eyebrow { color:var(--text-secondary);font-size:12px; }
 .back { display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--text-body);font-size:13px;margin-bottom:12px;cursor:pointer; }

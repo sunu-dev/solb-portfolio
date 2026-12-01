@@ -1,7 +1,7 @@
 .summary { margin-bottom:28px;background:var(--surface);color:var(--text-primary);border-bottom:1px solid var(--border-light); }
 .hero { position:relative;padding:0 0 20px; }
 .toolbar { display:flex;align-items:center;gap:16px; }
-.title { margin:0;color:var(--text-primary);font-size:var(--type-page-size);font-weight:650;line-height:1.4;letter-spacing:-.035em; }
+.title { margin:0;color:var(--text-primary);font-family:var(--font-title);font-size:var(--type-page-size);font-weight:var(--type-page-weight);letter-spacing:var(--type-page-tracking);line-height:var(--type-page-leading);text-decoration-line:underline;text-decoration-color:var(--title-marker);text-decoration-thickness:var(--title-marker-thickness);text-underline-offset:var(--title-marker-offset);text-decoration-skip-ink:none; }
 .greeting { margin:8px 0 0;color:var(--text-body);font-size:14px;line-height:1.7;word-break:keep-all; }
 .valuation { display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:20px; }
 .asset { min-width:0; }

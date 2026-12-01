@@ -14,13 +14,15 @@
 
 | 역할 | 기준 | 사용 |
 | --- | --- | --- |
-| 페이지 제목 | 24px / 650 | `pageTitle` |
+| 페이지 제목 | Sunflower Bold 27px / 700, 자간 -3%, 노란 형광펜 밑줄 (`--font-title`, `--type-page-*`, `--title-marker*`) | `pageTitle` 및 내 투자·리포트·분석·소식·설정·초대 제목 |
 | 읽기 섹션 제목 | 20px / 650 | ReadingUI `sectionTitle` |
 | 설정·카드 그룹 제목 | 16px / 650 | `groupTitle` |
 | 본문 | 15px | `--type-body-size` |
 | 버튼·탭·펼치기 | 14px / 550 / 줄높이 1.6 | AppUI 동작 또는 ReadingUI `disclosure` |
 | 날짜·출처·보조 설명 | 12px | `--type-caption-size` |
 | 입력값 | 16px | `field`; 모바일 입력 확대 방지 |
+
+페이지 제목은 로고·채팅 머리글의 '주비'와 같은 Sunflower Bold를 쓴다(2026-12-01). 운영에는 제목에 쓰이는 글자만 담은 서브셋 `public/fonts/brand/joobi-title-sunflower-bold.woff`(약 12KB)만 싣는다. 제목 문구를 바꾸거나 새 페이지 제목을 만들면 `node scripts/subset-title-font.mjs <Sunflower-Bold.ttf>`로 다시 만든다. 글자 목록은 `scripts/page-title-text.mjs`가 소스에서 모으며, 데이터에서 고르는 제목은 그 출처를 등록해야 한다. `pageTitleFont.test.ts`가 빠진 글자·미등록 동적 제목·다른 글꼴의 제목 규칙을 막는다. 본문·숫자·버튼은 계속 `--font-ui`를 쓴다. 제목 글자 아래 절반에는 브랜드 노랑(`--brand-highlight`)을 반투명하게 깐 형광펜을 두껍고 위로 당긴 밑줄로 그린다. 줄이 바뀌면 줄마다 글자 길이만큼 칠해지고, 다크 모드는 더 옅다. 형광펜은 페이지 제목에만 쓰고 본문 강조에는 쓰지 않는다.
 
 일반 동작·탭·필드는 최소 높이48px, 아이콘 동작은44×44px를 확보한다. 모서리는8px, 키보드 초점은 공통 외곽선으로 표현한다. 모바일에서도 역할별 글자 크기를 줄이지 않는다. 긴 라벨과 설명은 줄바꿈한다.
 

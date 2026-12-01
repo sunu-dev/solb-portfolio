@@ -1,6 +1,6 @@
 .empty { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:28px 40px; margin:0; padding:16px 0 8px; color:var(--text-primary); text-align:left; }
 .intro { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:16px; }
-.intro h1 { margin:0; font-size:var(--type-page-size); font-weight:650; letter-spacing:-.035em; line-height:1.4; }
+.intro h1 { margin:0; font-family:var(--font-title);font-size:var(--type-page-size);font-weight:var(--type-page-weight);letter-spacing:var(--type-page-tracking);line-height:var(--type-page-leading);text-decoration-line:underline;text-decoration-color:var(--title-marker);text-decoration-thickness:var(--title-marker-thickness);text-underline-offset:var(--title-marker-offset);text-decoration-skip-ink:none; }
 .eyebrow { margin:8px 0 0; color:var(--text-secondary); font-size:var(--type-body-size); line-height:1.6; }
 .marketContext { grid-column:1/-1; color:var(--text-secondary); font-size:var(--type-caption-size); }
 .empty .search { grid-column:1/-1; justify-content:flex-start; gap:12px; min-height:56px; padding:14px 18px; background:var(--bg-subtle); border-color:transparent; text-align:left; }

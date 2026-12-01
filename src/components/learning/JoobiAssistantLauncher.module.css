@@ -9,20 +9,15 @@
 .inline { flex-shrink:0; min-height:44px; min-width:44px; gap:5px; padding:4px 8px; border:0; border-radius:8px; background:transparent; }
 .inline .label strong { font-size:13px; font-weight:600; }
 .inline .label > span:not(:global(.sr-only)) { max-width:16ch; font-size:11px; }
-.iconOnly { flex-shrink:0; width:44px; height:44px; min-height:44px; padding:7px; gap:8px; overflow:hidden; border-radius:12px; transition:width 160ms ease,background-color 160ms ease; }
+.iconOnly { position:relative; flex-shrink:0; justify-content:center; width:44px; height:44px; min-height:44px; padding:3px; overflow:visible; border-radius:12px; }
 .iconOnly > :first-child { flex-shrink:0; }
-.iconOnly .label { flex-shrink:0; opacity:0; white-space:nowrap; transition:opacity 120ms ease; }
-.iconOnly .label strong { font-size:13px; font-weight:600; }
+/* The name floats to the left over the empty title row, so the book next to it never moves. */
+.iconOnly .label { position:absolute; top:50%; right:calc(100% + 2px); z-index:2; padding:6px 10px; border:1px solid var(--border-light); border-radius:8px; background:var(--surface); box-shadow:var(--shadow-md); opacity:0; pointer-events:none; transform:translateY(-50%); white-space:nowrap; transition:opacity 120ms ease; }
+.iconOnly .label strong { font-size:13px; font-weight:600; line-height:1.4; }
 .iconOnly .label > span { display:none; }
-@media(min-width:900px) {
- .iconOnly:focus-visible { width:176px; }
- .iconOnly:focus-visible .label { opacity:1; }
-}
-@media(min-width:900px) and (hover:hover) and (pointer:fine) {
- .iconOnly:hover { width:176px; }
- .iconOnly:hover .label { opacity:1; }
-}
-@media(prefers-reduced-motion:reduce) { .iconOnly,.iconOnly .label { transition:none; } }
+.iconOnly:focus-visible .label { opacity:1; }
+@media(hover:hover) and (pointer:fine) { .iconOnly:hover .label { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .iconOnly .label { transition:none; } }
 .overlay { position:fixed; inset-inline:0; top:var(--modal-viewport-top,0px); height:var(--modal-viewport-height,100dvh); box-sizing:border-box; overflow:hidden; overscroll-behavior:none; z-index:90; display:flex; justify-content:flex-end; align-items:flex-end; padding:24px; background:rgb(0 0 0 / 22%); }
 .dialog { display:flex; flex-direction:column; width:min(560px,100%); height:min(820px,100%); min-height:0; container:joobi-chat / size; background:var(--surface); color:var(--text-primary); border:1px solid var(--border-light); border-radius:24px; overflow:hidden; box-shadow:var(--shadow-lg); }
 .body { display:flex; flex:1; min-height:0; overflow:hidden; }

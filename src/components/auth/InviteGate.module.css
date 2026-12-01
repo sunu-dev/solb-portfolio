@@ -1,7 +1,7 @@
 .page { min-height: 100dvh; display: grid; place-items: center; padding: 32px 20px; background: var(--bg-subtle, #f2f4f6); color: var(--text-primary, #191f28); }
 .card { width: min(100%, 440px); padding: 32px; background: var(--surface, #fff); border: 1px solid var(--border-light, #e5e8eb); border-radius: 16px; }
 .icon { display: grid; place-items: center; margin: 28px 0 20px; width: 48px; height: 48px; border-radius: 15px; background: var(--bg-subtle, #f2f4f6); }
-.card h1 { margin: 0 0 12px; font-size: var(--type-page-size); font-weight: 650; line-height: 1.4; letter-spacing: -.035em; word-break: keep-all; }
+.card h1 { margin: 0 0 12px; font-family:var(--font-title);font-size:var(--type-page-size);font-weight:var(--type-page-weight);letter-spacing:var(--type-page-tracking);line-height:var(--type-page-leading);text-decoration-line:underline;text-decoration-color:var(--title-marker);text-decoration-thickness:var(--title-marker-thickness);text-underline-offset:var(--title-marker-offset);text-decoration-skip-ink:none; word-break: keep-all; }
 .intro { margin: 0 0 28px; font-size: 14px; line-height: 1.8; color: var(--text-secondary, #4e5968); word-break: keep-all; }
 .label { display: block; margin-bottom: 9px; font-size: 14px; font-weight: 700; }.input::placeholder { font-size: 14px; color: var(--text-secondary, #4e5968); }
 .input[aria-invalid='true'] { border-color: var(--color-danger, #ef4452); }

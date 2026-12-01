@@ -39,7 +39,8 @@
 .field[aria-invalid='true'] { border-color:var(--color-danger); }
 :root .tab { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:var(--control-height); padding:12px 14px; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; color:var(--text-secondary); font-family:var(--font-ui); font-size:var(--type-label-size); font-weight:var(--type-label-weight); line-height:1.6; white-space:nowrap; cursor:pointer; }
 :root .tab[aria-pressed='true'], :root .tab[aria-selected='true'], :root .tab[data-active] { border-bottom-color:var(--text-primary); color:var(--text-primary); font-weight:650; }
-.pageTitle { margin:0; font-size:var(--type-page-size); font-weight:650; line-height:1.4; letter-spacing:-.035em; color:var(--text-primary); }
+/* Page titles use the brand title face (Sunflower Bold subset, same as the 주비 logo). Glyphs: scripts/page-title-text.mjs. */
+.pageTitle { margin:0; font-family:var(--font-title);font-size:var(--type-page-size);font-weight:var(--type-page-weight);letter-spacing:var(--type-page-tracking);line-height:var(--type-page-leading);text-decoration-line:underline;text-decoration-color:var(--title-marker);text-decoration-thickness:var(--title-marker-thickness);text-underline-offset:var(--title-marker-offset);text-decoration-skip-ink:none; color:var(--text-primary); }
 .groupTitle { margin:0; font-size:var(--type-group-size); font-weight:650; line-height:1.5; letter-spacing:-.025em; color:var(--text-primary); }
 .segments { display:flex;align-items:center;width:fit-content;max-width:100%;gap:2px;padding:3px;border-radius:10px;background:var(--bg-subtle); }
 .segment { composes:button;padding:8px 16px;background:transparent;color:var(--text-secondary);border-radius:7px; }

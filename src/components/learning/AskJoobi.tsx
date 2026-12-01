@@ -16,7 +16,7 @@ import type { ConversationContext } from '@/lib/joobiConversation';
 import { usePersonalDictionary } from './PersonalLearningProvider';
 import JoobiAvatar from './JoobiAvatar';
 import PriceStrip from './JoobiPriceStrip';
-import { JOOBI_STAGE_REACTIONS } from '@/lib/joobiReactions';
+import JoobiStageScene from './JoobiStageScene';
 import AnswerFeedback, { SharedAnswerCases } from './AnswerFeedback';
 import chat from './JoobiChat.module.css';
 import reading from '@/components/ui/ReadingUI.module.css';
@@ -374,7 +374,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
       </div>}
     </div>}
     {!loading && failedQuestion && <div ref={pendingMessage}><p className={chat.userMessage}><span className="sr-only">답변을 받지 못한 질문: </span>{failedQuestion}</p><div className={chat.assistantLabel}><JoobiAvatar mood="retry" /><p className={chat.failedNote}>{stopped ? '중단한 질문' : '이 질문의 답변을 받지 못했어요.'}</p></div></div>}
-    {loading && <div ref={pendingMessage}><p className={chat.userMessage}><span className="sr-only">보낸 질문: </span>{pendingQuestion}</p><div className={`${chat.waiting}${pricePreview ? ` ${chat.waitingWithFacts}` : ''}`} role="status"><JoobiAvatar mood={JOOBI_STAGE_REACTIONS[stage]} /><span>{JOOBI_STAGES[stage]}</span><span className={chat.dots} aria-hidden="true"><i /><i /><i /></span></div>{pricePreview && <PriceStrip preview={pricePreview} />}</div>}
+    {loading && <div ref={pendingMessage}><p className={chat.userMessage}><span className="sr-only">보낸 질문: </span>{pendingQuestion}</p><div className={`${chat.waiting}${pricePreview ? ` ${chat.waitingWithFacts}` : ''}`} role="status"><JoobiStageScene stage={stage} /><span>{JOOBI_STAGES[stage]}</span><span className={chat.dots} aria-hidden="true"><i /><i /><i /></span></div>{pricePreview && <PriceStrip preview={pricePreview} />}</div>}
     {stopped && <p className={chat.footnote} role="status">답변 기다리기를 멈췄어요. 질문을 고쳐 다시 보낼 수 있어요. 이미 보낸 질문은 이용 횟수에 포함될 수 있어요.</p>}
     </div>
     </div>

@@ -13,6 +13,8 @@
   /* Shared UI typography: CSS modules, Tailwind and native controls use one family. */
   --font-ui: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
   --font-sans: var(--font-ui);
+  /* Page titles only: Sunflower Bold subset loaded in layout.tsx (--font-title-face). Body stays on --font-ui. */
+  --font-title: var(--font-title-face, var(--font-ui));
   --type-section-size: 20px;
   --type-section-weight: 650;
   --type-label-size: 14px;
@@ -22,7 +24,15 @@
   --control-height: 48px;
   --control-radius: 8px;
   --type-display-size: clamp(32px, 4vw, 36px);
-  --type-page-size: 24px;
+  --type-page-size: 27px;
+  --type-page-weight: 700;
+  --type-page-tracking: -.03em;
+  --type-page-leading: 1.3;
+  /* Page titles carry a yellow highlighter stroke behind the lower half of the letters (2026-12-01).
+     Drawn as a thick underline so it follows each wrapped line; where an offset is ignored it stays a soft underline. */
+  --title-marker: rgba(244, 205, 88, 0.6);
+  --title-marker-thickness: .36em;
+  --title-marker-offset: -.22em;
   --type-group-size: 16px;
   --switch-off-bg: var(--border-strong);
   --reading-control-height: var(--control-height);
@@ -468,6 +478,7 @@ code, pre, kbd, samp, .font-mono {
 
 .dark {
   /* Custom dark tokens */
+  --title-marker: rgba(244, 205, 88, 0.32);
   --bg: #0F1117;
   --bg-white: #0F1117;
   --bg-subtle: #161822;

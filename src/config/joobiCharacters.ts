@@ -1,7 +1,8 @@
-/** Approved characters only. The full concept archive is kept under artifacts/. */
+/** Approved looks only. The assistant is always called 주비; `name` labels the look (새싹 주비, 강아지 주비).
+ *  The full concept archive is kept under artifacts/. */
 export const JOOBI_CHARACTERS = [
-  { id: 'sprout', name: '새싹', concept: 'F', image: '/illustrations/joobi/sprout-avatar-v1.png' },
-  { id: 'dog', name: '강아지', concept: 'D', image: '/illustrations/joobi/dog-avatar-v1.png' },
+  { id: 'sprout', name: '새싹 주비', concept: 'F', image: '/illustrations/joobi/sprout-avatar-v1.png' },
+  { id: 'dog', name: '강아지 주비', concept: 'D', image: '/illustrations/joobi/dog-avatar-v1.png' },
 ] as const;
 
 export type JoobiCharacter = (typeof JOOBI_CHARACTERS)[number]['id'];
