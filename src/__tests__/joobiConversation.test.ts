@@ -5,6 +5,18 @@ import { companyNewsIdentity } from '@/lib/companyNewsIdentity';
 
 const answer = (i: number): ConversationAnswer => ({ turnId: i, question: `질문 ${i}`, symbol: 'MU', currentStatus: `답변 ${i}`, keyAdvice: [], conclusion: { desc: '' } });
 describe('tab conversation ownership and continuity', () => {
+  it('reopens the most recently used stock or market in this owner’s tab and forgets removed turns', () => {
+    const store = createConversationStore();
+    store.update('MU:us:5d', () => ({ question: '이어서', answers: [] }));
+    const turn = { ...answer(0), historyId: 'test-turn' };
+    store.update('GENERAL:us:1m', () => ({ question: '', answers: [turn] }));
+    expect(store.recentContext()).toBe('GENERAL:us:1m');
+    expect(store.recentContext('MU')).toBe('MU:us:5d');
+    expect(store.recentContext('005930.KS')).toBeUndefined();
+    store.removeStored(turn.historyId);
+    expect(store.recentContext()).toBe('MU:us:5d');
+    store.clear(); expect(store.recentContext()).toBeUndefined();
+  });
   it('carries an unsent question to a selected stock without replacing its existing draft or copying history', () => {
     const store = createConversationStore();
     store.update('GENERAL:kr:1d', () => ({ question: '왜 떨어졌어?', answers: [answer(0)] }));

@@ -7,6 +7,10 @@ const s = (kind:SceneKind,unit:string,frames:SceneFrame[],caveat='이해를 위�
 const money = (frames:SceneFrame[], caveat?:string) => s('bars','만원',frames,caveat);
 const flow = (labels:string[],notes:string[]) => s('flow','단계',notes.map((note,i)=>f(labels[i],labels,labels.map((_,j)=>j<=i?1:0),note)),'구조를 단순하게 그렸어요. 실제 상품의 조건은 설명과 출처에서 확인해요.');
 export const DICTIONARY_SCENES:Record<string,DictionaryScene> = {
+ 'stock-market-stabilization-fund':flow(
+   ['출자 약정', '자금 납입', '지수 상품 매수'],
+   ['참여 기관들이 필요할 때 낼 금액을 미리 약속해요.', '약속한 범위에서 필요한 자금을 모아요.', '펀드가 시장을 대표하는 지수 상품을 사들이면 여러 종목에 걸쳐 매수 수요가 생겨요.'],
+ ),
  'stock-price':money([f('한 주 가격',['A회사 한 주','B회사 한 주'],[10,2],'한 주의 가격만으로 회사 전체 크기를 비교할 수 없어요.'),f('주식 수까지 비교',['A회사 전체','B회사 전체'],[100,200],'A는 10주, B는 100주라면 전체 주식의 시장가치는 B가 더 커요.')]),
  bond:flow(['돈을 빌려줌','약속한 이자','만기 상환'],['투자자가 발행자에게 돈을 빌려줘요.','약속된 조건에 따라 이자를 지급해요.','발행자가 약속을 지켜야 원금을 돌려받아요. 중도 매매가격은 달라질 수 있어요.']),
  interest:money([f('연 3%',['원금','1년 이자'],[100,3],'100만원 × 3% = 3만원'),f('연 5%',['원금','1년 이자'],[100,5],'같은 원금과 기간이면 이율이 높을수록 이자가 커져요.')],'1년 단리, 세금·수수료를 제외한 가상 예시예요.'),

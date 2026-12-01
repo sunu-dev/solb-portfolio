@@ -17,3 +17,20 @@ it('sends the expected owner for the server to reject a session change during a 
   await cloudHistory(db, 'alice').remove();
   expect(rpc).toHaveBeenCalledWith('delete_joobi_conversations', { p_owner:'alice', p_id:null });
 });
+it('reads only the newest live context for this owner and filters stock launches before the row limit', async () => {
+  const { db } = client();
+  const query = { select: vi.fn(), eq: vi.fn(), is: vi.fn(), order: vi.fn(), limit: vi.fn(), in: vi.fn(), abortSignal: vi.fn() };
+  for (const step of Object.values(query)) step.mockReturnValue(query);
+  query.abortSignal.mockResolvedValue({ data: [{ context: 'MU:us:5d' }], error: null });
+  db.from = vi.fn().mockReturnValue(query);
+  const adapter = cloudHistory(db, 'alice');
+  expect(await adapter.latestContext('MU')).toBe('MU:us:5d');
+  expect(query.select).toHaveBeenCalledWith('context');
+  expect(query.eq).toHaveBeenCalledWith('user_id', 'alice');
+  expect(query.is).toHaveBeenCalledWith('deleted_at', null);
+  expect(query.order).toHaveBeenCalledWith('seq', { ascending: false });
+  expect(query.limit).toHaveBeenCalledWith(1);
+  expect(query.in).toHaveBeenCalledWith('context', ['MU:kr:1d', 'MU:us:1d', 'MU:kr:5d', 'MU:us:5d', 'MU:kr:1m', 'MU:us:1m']);
+  query.in.mockClear(); query.abortSignal.mockResolvedValue({ data: [], error: null });
+  expect(await adapter.latestContext()).toBeNull(); expect(query.in).not.toHaveBeenCalled();
+});

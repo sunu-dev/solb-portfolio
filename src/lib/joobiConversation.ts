@@ -31,37 +31,61 @@ export interface Conversation { question: string; answers: ConversationAnswer[] 
 export const EMPTY_CONVERSATION: Conversation = { question: '', answers: [] };
 export const CONVERSATION_TURN_LIMIT = 20;
 
+export interface ConversationContext { symbol: string; market: 'kr' | 'us'; period: AssistantPeriod }
+export function parseConversationContext(key: string): ConversationContext | null {
+  const match = /^([^:\s]{1,40}):(kr|us):(1d|5d|1m)$/.exec(key);
+  return match ? { symbol: match[1], market: match[2] as 'kr' | 'us', period: match[3] as AssistantPeriod } : null;
+}
+
 /** Owned by one keyed account provider, never a server singleton or durable browser storage. */
 export function createConversationStore() {
   const threads = new Map<string, Conversation>();
+  const activity = new Set<string>();
+  const cleared = new Set<string>();
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach(listener => listener());
+  const touch = (key: string) => { activity.delete(key); activity.add(key); };
   return {
     get: (key: string) => threads.get(key) ?? EMPTY_CONVERSATION,
+    recentContext(symbol?: string) {
+      return [...activity].reverse().find(key => !symbol || parseConversationContext(key)?.symbol === symbol);
+    },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     copyDraft(from: string, to: string) {
       const draft = threads.get(from)?.question ?? '';
       const target = threads.get(to) ?? EMPTY_CONVERSATION;
       if (from === to || !draft || target.question) return;
-      threads.set(to, { ...target, question: draft }); emit();
+      threads.set(to, { ...target, question: draft }); touch(to); emit();
     },
     update(key: string, change: (previous: Conversation) => Conversation) {
       const next = change(threads.get(key) ?? EMPTY_CONVERSATION);
       threads.set(key, { question: next.question.slice(0, 600), answers: next.answers.slice(-CONVERSATION_TURN_LIMIT) });
+      if (next.answers.length || next.question || cleared.has(key)) touch(key);
+      else activity.delete(key);
       emit();
     },
     restore(key: string, answers: ConversationAnswer[]) {
+      if (cleared.has(key)) return;
       const current = threads.get(key) ?? EMPTY_CONVERSATION;
       const merged = new Map<string | number, ConversationAnswer>();
-      for (const a of [...answers, ...current.answers]) merged.set(a.historyId ?? a.turnId, a);
+      // Previously hydrated turns can be replaced by an authoritative read. Preserve in-tab changes.
+      for (const a of [...answers, ...(activity.has(key) ? current.answers : [])]) merged.set(a.historyId ?? a.turnId, a);
       const ordered = [...merged.values()].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
       threads.set(key, { ...current, answers: ordered.slice(-CONVERSATION_TURN_LIMIT) }); emit();
     },
     removeStored(id?: string) {
-      for (const [key, c] of threads) threads.set(key, { ...c, answers: id ? c.answers.filter(a => a.historyId !== id) : [] });
+      for (const [key, c] of threads) {
+        const answers = id ? c.answers.filter(a => a.historyId !== id) : [];
+        threads.set(key, { ...c, answers });
+        if (!answers.length && !c.question && !cleared.has(key)) activity.delete(key);
+      }
       emit();
     },
-    clear(key?: string) { if (key === undefined) threads.clear(); else threads.delete(key); emit(); },
+    clear(key?: string) {
+      if (key === undefined) { threads.clear(); activity.clear(); cleared.clear(); }
+      else { threads.delete(key); cleared.add(key); touch(key); }
+      emit();
+    },
   };
 }
 export type ConversationStore = ReturnType<typeof createConversationStore>;

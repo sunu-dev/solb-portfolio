@@ -10,6 +10,7 @@ export default function JoobiConversationProvider({ owner = 'guest', children }:
   const [archive, setArchive] = useState<HistoryStore | null>(null);
   useEffect(() => {
     const next = owner === 'guest' ? null : createHistoryStore({
+      latestContext: async (...args) => cloudHistory((await import('@/lib/supabase')).supabase, owner).latestContext(...args),
       read: async (...args) => cloudHistory((await import('@/lib/supabase')).supabase, owner).read(...args),
       write: async (...args) => cloudHistory((await import('@/lib/supabase')).supabase, owner).write(...args),
       remove: async (...args) => cloudHistory((await import('@/lib/supabase')).supabase, owner).remove(...args),
@@ -24,6 +25,20 @@ export default function JoobiConversationProvider({ owner = 'guest', children }:
 }
 const noopSubscribe = () => () => {};
 const emptyHistory = () => EMPTY_HISTORY;
+/** Resolve the entry once per opening so asynchronous history cannot change a conversation in use. */
+export function useConversationEntry(defaultKey: string, symbol: string | undefined, owner: string, useDefault: boolean) {
+  const context = useContext(Context);
+  const store = context?.store;
+  const archive = context?.archive;
+  const [key, setKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!archive) return;
+    let active = true;
+    void archive.resume(defaultKey, symbol, useDefault).then(next => { if (active) setKey(next); });
+    return () => { active = false; };
+  }, [archive, defaultKey, symbol, useDefault]);
+  return owner === 'guest' ? store?.recentContext(symbol) ?? defaultKey : key;
+}
 export function useConversationHistory() {
   const archive = useContext(Context)?.archive ?? null;
   const state = useSyncExternalStore(archive?.subscribe ?? noopSubscribe, archive?.getSnapshot ?? emptyHistory, emptyHistory);

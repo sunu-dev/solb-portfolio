@@ -1,6 +1,6 @@
 import type { HistoryAdapter } from './conversationHistoryCloud';
 import type { HistoryTurn } from './conversationHistory';
-import type { ConversationAnswer, ConversationStore } from './joobiConversation';
+import { parseConversationContext, type ConversationAnswer, type ConversationStore } from './joobiConversation';
 export interface HistoryState { rows: HistoryTurn[]; loading: boolean; cursor: number | null; error: string; pending: number; saving: boolean }
 export const EMPTY_HISTORY: HistoryState = { rows: [], loading: false, cursor: null, error: '', pending: 0, saving: false };
 /** Account-scoped. Queued writes never cross an account change, and restored rows are never re-saved. */
@@ -8,7 +8,8 @@ export function createHistoryStore(adapter: HistoryAdapter, conversations: Conve
   let state = EMPTY_HISTORY, alive = true, revision = 0;
   let tail: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>(), pending = new Map<string, { context: string; answer: ConversationAnswer }>();
-  const restored = new Map<string, Promise<void>>();
+  const restored = new Set<string>();
+  const restoring = new Map<string, Promise<void>>();
   const publish = (patch: Partial<HistoryState>) => { if (alive) { state = { ...state, ...patch }; listeners.forEach(fn => fn()); } };
   const enqueue = <T>(fn: () => Promise<T>): Promise<T | undefined> => {
     const next = tail.then(() => alive ? fn() : undefined);
@@ -37,20 +38,50 @@ export function createHistoryStore(adapter: HistoryAdapter, conversations: Conve
       void enqueue(savePending);
     },
     retry() { return enqueue(savePending); },
-    async restore(context: string) {
+    async resume(defaultKey: string, symbol?: string, useDefault = false) {
+      const version = revision;
+      let key = defaultKey;
+      try {
+        const local = useDefault ? defaultKey : conversations.recentContext(symbol);
+        if (local) {
+          key = local;
+          await api.restore(key);
+        } else {
+          const recent = await adapter.latestContext(symbol);
+          if (!alive || version !== revision) return defaultKey;
+          if (recent === null) {
+            conversations.restore(defaultKey, []);
+            restored.add(defaultKey);
+            return defaultKey;
+          }
+          const context = parseConversationContext(recent);
+          if (context && (!symbol || context.symbol === symbol)) key = recent;
+          await api.restore(key, true);
+        }
+      } catch {
+        if (alive && version === revision) publish({ error: '최근 대화를 불러오지 못했어요. 이전 대화에서 다시 확인해 주세요.' });
+      }
+      return alive && version === revision ? key : defaultKey;
+    },
+    async restore(context: string, refresh = false) {
       if (!alive) return;
-      if (restored.has(context)) return restored.get(context);
+      if (restoring.has(context)) return restoring.get(context);
+      if (restored.has(context) && !refresh) return;
       const version = revision;
       const task = (async () => {
         try {
           const { rows } = await adapter.read(undefined, context);
-          if (alive && version === revision) conversations.restore(context, rows.map(row => row.answer).reverse());
+          if (alive && version === revision) {
+            conversations.restore(context, rows.map(row => row.answer).reverse());
+            restored.add(context);
+          }
         } catch {
-          restored.delete(context);
           if (alive && version === revision) publish({ error: '이전 대화를 불러오지 못했어요. 이전 대화에서 다시 확인해 주세요.' });
+        } finally {
+          if (version === revision) restoring.delete(context);
         }
       })();
-      restored.set(context, task); return task;
+      restoring.set(context, task); return task;
     },
     async load(more = false) {
       if (!alive || state.loading || (more && state.cursor === null)) return;
@@ -69,7 +100,7 @@ export function createHistoryStore(adapter: HistoryAdapter, conversations: Conve
         try {
           await adapter.remove(id);
           if (!alive) return false;
-          revision++; restored.clear();
+          revision++; restored.clear(); restoring.clear();
           if (id) pending.delete(id); else pending.clear();
           conversations.removeStored(id);
           publish({ rows: id ? state.rows.filter(row => row.id !== id) : [], cursor: id ? state.cursor : null, pending: pending.size, error: '' });

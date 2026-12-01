@@ -12,6 +12,7 @@ import { usePortfolioStore } from '@/store/portfolioStore';
 import { ASSISTANT_INDUSTRIES, ASSISTANT_PERIOD_LABELS, ASSISTANT_PERIODS, INDUSTRY_TOPICS, type AssistantPeriod } from '@/lib/assistantEvidence';
 import { isSectorOutlookText } from '@/lib/assistantSectorOutlook';
 import { useJoobiConversation } from './JoobiConversationProvider';
+import type { ConversationContext } from '@/lib/joobiConversation';
 import { usePersonalDictionary } from './PersonalLearningProvider';
 import JoobiAvatar from './JoobiAvatar';
 import PriceStrip from './JoobiPriceStrip';
@@ -45,13 +46,16 @@ const samePricePreview = (a?: JoobiPricePreview | null, b?: JoobiPricePreview | 
   && a.otherWindow?.day === b.otherWindow?.day && a.otherWindow?.baselineDay === b.otherWindow?.baselineDay
   && a.otherWindow?.sessionState === b.otherWindow?.sessionState && a.otherWindow?.changePercent === b.otherWindow?.changePercent
   && a.prices.length === b.prices.length && a.prices.every((price, index) => price.symbol === b.prices[index].symbol && price.label === b.prices[index].label && price.changePercent === b.prices[index].changePercent);
-export default function AskJoobi({ symbol: initialSymbol, name: initialName, embedded = false, notice, onClose }: { symbol?: string; name?: string; embedded?: boolean; notice?: ReactNode; onClose?: () => void }) {
+export default function AskJoobi({ symbol: initialSymbol, name: initialName, initialContext, embedded = false, notice, onClose }: {
+  symbol?: string; name?: string; initialContext?: ConversationContext;
+  embedded?: boolean; notice?: ReactNode; onClose?: () => void;
+}) {
   const { owner, entries } = usePersonalDictionary();
   const stocks = usePortfolioStore(state => state.stocks);
   const available = [...new Map([...stocks.investing, ...stocks.watching].filter(stock => !stock.demo).map(stock => [stock.symbol, stock])).values()];
-  const [symbol, setSymbol] = useState(initialSymbol ?? GENERAL_SUBJECT);
-  const [market, setMarket] = useState<'kr' | 'us'>(initialSymbol && !isKoreanStockSymbol(initialSymbol) ? 'us' : 'kr');
-  const [period, setPeriod] = useState<AssistantPeriod>('1d');
+  const [symbol, setSymbol] = useState(initialContext?.symbol ?? initialSymbol ?? GENERAL_SUBJECT);
+  const [market, setMarket] = useState<'kr' | 'us'>(initialContext?.market ?? (initialSymbol && !isKoreanStockSymbol(initialSymbol) ? 'us' : 'kr'));
+  const [period, setPeriod] = useState<AssistantPeriod>(initialContext?.period ?? '1d');
   const { question, setQuestion, answers, setAnswers, clear, copyDraftTo } = useJoobiConversation(`${symbol}:${market}:${period}`);
   const [options, setOptions] = useState<'context' | 'privacy' | 'history' | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -107,6 +111,14 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, emb
     if(nearest&&target.top>=bounds.top&&target.bottom<=bounds.bottom)return;
     view.scrollTo({top:view.scrollTop+target.top-bounds.top-12,behavior:'instant'});
   },[embedded]);
+  const contextKey = `${symbol}:${market}:${period}`;
+  const scrolledContext = useRef<string | null>(null);
+  useEffect(() => {
+    if (!answers.length) { scrolledContext.current = null; return; }
+    if (scrolledContext.current === contextKey) return;
+    scrolledContext.current = contextKey;
+    scrollConversationTo(latestMessage.current);
+  }, [contextKey, answers.length, scrollConversationTo]);
 
   useEffect(() => () => {
     request.current?.abort(); request.current = null;
@@ -408,6 +420,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, emb
           <div className={chat.selectWrap}><select id={`${id}-stock`} value={symbol} disabled={loading} onChange={event => chooseSymbol(event.target.value)}>
             <option value={GENERAL_SUBJECT}>{`${market === 'kr' ? '한국' : '미국'} 시장에 대해 물어보기`}</option>
             {initialSymbol && !available.some(stock => stock.symbol === initialSymbol) && <option value={initialSymbol}>{stockLabel(initialSymbol)} · 지금 보고 있는 종목</option>}
+            {symbol !== GENERAL_SUBJECT && symbol !== initialSymbol && !available.some(stock => stock.symbol === symbol) && <option value={symbol}>{stockLabel(symbol)}</option>}
             {available.map(stock => <option key={stock.symbol} value={stock.symbol}>{stockLabel(stock.symbol, stock.name)} ({stock.symbol})</option>)}
           </select><ChevronDown size={16} aria-hidden="true" /></div>
         </div>

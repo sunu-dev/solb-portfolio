@@ -8,11 +8,56 @@ const answer: ConversationAnswer = { historyId: id, createdAt: '2026-11-18T01:00
 const row: HistoryTurn = { id, seq: 1, context: 'GENERAL:kr:1d', createdAt: answer.createdAt!, answer };
 const deferred = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { resolve, promise }; };
 function fixture() {
-  const adapter: HistoryAdapter = { read: vi.fn().mockResolvedValue({ rows: [row], cursor: null }), write: vi.fn().mockResolvedValue(true), remove: vi.fn().mockResolvedValue(undefined) };
+  const adapter: HistoryAdapter = { latestContext: vi.fn().mockResolvedValue(row.context), read: vi.fn().mockResolvedValue({ rows: [row], cursor: null }), write: vi.fn().mockResolvedValue(true), remove: vi.fn().mockResolvedValue(undefined) };
   const conversations = createConversationStore(), history = createHistoryStore(adapter, conversations);
   return { adapter, conversations, history };
 }
 describe('personal history boundary', () => {
+  it('opens a cold account in its latest saved context, with its newest question last', async () => {
+    const { adapter, conversations, history } = fixture();
+    const context = 'MU:us:5d';
+    vi.mocked(adapter.latestContext).mockResolvedValue(context);
+    const secondAnswer = { ...answer, historyId: crypto.randomUUID(), createdAt: '2026-11-19T01:00:00Z', question: '그다음은요?' };
+    vi.mocked(adapter.read).mockResolvedValue({ rows: [{ ...row, context, seq: 2, answer: secondAnswer }, { ...row, context }], cursor: null });
+    expect(await history.resume('GENERAL:kr:1d')).toBe(context);
+    expect(adapter.read).toHaveBeenCalledWith(undefined, context);
+    expect(conversations.get(context).answers.map(a => a.question)).toEqual([answer.question, secondAnswer.question]);
+    expect(conversations.get('GENERAL:kr:1d').answers).toEqual([]);
+    expect(adapter.write).not.toHaveBeenCalled();
+  });
+  it('keeps a stock launch on its symbol, and a pending login question on its intended default', async () => {
+    const { adapter, history } = fixture();
+    vi.mocked(adapter.latestContext).mockResolvedValue('MU:us:1m');
+    expect(await history.resume('MU:us:1d', 'MU')).toBe('MU:us:1m');
+    expect(adapter.latestContext).toHaveBeenCalledWith('MU');
+    expect(await history.resume('005930.KS:kr:1d', '005930.KS')).toBe('005930.KS:kr:1d');
+    vi.mocked(adapter.latestContext).mockClear();
+    expect(await history.resume('GENERAL:kr:1d', undefined, true)).toBe('GENERAL:kr:1d');
+    expect(adapter.latestContext).not.toHaveBeenCalled();
+  });
+  it('rechecks untouched cloud conversations and shows the welcome after the last turn was deleted elsewhere', async () => {
+    const { adapter, conversations, history } = fixture();
+    await history.resume(row.context);
+    const secondAnswer = { ...answer, historyId: crypto.randomUUID(), question: '다른 기기에서 한 질문' };
+    vi.mocked(adapter.read).mockResolvedValue({ rows: [{ ...row, id: secondAnswer.historyId, answer: secondAnswer }], cursor: null });
+    await history.resume(row.context);
+    expect(conversations.get(row.context).answers.map(a => a.question)).toEqual([secondAnswer.question]);
+    vi.mocked(adapter.latestContext).mockResolvedValue(null);
+    vi.mocked(adapter.read).mockClear();
+    await history.resume(row.context); await history.restore(row.context);
+    expect(adapter.read).not.toHaveBeenCalled(); expect(conversations.get(row.context).answers).toEqual([]);
+  });
+  it('keeps a freshly cleared conversation empty even if a previous read is still in flight', async () => {
+    const { adapter, conversations, history } = fixture();
+    const wait = deferred<{ rows: HistoryTurn[]; cursor: null }>();
+    vi.mocked(adapter.read).mockReturnValue(wait.promise);
+    const restoring = history.restore(row.context);
+    conversations.clear(row.context);
+    wait.resolve({ rows: [row], cursor: null }); await restoring;
+    expect(await history.resume('GENERAL:us:5d')).toBe(row.context);
+    expect(conversations.get(row.context).answers).toEqual([]);
+    expect(adapter.latestContext).not.toHaveBeenCalled();
+  });
   it('restores across reload without saving the restored records or losing a new draft', async () => {
     const { adapter, conversations, history } = fixture();
     conversations.update(row.context, () => ({ question: '다음 질문', answers: [] }));

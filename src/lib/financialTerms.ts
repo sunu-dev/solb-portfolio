@@ -41,6 +41,15 @@ export const FINANCIAL_TERMS:FinancialTerm[]=[
   {id:'revenue',title:'매출 · 제품과 서비스를 팔아 올린 금액',aliases:['매출'],meaning:'제품과 서비스를 판매해 올린 금액이에요. 재료비·인건비·세금 등을 빼고 남은 돈과는 구분해요.',source:statementsSource,related:['concept:순이익','concept:이익률']},
   {id:'etf',title:'ETF · 주식처럼 사고파는 투자 상품',aliases:['ETF','상장지수펀드'],meaning:'여러 투자자가 모은 돈을 정해진 자산이나 투자 방식에 맞춰 운용하고, 그 몫을 주식처럼 거래소에서 사고팔 수 있게 만든 상품이에요. 무엇에 투자하고 어떻게 운용하는지는 상품마다 달라요.',example:'반도체 ETF와 금 ETF는 모두 주식처럼 거래하지만, 가격에 영향을 주는 투자 대상은 달라요.',source:etfSource,related:['fund','index','leverage']},
   {id:'fund',title:'펀드 · 모은 돈을 정해진 방식으로 운용하는 상품',aliases:['펀드'],meaning:'여러 투자자의 돈을 모아 정해진 대상과 방식에 따라 운용하는 투자 상품이에요. 운용 결과에 따라 투자한 돈이 늘거나 줄 수 있어요.',source:etfSource,related:['etf']},
+  {
+    id: 'stock-market-stabilization-fund',
+    title: '증안펀드 · 증권시장안정펀드',
+    aliases: ['증안펀드', '증권시장안정펀드', '증권시장 안정펀드', '증시안정펀드', '증시 안정펀드'],
+    meaning: '증권시장안정펀드는 주식시장이 크게 흔들릴 때 시장을 안정시키기 위해 금융회사와 증권 유관기관이 함께 마련하는 자금이에요. 필요하면 여러 회사의 주식을 한데 묶은 지수 상품을 사들여 시장에 매수 수요를 보태요.',
+    example: '금융회사들이 돈을 내기로 약속한 날과 펀드가 실제로 지수 상품을 산 날은 다를 수 있어요. 뉴스를 볼 때 어느 단계인지 확인해 보세요.',
+    source: 'https://www.fsc.go.kr/po010101/74223',
+    related: ['fund', 'index'],
+  },
   {id:'distribution',title:'분배금 · 투자 상품이 보유자에게 나눠주는 돈',aliases:['분배금'],meaning:'ETF 같은 투자 상품이 운용 과정에서 생긴 수입 등을 보유자에게 나눠주는 돈이에요. 지급액만 보고 이익을 판단하지 않고, 상품의 가격 변화와 함께 봐야 해요.',example:'가상으로 분배금 1천원을 받아도 상품 가격이 그보다 크게 내렸다면, 전체로는 손실일 수 있어요.',source:etfSource,related:['etf','return']},
   {id:'stock-split',title:'주식분할 · 한 주를 여러 주로 나누기',aliases:['주식분할','주식 분할','액면분할'],meaning:'한 주를 여러 주로 나누어 주식 수와 한 주의 가격을 조정하는 일이에요. 나누는 행위 자체로 내가 가진 전체 가치가 늘어나지는 않아요.',example:'가상으로 10만원짜리 한 주를 2대1로 나누면 5만원짜리 두 주가 되는 식이에요. 다른 가격 변화는 없다고 가정한 예시예요.',source:'https://www.investor.gov/introduction-investing/investing-basics/glossary/stock-split',related:['stock-price','stock']},
   {id:'reverse-split',title:'주식병합 · 여러 주를 한 주로 합치기',aliases:['주식병합','주식 병합'],meaning:'여러 주를 한 주로 합쳐 주식 수와 한 주의 가격을 조정하는 일이에요. 한 주의 가격이 높아져도 그 조정만으로 전체 투자 가치가 늘어나는 것은 아니에요.',source:'https://www.investor.gov/introduction-investing/investing-basics/glossary/reverse-stock-splits',related:['stock-split','stock-price']},
@@ -86,7 +95,7 @@ export const financialTerm=(id:string)=>byId.get(id);
 /** Longest phrase wins: NYSE 반도체지수 opens its own definition, not three nested links. */
 export function financialTermMatches(text:string,current?:string) {
   const lower=text.toLowerCase();
-  const candidates=[...aliasOwners.values()].filter(term=>term.id!==current).flatMap(({word,id})=>{
+  const candidates=[...aliasOwners.values()].flatMap(({word,id})=>{
     const found=[];
     for(let index=lower.indexOf(word.toLowerCase());index>=0;index=lower.indexOf(word.toLowerCase(),index+word.length)) {
       if(/^[A-Za-z]+$/.test(word)&&(/[A-Za-z]/.test(text[index-1]??'')||/[A-Za-z]/.test(text[index+word.length]??'')))continue;
@@ -94,10 +103,13 @@ export function financialTermMatches(text:string,current?:string) {
     }
     return found;
   }).sort((a,b)=>a.index-b.index||b.word.length-a.word.length);
-  const chosen:typeof candidates=[],seen=new Set();let end=0;
+  const chosen:typeof candidates=[],seen=new Set<string>();let end=0;
   for(const match of candidates) {
-    if(match.index<end||seen.has(match.id))continue;
-    chosen.push(match);seen.add(match.id);end=match.index+match.word.length;
+    if(match.index<end)continue;
+    // Even a repeated or currently open term owns its full phrase.
+    end=match.index+match.word.length;
+    if(match.id===current||seen.has(match.id))continue;
+    chosen.push(match);seen.add(match.id);
   }
   return chosen;
 }

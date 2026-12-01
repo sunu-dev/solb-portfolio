@@ -14,6 +14,20 @@ describe('beginner definitions at the point of confusion',()=>{
   it('does not mistake part of a ticker or longer English word for an acronym',()=>{
     expect(financialTermMatches('ETFX라는 종목과 ABCNYSE라는 이름')).toEqual([]);
   });
+  it('links the full stabilization fund name and protects its suffix when repeated or open', () => {
+    const id = 'stock-market-stabilization-fund';
+    const term = financialTerm(id)!;
+    for (const alias of term.aliases) {
+      expect(financialTermMatches(alias + '는')).toEqual([{ id, word: alias, index: 0 }]);
+    }
+    const sentence = '증안펀드는 증권시장안정펀드의 줄임말이에요. 일반 펀드와 목적이 달라요.';
+    const standalone = { id: 'fund', word: '펀드', index: sentence.lastIndexOf('펀드') };
+    expect(financialTermMatches(sentence)).toEqual([{ id, word: '증안펀드', index: 0 }, standalone]);
+    expect(financialTermMatches(sentence, id)).toEqual([standalone]);
+    const html = renderToStaticMarkup(<FinancialText>{sentence}</FinancialText>);
+    expect(html).toContain('aria-label="증안펀드 뜻 보기">증안펀드</button>는 증권시장안정펀드');
+    expect(html).toContain('aria-label="펀드 뜻 보기">펀드</button>와');
+  });
   it('uses the shared beginner currency definition consistently instead of a company-specific cash-flow lesson',()=>{
     expect(financialTermMatches('환율이 내려가면 달러당 원화 환율도 확인해요.').map(x=>x.id)).toEqual(['fx']);
     expect(financialTermMatches('환율은 서로 다른 돈을 바꾸는 비율이에요.','fx')).toEqual([]);
