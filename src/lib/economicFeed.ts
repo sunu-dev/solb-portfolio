@@ -1,6 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import snapshot from '@/data/economic-schedule.json';
-import { MARKET_HOLIDAYS_2026 } from '@/config/marketHolidays';
+import { MARKET_HOLIDAYS } from '@/config/marketHolidays';
 import { BLS_RELEASE_SCHEDULES, SOURCES, inspectFedCalendar, isOwnFomcStatement, parseBlsReleaseSchedule, parseBokCalendar, parseCalendarIcs, parseFredHistory } from './economicSources';
 import type { EconomicEvent, EconomicFeed, EconomicResult } from './economicEvents';
 import { boundedFetch } from './boundedFetch';
@@ -108,6 +108,6 @@ export async function getEconomicFeed(): Promise<EconomicFeed> {
   if (rows.some(row => row.status === 'rejected')) warnings.push('일부 발표 수치를 확인하지 못했어요. 미확인 결과는 브리핑에 넣지 않아요.');
   const now = Date.now();
   const events = [...items.values()].filter(e => Date.parse(e.at) > now - 120 * 86400000).map(e => attachEconomicResult(e,data,now));
-  for (const h of MARKET_HOLIDAYS_2026) events.push({ key: `holiday:${h.market}:${h.date}`, kind: 'holiday', title: `${h.market === 'US' ? '미국' : h.market === 'KR' ? '국내' : '국내·미국'} 휴장 · ${h.label}`, at: `${h.date}T00:00:00+09:00`, timeKnown: false, timingNote: '휴장', sourceUrl: h.market === 'US' ? 'https://www.nyse.com/markets/hours-calendars' : 'https://global.krx.co.kr/' });
+  for (const h of MARKET_HOLIDAYS) events.push({ key: `holiday:${h.market}:${h.date}`, kind: 'holiday', title: `${h.market === 'US' ? '미국' : h.market === 'KR' ? '국내' : '국내·미국'} 휴장 · ${h.label}`, at: `${h.date}T00:00:00+09:00`, timeKnown: false, timingNote: '휴장', sourceUrl: h.market === 'US' ? 'https://www.nyse.com/markets/hours-calendars' : 'https://global.krx.co.kr/' });
   return { events: events.sort((a,b) => Date.parse(a.at)-Date.parse(b.at)), checkedAt: new Date(now).toISOString(), warnings };
 }

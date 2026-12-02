@@ -26,8 +26,14 @@ describe('arrival message follows both exchange calendars', () => {
   it('distinguishes a weekday close from a day off', () => {
     expect(getArrivalMessage(new Date('2026-10-13T07:00:00Z')).restful).toBe(false);
   });
+  it('recognizes New Year 2027 as a shared day off once both local dates are January 1', () => {
+    expect(getArrivalMessage(new Date('2027-01-01T06:00:00Z')).restful).toBe(true);
+  });
+  it('does not call a Korean-only 2027 substitute holiday a shared day off', () => {
+    expect(getArrivalMessage(new Date('2027-02-09T03:00:00Z')).restful).toBe(false);
+  });
   it('uses a neutral message before hydration and outside the verified calendar', () => {
-    expect(getArrivalMessage(new Date('2027-01-03T03:00:00Z'))).toEqual(getArrivalMessage());
+    expect(getArrivalMessage(new Date('2028-01-03T03:00:00Z'))).toEqual(getArrivalMessage());
     expect(getArrivalMessage(new Date('invalid'))).toEqual(getArrivalMessage());
   });
 });

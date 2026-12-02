@@ -1,9 +1,9 @@
-import { MARKET_HOLIDAYS_2026 } from './marketHolidays';
+import { MARKET_HOLIDAYS } from './marketHolidays';
 
 export const US_CALENDAR_SOURCE = 'https://www.nyse.com/trade/hours-calendars';
 // NYSE published 2026–2028 core-session calendar, checked 2026-11-03.
 const holidays = new Map<string, string>([
-  ...MARKET_HOLIDAYS_2026.filter(h => h.market !== 'KR').map(h => [h.date, h.label] as [string, string]),
+  ...MARKET_HOLIDAYS.filter(h => h.market !== 'KR').map(h => [h.date, h.label] as [string, string]),
   ['2027-01-01','신정'], ['2027-01-18','마틴 루서 킹 기념일'], ['2027-02-15','대통령의 날'],
   ['2027-03-26','성금요일'], ['2027-05-31','메모리얼 데이'], ['2027-06-18','준틴스 대체휴일'],
   ['2027-07-05','독립기념일 대체휴일'], ['2027-09-06','노동절'], ['2027-11-25','추수감사절'], ['2027-12-24','크리스마스 대체휴일'],

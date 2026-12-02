@@ -1,4 +1,4 @@
-import { MARKET_HOLIDAYS_2026 } from '@/config/marketHolidays';
+import { KR_HOLIDAY_YEARS, MARKET_HOLIDAYS } from '@/config/marketHolidays';
 import { getUsTradingSession } from '@/utils/usTradingSession';
 
 export type ArrivalMessage = { text: string; context: string; restful: boolean };
@@ -11,8 +11,8 @@ export function getArrivalMessage(now?: Date): ArrivalMessage {
   if (!now || !Number.isFinite(now.getTime())) return NEUTRAL;
   const kst = new Date(now.getTime() + 9 * 3600000);
   const us = getUsTradingSession(now);
-  if (kst.getUTCFullYear() !== 2026 || us.phase === 'unknown') return NEUTRAL;
-  const krDayOff = [0, 6].includes(kst.getUTCDay()) || MARKET_HOLIDAYS_2026.some(
+  if (!KR_HOLIDAY_YEARS.has(kst.getUTCFullYear()) || us.phase === 'unknown') return NEUTRAL;
+  const krDayOff = [0, 6].includes(kst.getUTCDay()) || MARKET_HOLIDAYS.some(
     h => h.date === kst.toISOString().slice(0, 10) && h.market !== 'US',
   );
   const usDayOff = us.phase === 'weekend' || us.phase === 'holiday';

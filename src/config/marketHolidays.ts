@@ -1,6 +1,11 @@
 /**
- * 2026 한국(KRX) + 미국(NYSE) 휴장일
- * 형식: 'MM-DD'
+ * 2026–2027 한국(KRX) + 미국(NYSE) 휴장일. 날짜 형식은 'YYYY-MM-DD'.
+ *
+ * 한국: 관공서 공휴일·대체공휴일·노동절과 연말(12/31, 주말이면 직전 거래일) 휴장.
+ * 2027은 우주항공청 「2027년 월력요항」(2026-06-29 발표, 정책브리핑 newsId 156768474)과
+ * 한국천문연구원 달력자료로 확인했다. 한국거래소의 2027 휴장일 공고는 2026-12-02 기준 미발표 —
+ * 공고가 나오면 대조하고, 임시공휴일·선거일은 정부 지정 때 추가한다.
+ * 미국 2027은 usTradingCalendar.ts의 NYSE 공식 목록과 같아야 한다(테스트로 확인).
  */
 
 export interface MarketHoliday {
@@ -9,7 +14,7 @@ export interface MarketHoliday {
   market: 'KR' | 'US' | 'BOTH';
 }
 
-export const MARKET_HOLIDAYS_2026: MarketHoliday[] = [
+export const MARKET_HOLIDAYS: MarketHoliday[] = [
   // === 미국 (NYSE) ===
   { date: '2026-01-01', label: '신정', market: 'US' },
   { date: '2026-01-19', label: 'MLK Day', market: 'US' },
@@ -44,7 +49,49 @@ export const MARKET_HOLIDAYS_2026: MarketHoliday[] = [
   { date: '2026-10-05', label: '개천절 대체', market: 'KR' },
   { date: '2026-10-09', label: '한글날', market: 'KR' },
   { date: '2026-12-31', label: '연말 휴장', market: 'KR' },
+
+  // === 2027 미국 (NYSE) — 2028-01-01이 토요일이라 2027-12-31 대체 휴장은 없다 ===
+  { date: '2027-01-01', label: '신정', market: 'US' },
+  { date: '2027-01-18', label: 'MLK Day', market: 'US' },
+  { date: '2027-02-15', label: 'Presidents Day', market: 'US' },
+  { date: '2027-03-26', label: 'Good Friday', market: 'US' },
+  { date: '2027-05-31', label: 'Memorial Day', market: 'US' },
+  { date: '2027-06-18', label: 'Juneteenth 대체', market: 'US' },
+  { date: '2027-07-05', label: '독립기념일 대체', market: 'US' },
+  { date: '2027-09-06', label: 'Labor Day', market: 'US' },
+  { date: '2027-11-25', label: 'Thanksgiving', market: 'US' },
+  { date: '2027-12-24', label: '크리스마스 대체', market: 'US' },
+
+  // === 2027 한국 (KRX) — 월력요항: 설날 2/7(일)·연휴 2/6~8, 대체공휴일 2/9·5/3·7/19·8/16·10/4·10/11·12/27 ===
+  { date: '2027-01-01', label: '신정', market: 'KR' },
+  { date: '2027-02-06', label: '설날 연휴', market: 'KR' },
+  { date: '2027-02-07', label: '설날', market: 'KR' },
+  { date: '2027-02-08', label: '설날 연휴', market: 'KR' },
+  { date: '2027-02-09', label: '설날 대체', market: 'KR' },
+  { date: '2027-03-01', label: '삼일절', market: 'KR' },
+  { date: '2027-05-01', label: '노동절', market: 'KR' },
+  { date: '2027-05-03', label: '노동절 대체', market: 'KR' },
+  { date: '2027-05-05', label: '어린이날', market: 'KR' },
+  { date: '2027-05-13', label: '부처님오신날', market: 'KR' },
+  { date: '2027-06-06', label: '현충일', market: 'KR' },
+  { date: '2027-07-17', label: '제헌절', market: 'KR' },
+  { date: '2027-07-19', label: '제헌절 대체', market: 'KR' },
+  { date: '2027-08-15', label: '광복절', market: 'KR' },
+  { date: '2027-08-16', label: '광복절 대체', market: 'KR' },
+  { date: '2027-09-14', label: '추석 연휴', market: 'KR' },
+  { date: '2027-09-15', label: '추석', market: 'KR' },
+  { date: '2027-09-16', label: '추석 연휴', market: 'KR' },
+  { date: '2027-10-03', label: '개천절', market: 'KR' },
+  { date: '2027-10-04', label: '개천절 대체', market: 'KR' },
+  { date: '2027-10-09', label: '한글날', market: 'KR' },
+  { date: '2027-10-11', label: '한글날 대체', market: 'KR' },
+  { date: '2027-12-25', label: '크리스마스', market: 'KR' },
+  { date: '2027-12-27', label: '크리스마스 대체', market: 'KR' },
+  { date: '2027-12-31', label: '연말 휴장', market: 'KR' },
 ];
+
+/** 한국 휴장일을 확인해 넣은 해. 여기에 없는 해는 국장 상태를 단정하지 않는다. */
+export const KR_HOLIDAY_YEARS: ReadonlySet<number> = new Set([2026, 2027]);
 
 /**
  * 오늘 또는 이후 N일 내 휴장일 반환
@@ -55,7 +102,7 @@ export function getUpcomingHolidays(days = 7): MarketHoliday[] {
   const end = new Date(today);
   end.setDate(end.getDate() + days);
 
-  return MARKET_HOLIDAYS_2026.filter(h => {
+  return MARKET_HOLIDAYS.filter(h => {
     const d = new Date(h.date);
     return d >= today && d <= end;
   });
@@ -71,7 +118,7 @@ export function isTodayHoliday(market: 'KR' | 'US', now: Date = new Date()): Mar
   }).formatToParts(now);
   const value = (key: string) => parts.find(p => p.type === key)!.value;
   const today = `${value('year')}-${value('month')}-${value('day')}`;
-  return MARKET_HOLIDAYS_2026.find(h =>
+  return MARKET_HOLIDAYS.find(h =>
     h.date === today && (h.market === market || h.market === 'BOTH')
   ) || null;
 }
@@ -102,7 +149,7 @@ export function getUpcomingHolidaysForMarket(
   const todayMs = todayDate.getTime();
   const endMs = todayMs + days * 86400_000;
 
-  return MARKET_HOLIDAYS_2026
+  return MARKET_HOLIDAYS
     .filter(h => h.market === market || h.market === 'BOTH')
     .map(h => {
       const d = new Date(h.date);
