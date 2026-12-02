@@ -217,13 +217,13 @@ export default function OnboardingFlow({ userName, onComplete }: OnboardingFlowP
               실제 보유 X · 둘러보기 샘플(이 기기에서만). 언제든 삭제 가능.
             </p>
 
-            {/* OCR 가져오기 — 무료 Gemini 환경에서는 개인정보 보호를 위해 비활성 */}
+            {/* 캡처 가져오기 — Anthropic API로 읽는다. 켜는 조건은 src/lib/ocrAvailability.ts */}
             {OCR_UI_ENABLED ? (
               <button className={appUI.primaryButton}
                 onClick={() => setShowOcr(true)}
                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', maxWidth: 320, margin: '0 auto 18px' }}
               >
-                증권앱 스크린샷으로 한번에 가져오기
+                증권앱 캡처 한 장으로 가져오기
               </button>
             ) : (
               <div role="note" style={{ maxWidth: 320, margin: '0 auto 18px', padding: '12px 14px', borderRadius: 12, background: 'var(--bg-subtle, #F8F9FA)', color: 'var(--text-secondary, #4E5968)', fontSize: 12, lineHeight: 1.6, textAlign: 'left' }}>

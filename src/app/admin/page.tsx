@@ -720,15 +720,17 @@ function ConfigPanel() {
           </div>
           <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
             현재: <strong>{config.service_mode || '불러오는 중'}</strong>
-            {config.service_mode === 'beta' && ' — 초대 코드 있는 사용자만 접근 가능'}
+            {config.service_mode === 'beta' && ' — 초대 코드 필수가 켜져 있으면 초대받은 회원만, 꺼져 있으면 누구나 이용'}
+            {config.service_mode === 'waitlist' && ' — 새 가입을 멈추고 초대받은 회원만 이용 (초대 코드 필수 스위치와 무관)'}
             {config.service_mode === 'open' && ' — 누구나 즉시 가입 가능'}
+            {config.service_mode === 'maintenance' && ' — 관리자 외 모든 회원의 이용과 AI 호출을 잠시 멈춤'}
           </p>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', background: 'var(--bg-subtle)', borderRadius: 12 }}>
           <div>
             <div style={{ fontSize: 'var(--type-label-size)', fontWeight: 550 }}>초대 코드 필수</div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>OFF 시 코드 없이 바로 가입 가능</div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>베타 모드에서만 적용 · OFF 시 코드 없이 바로 가입 가능</div>
           </div>
           <button className={appUI.switchButton} type="button" aria-label="초대 코드 필수" aria-pressed={config.invite_required === 'true'}
             onClick={() => update('invite_required', config.invite_required === 'true' ? 'false' : 'true')}>
@@ -738,21 +740,18 @@ function ConfigPanel() {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 12 }}>
           <div>
-            <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>베타 최대 인원 (0=무제한)</label>
+            <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>베타 최대 인원 (0=무제한) · 베타·대기자 모드에서 새 초대 코드 등록을 이 인원까지만 받아요</label>
             <input className={appUI.field} type="number" value={config.beta_max_users || ''} onChange={e => update('beta_max_users', e.target.value)}
               style={{ width: '100%', boxSizing: 'border-box' }} />
           </div>
-          <div>
-            <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>베타 자동 종료 날짜</label>
-            <input className={appUI.field} type="date" value={config.beta_end_date || ''} onChange={e => update('beta_end_date', e.target.value)}
-              style={{ width: '100%', boxSizing: 'border-box' }} />
-          </div>
+          {/* '베타 자동 종료 날짜'(beta_end_date)는 서버가 집행하지 않아 화면에서 뺐다(2026-12-02). 모드는 직접 바꾼다. */}
         </div>
 
         <div>
-          <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', display: 'block', marginBottom: 8 }}>AI 분석 일일 한도</label>
+          <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', display: 'block', marginBottom: 4 }}>주비 질문 하루 횟수</label>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 8px' }}>저장하면 1분 안에 실제 질문 판정에 적용돼요. 전체 하루 상한 안에서만 쓸 수 있고, 값을 읽지 못하면 서버 기본값으로 돌아가요.</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12 }}>
-            {([['ai_beta_limit', '베타 유저'], ['ai_daily_limit', '일반 유저'], ['ai_admin_limit', '관리자 (0=무제한)']] as [string, string][]).map(([key, label]) => (
+            {([['ai_beta_limit', '회원 — 베타·대기자 모드'], ['ai_daily_limit', '회원 — 오픈 모드'], ['ai_admin_limit', '관리자 (0=전체 상한까지)']] as [string, string][]).map(([key, label]) => (
               <div key={key}>
                 <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>{label}</label>
                 <input className={appUI.field} type="number" value={config[key] || ''} onChange={e => update(key, e.target.value)}

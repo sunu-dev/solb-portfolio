@@ -1,0 +1,14 @@
+.card { margin:0 0 16px; padding:16px 18px; border:1px solid var(--border-light); border-radius:12px; background:var(--surface); color:var(--text-primary); }
+.title { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; margin:0 0 10px; font-size:var(--type-label-size); font-weight:650; line-height:1.6; letter-spacing:-.02em; }
+.day { color:var(--text-secondary); font-weight:500; }
+.move { color:var(--color-loss); font-variant-numeric:tabular-nums; }
+.lead { margin:0 0 8px; color:var(--text-secondary); font-size:var(--type-caption-size); line-height:1.6; }
+.note { display:flex; gap:8px; margin:0 0 14px; padding:2px 0 2px 12px; border-left:3px solid var(--border-strong); color:var(--text-primary); font-size:var(--type-body-size); line-height:1.7; }
+.emoji { flex-shrink:0; }
+.noteText { min-width:0; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+.actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.close { margin-left:auto; min-width:44px; color:var(--text-secondary); }
+@media(max-width:420px) {
+ .card { padding:14px 16px; }
+ .actions > button:not(.close) { flex:1 1 auto; }
+}

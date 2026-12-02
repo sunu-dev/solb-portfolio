@@ -27,6 +27,9 @@ vi.mock('@/lib/aiProvider', () => ({
 vi.mock('@/lib/userTier', () => ({ getUserTier: mocks.getUserTier, getTierLimits: () => ({ chokDaily: 1, analysisDaily: 10 }) }));
 vi.mock('@/utils/chokDataEnricher', () => ({ enrichUniverse: mocks.enrichUniverse, formatStockLine: () => '' }));
 vi.mock('@google/genai', () => ({ GoogleGenAI: class { models = { generateContent: mocks.generateContent }; } }));
+vi.mock('@/lib/claudeOcr', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/claudeOcr')>(), extractHoldingsWithClaude: mocks.generateContent,
+}));
 
 import { GET as access } from '@/app/api/me/access/route';
 import { POST as ocr } from '@/app/api/portfolio/ocr/route';
@@ -72,7 +75,7 @@ describe('POST /api/portfolio/ocr — 이미지 처리 전 초대 확인', () =>
   const call = () => ocr(new NextRequest('https://joobi.test/api/portfolio/ocr', { method: 'POST', headers: bearer }));
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_OCR_ENABLED', 'true');
-    vi.stubEnv('GEMINI_PAID_SERVICE', 'true');
+    vi.stubEnv('OCR_PROVIDER', 'anthropic');
   });
 
   it('미초대 사용자는 레이트리밋·사용량·모델 호출 없이 403', async () => {

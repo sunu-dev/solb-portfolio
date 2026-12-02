@@ -15,16 +15,29 @@ import { withAbortDeadline } from '@/lib/withAbortDeadline';
  *
  * 판정 순서
  *  1. 관리자(adminAuth 허용목록) → 허용. 입출력 없음.
- *  2. 초대 기록이 있으면 → 허용. 서비스 모드를 읽지 못해도 기존 회원은 막지 않는다.
- *  3. 서비스 모드가 beta가 아니거나 invite_required가 'false' → 허용(공개 모드, 기존 클라이언트 규칙과 동일).
- *  4. beta + invite_required 'true' + 초대 기록 없음 → required(403).
- *  5. 그 밖에 확인하지 못한 경우 → unavailable(503). 설정 조회 실패를 공개 모드로 간주하지 않는다.
+ *  2. 서비스 모드가 maintenance(점검) → 관리자 외 모두 maintenance(503). 기존 회원도 쉰다.
+ *  3. 초대 기록이 있으면 → 허용. 서비스 모드를 읽지 못해도 기존 회원은 막지 않는다
+ *     (이때는 점검 모드도 알 수 없어 적용되지 않는다 — 설정 조회 장애로 전체 회원을 막지 않기 위한 선택).
+ *  4. open(오픈), 또는 beta + invite_required 'false' → 허용.
+ *  5. beta + invite_required 'true', 또는 waitlist(대기자: 새 가입 중단) + 초대 기록 없음 → required(403).
+ *  6. 그 밖에 확인하지 못한 경우(설정 조회 실패, 모르는 모드 값) → unavailable(503).
+ *     설정을 읽지 못했거나 모르는 값을 공개 모드로 간주하지 않는다.
+ *
+ * 2026-11-27 점검 P0: 예전에는 beta가 아닌 모든 값(대기자·점검 포함)을 공개로 처리해 가입이 열렸다.
  */
+
+export const SERVICE_MODES = ['beta', 'waitlist', 'open', 'maintenance'] as const;
+export type ServiceMode = typeof SERVICE_MODES[number];
 
 export type InviteAdmission =
   | { status: 'allowed'; reason: 'admin' | 'invited' | 'open' }
-  | { status: 'required' }
+  | { status: 'required'; mode: 'beta' | 'waitlist' }
+  | { status: 'maintenance' }
   | { status: 'unavailable'; reason: 'storage' | 'invitation' | 'config' };
+
+export function isServiceMode(value: unknown): value is ServiceMode {
+  return typeof value === 'string' && (SERVICE_MODES as readonly string[]).includes(value);
+}
 
 export const INVITE_READ_DEADLINE_MS = 3000;
 
@@ -71,8 +84,10 @@ async function readInvitation(client: SupabaseClient, userId: string): Promise<R
   }
 }
 
-/** true = 초대 필요, false = 공개. 알 수 없는 값은 실패로 돌려 닫는다. */
-async function readInviteRequired(client: SupabaseClient): Promise<Read<boolean>> {
+type ServiceAccess = { mode: ServiceMode; inviteRequired: boolean };
+
+/** 서비스 모드와 초대 필요 여부. 모르는 값은 실패로 돌려 닫는다. */
+async function readServiceAccess(client: SupabaseClient): Promise<Read<ServiceAccess>> {
   try {
     const { data, error } = await withAbortDeadline(signal => client
       .from('app_config')
@@ -85,11 +100,12 @@ async function readInviteRequired(client: SupabaseClient): Promise<Read<boolean>
       if (typeof row?.key === 'string') config.set(row.key, row.value);
     }
     const mode = config.get('service_mode');
-    if (typeof mode !== 'string') return { ok: false };
-    if (mode !== 'beta') return { ok: true, value: false };
+    if (!isServiceMode(mode)) return { ok: false };
+    if (mode === 'open' || mode === 'maintenance') return { ok: true, value: { mode, inviteRequired: false } };
+    if (mode === 'waitlist') return { ok: true, value: { mode, inviteRequired: true } };
     const required = config.get('invite_required');
-    if (required === 'false') return { ok: true, value: false };
-    if (required === 'true') return { ok: true, value: true };
+    if (required === 'false') return { ok: true, value: { mode, inviteRequired: false } };
+    if (required === 'true') return { ok: true, value: { mode, inviteRequired: true } };
     return { ok: false };
   } catch {
     return { ok: false };
@@ -108,21 +124,23 @@ export async function checkInviteAdmission(
 ): Promise<InviteAdmission> {
   if (isAdminIdentity(user)) return { status: 'allowed', reason: 'admin' };
   if (!client) return unavailable('storage');
-  if (!user.id) return { status: 'required' };
+  if (!user.id) return { status: 'required', mode: 'beta' };
 
-  const [invitation, inviteRequired] = await Promise.all([
+  const [invitation, service] = await Promise.all([
     readInvitation(client, user.id),
-    readInviteRequired(client),
+    readServiceAccess(client),
   ]);
+  if (service.ok && service.value.mode === 'maintenance') return { status: 'maintenance' };
   if (invitation.ok && invitation.value) return { status: 'allowed', reason: 'invited' };
-  if (!inviteRequired.ok) return unavailable('config');
-  if (!inviteRequired.value) return { status: 'allowed', reason: 'open' };
+  if (!service.ok) return unavailable('config');
+  if (!service.value.inviteRequired) return { status: 'allowed', reason: 'open' };
   if (!invitation.ok) return unavailable('invitation');
-  return { status: 'required' };
+  return { status: 'required', mode: service.value.mode === 'waitlist' ? 'waitlist' : 'beta' };
 }
 
-export const INVITE_REQUIRED_MESSAGE = '초대받은 회원만 이용할 수 있는 베타 기간이에요. 초대 코드를 등록한 뒤 이용해 주세요.';
+export const INVITE_REQUIRED_MESSAGE = '지금은 초대받은 회원만 이용할 수 있어요. 초대 코드를 등록한 뒤 이용해 주세요.';
 export const INVITE_UNAVAILABLE_MESSAGE = '초대 확인을 마치지 못했어요. 잠시 후 다시 시도해 주세요.';
+export const MAINTENANCE_MESSAGE = '주비를 잠시 점검하고 있어요. 점검이 끝나면 다시 이용할 수 있어요.';
 
 /** 비용 API 공통 거절 응답. 허용이면 null. 쿼터·레이트리밋·모델 호출보다 먼저 쓴다. */
 export function inviteAdmissionDenied(outcome: InviteAdmission): NextResponse | null {
@@ -131,6 +149,10 @@ export function inviteAdmissionDenied(outcome: InviteAdmission): NextResponse | 
   if (outcome.status === 'required') {
     return NextResponse.json({ error: INVITE_REQUIRED_MESSAGE, code: 'invite_required', inviteRequired: true },
       { status: 403, headers });
+  }
+  if (outcome.status === 'maintenance') {
+    return NextResponse.json({ error: MAINTENANCE_MESSAGE, code: 'service_maintenance' },
+      { status: 503, headers: { ...headers, 'Retry-After': '300' } });
   }
   return NextResponse.json({ error: INVITE_UNAVAILABLE_MESSAGE, code: 'invite_check_unavailable' },
     { status: 503, headers: { ...headers, 'Retry-After': '5' } });

@@ -456,6 +456,26 @@ describe('POST uses the same personal daily ledger', () => {
     expectNoGenerationOrWrites();
   });
 
+  it('uses the daily limit saved on the admin settings screen', async () => {
+    const { resetAiDailyLimitCache } = await import('@/lib/aiDailyLimit');
+    resetAiDailyLimitCache();
+    const fakeTable = state.from.getMockImplementation()!;
+    state.from.mockImplementation((table: string) => table === 'app_config'
+      ? { select: () => ({ in: () => ({ abortSignal: async () => ({
+        data: [{ key: 'service_mode', value: 'beta' }, { key: 'ai_beta_limit', value: '1' }, { key: 'ai_daily_limit', value: '20' }],
+        error: null,
+      }) }) }) }
+      : fakeTable(table));
+    try {
+      addUsage('safe');
+      expect(await (await GET(request())).json()).toMatchObject({ remaining: 0, dailyLimit: 1 });
+      const response = await POST(request('POST', { mentorId: 'value' }));
+      expect(response.status).toBe(429);
+      expect(await response.json()).toMatchObject({ code: 'daily_user_limit', dailyLimit: 1 });
+      expectNoGenerationOrWrites();
+    } finally { resetAiDailyLimitCache(); }
+  });
+
   it('does not make OCR or market observation consume the final available analysis', async () => {
     for (const tag of [null, 'safe', 'ocr-import', 'ocr-import', 'ai-chok']) addUsage(tag);
     expect((await (await GET(request())).json()).remaining).toBe(1);

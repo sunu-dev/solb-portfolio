@@ -45,7 +45,7 @@
     },
     {
       "path": "/api/cron/check-alerts",
-      "schedule": "0 13 * * *"
+      "schedule": "0 12 * * *"
     },
     {
       "path": "/api/cron/enrich-warm",

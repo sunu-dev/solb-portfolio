@@ -72,13 +72,13 @@ describe('초대제 베타 서버 판정', () => {
   });
 
   it('초대 기록이 없는 사용자는 베타 초대 필수 모드에서 required', async () => {
-    expect(await checkInviteAdmission(fakeClient(invited(undefined), beta).client, user)).toEqual({ status: 'required' });
-    expect(await checkInviteAdmission(fakeClient(invited(null), beta).client, user)).toEqual({ status: 'required' });
+    expect(await checkInviteAdmission(fakeClient(invited(undefined), beta).client, user)).toEqual({ status: 'required', mode: 'beta' });
+    expect(await checkInviteAdmission(fakeClient(invited(null), beta).client, user)).toEqual({ status: 'required', mode: 'beta' });
   });
 
   it('차단 전에 직접 써 넣은 가짜 초대 값은 발급된 코드가 아니면 인정하지 않는다', async () => {
     const forged = fakeClient(invited('SELF-MADE'), beta, noSignupUse, () => ({ data: null, error: null }));
-    expect(await checkInviteAdmission(forged.client, user)).toEqual({ status: 'required' });
+    expect(await checkInviteAdmission(forged.client, user)).toEqual({ status: 'required', mode: 'beta' });
     expect(forged.filters).toContainEqual(['eq', 'code', 'SELF-MADE']);
     // 같은 계정에 서버 가입 기록이 있으면 여전히 초대 회원이다.
     const repaired = fakeClient(invited('SELF-MADE'), beta, () => ({ data: { id: 'use-1' }, error: null }), () => ({ data: null, error: null }));
@@ -102,8 +102,8 @@ describe('초대제 베타 서버 판정', () => {
   });
 
   it('공백뿐인 값이나 문자열이 아닌 값은 초대 증거로 보지 않는다', async () => {
-    expect(await checkInviteAdmission(fakeClient(invited('   '), beta).client, user)).toEqual({ status: 'required' });
-    expect(await checkInviteAdmission(fakeClient(invited(true), beta).client, user)).toEqual({ status: 'required' });
+    expect(await checkInviteAdmission(fakeClient(invited('   '), beta).client, user)).toEqual({ status: 'required', mode: 'beta' });
+    expect(await checkInviteAdmission(fakeClient(invited(true), beta).client, user)).toEqual({ status: 'required', mode: 'beta' });
   });
 
   it('관리자 허용목록(이메일·ID)은 DB를 읽지 않고 면제한다', async () => {
@@ -113,6 +113,29 @@ describe('초대제 베타 서버 판정', () => {
     expect(await checkInviteAdmission(null, { id: 'admin-id-1', email: null }))
       .toEqual({ status: 'allowed', reason: 'admin' });
     expect(s.client.from).not.toHaveBeenCalled();
+  });
+
+  it('대기자 모드는 초대 필수 스위치와 상관없이 새 가입을 막고 초대받은 회원만 들인다', async () => {
+    expect(await checkInviteAdmission(fakeClient(invited(undefined), config('waitlist', 'false')).client, user))
+      .toEqual({ status: 'required', mode: 'waitlist' });
+    expect(await checkInviteAdmission(fakeClient(invited(undefined), config('waitlist')).client, user))
+      .toEqual({ status: 'required', mode: 'waitlist' });
+    expect((await checkInviteAdmission(fakeClient(invited('LEGIT-1'), config('waitlist', 'false')).client, user)).status)
+      .not.toBe('required');
+  });
+
+  it('점검 모드는 초대받은 회원도 쉬게 하고 관리자만 들인다', async () => {
+    expect(await checkInviteAdmission(fakeClient(invited(undefined), config('maintenance')).client, user))
+      .toEqual({ status: 'maintenance' });
+    expect(await checkInviteAdmission(fakeClient(invited('LEGIT-1'), config('maintenance', 'true')).client, user))
+      .toEqual({ status: 'maintenance' });
+    expect(await checkInviteAdmission(fakeClient(invited(undefined), config('maintenance')).client,
+      { id: 'someone', email: 'operator@example.test' })).toEqual({ status: 'allowed', reason: 'admin' });
+  });
+
+  it('모르는 모드 값은 공개로 보지 않는다', async () => {
+    expect(await checkInviteAdmission(fakeClient(invited(undefined), config('closed', 'false')).client, user))
+      .toEqual({ status: 'unavailable', reason: 'config' });
   });
 
   it('초대 필수가 꺼졌거나 베타가 아닌 모드는 초대 없이 허용한다 (기존 화면 규칙과 동일)', async () => {
@@ -178,12 +201,17 @@ describe('비용 API 공통 거절 응답', () => {
     expect(inviteAdmissionDenied({ status: 'allowed', reason: 'invited' })).toBeNull();
   });
   it('미초대는 403 invite_required와 한국어 안내', async () => {
-    const response = inviteAdmissionDenied({ status: 'required' })!;
+    const response = inviteAdmissionDenied({ status: 'required', mode: 'beta' })!;
     expect(response.status).toBe(403);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     const body = await response.json();
     expect(body).toMatchObject({ code: 'invite_required', inviteRequired: true });
     expect(body.error).toContain('초대 코드');
+  });
+  it('점검 모드는 503 service_maintenance', async () => {
+    const response = inviteAdmissionDenied({ status: 'maintenance' })!;
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: 'service_maintenance' });
   });
   it('확인 불가는 503 invite_check_unavailable', async () => {
     const response = inviteAdmissionDenied({ status: 'unavailable', reason: 'config' })!;

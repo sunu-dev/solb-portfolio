@@ -43,8 +43,8 @@ export function getAiSafetyStatus(env: Record<string, string | undefined> = proc
         : '비활성 · 외부 이미지 전송 차단',
       level: ocrEnabled && ocrUser > 5 ? 'warning' : 'good',
       detail: ocrEnabled
-        ? '유료 Gemini 서비스 확인과 로그인 인증을 모두 통과해야 OCR을 호출할 수 있어요.'
-        : '무료 Gemini 서비스에서는 증권사 스크린샷을 외부 AI로 전송하지 않아요.',
+        ? 'Anthropic API를 고르고(OCR_PROVIDER) 로그인 인증을 통과해야 이미지 인식을 호출할 수 있어요.'
+        : '꺼져 있어 증권사 스크린샷을 외부 AI로 보내지 않아요.',
     },
     {
       id: 'monthly-budget', label: '월 비용 하드캡',

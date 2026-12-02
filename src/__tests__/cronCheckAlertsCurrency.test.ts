@@ -53,6 +53,13 @@ function makeDb(stock: StockItem, alertLogRows: AlertLogRow[]) {
           })),
         };
       }
+      if (table === 'notification_preferences') {
+        return {
+          select: vi.fn(() => ({
+            in: vi.fn(() => ({ limit: vi.fn().mockResolvedValue({ data: [], error: null }) })),
+          })),
+        };
+      }
       if (table === 'stock_listings') {
         return {
           select: vi.fn(() => ({
@@ -67,7 +74,9 @@ function makeDb(stock: StockItem, alertLogRows: AlertLogRow[]) {
               eq: vi.fn().mockResolvedValue({ data: [] }),
             })),
           })),
-          upsert: vi.fn().mockResolvedValue({ error: null }),
+          upsert: vi.fn((rows: Array<{ symbol: string; alert_type: string }>) => ({
+            select: vi.fn().mockResolvedValue({ data: rows, error: null }),
+          })),
         };
       }
       if (table === 'alert_log') {

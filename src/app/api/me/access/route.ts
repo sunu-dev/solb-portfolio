@@ -4,7 +4,7 @@ import { getServiceClient } from '@/lib/supabaseServer';
 import { checkInviteAdmission, INVITE_UNAVAILABLE_MESSAGE } from '@/lib/inviteAdmission';
 
 /**
- * 로그인한 본인이 초대제 베타에 들어올 수 있는지 서버 판정만 알려준다.
+ * 로그인한 본인이 들어올 수 있는지(초대·서비스 모드·점검) 서버 판정만 알려준다.
  *
  * 화면 진입(`AccountEntryGate`)과 비용 API(`/api/ai-analysis`·OCR·시장 관찰판)가
  * 같은 `checkInviteAdmission` 결과를 쓰게 해서, 화면은 열렸는데 API는 거절하는 어긋남을 없앤다.
@@ -22,6 +22,10 @@ export const GET = defineRoute({
       return NextResponse.json({ error: INVITE_UNAVAILABLE_MESSAGE, code: 'invite_check_unavailable' },
         { status: 503, headers: { ...headers, 'Retry-After': '5' } });
     }
-    return NextResponse.json({ access: outcome.status }, { headers });
+    // required는 대기자 모드(새 가입 중단)인지도 알려 초대 화면 문구를 맞춘다.
+    return NextResponse.json({
+      access: outcome.status,
+      ...(outcome.status === 'required' ? { mode: outcome.mode } : {}),
+    }, { headers });
   },
 });

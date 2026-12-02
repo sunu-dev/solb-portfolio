@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
-import { currentInviteAccess, resolveInviteAccess, type InviteCheck } from '@/lib/inviteAccess';
+import { currentInviteAccess, resolveInviteAccessDetail, type InviteCheck } from '@/lib/inviteAccess';
 import AgeEligibilityGate from './AgeEligibilityGate';
 import InviteGate from './InviteGate';
 import AccountAccessStatus from './AccountAccessStatus';
@@ -20,8 +20,8 @@ export default function AccountEntryGate({ user, onSignOut, onSwitchAccount, chi
 
   useEffect(() => {
     const controller = new AbortController();
-    void resolveInviteAccess(supabase, user.id, fetch, controller.signal).then(status => {
-      if (!controller.signal.aborted) setCheck({ userId: user.id, status });
+    void resolveInviteAccessDetail(supabase, user.id, fetch, controller.signal).then(({ status, mode }) => {
+      if (!controller.signal.aborted) setCheck({ userId: user.id, status, mode });
     });
     return () => controller.abort();
   }, [user.id, attempt]);
@@ -33,7 +33,9 @@ export default function AccountEntryGate({ user, onSignOut, onSwitchAccount, chi
   return <AgeEligibilityGate userId={user.id} onSignOut={onSignOut} onSwitchAccount={onSwitchAccount}
     onRetryAccess={status === 'error' ? retryInvite : undefined}>
     {status === 'allowed' ? children : status === 'required'
-      ? <InviteGate user={user} onVerified={() => setCheck({ userId: user.id, status: 'allowed' })} />
-      : <AccountAccessStatus phase="invite" error={status === 'error'} onRetry={retryInvite} onSwitchAccount={onSwitchAccount} />}
+      ? <InviteGate user={user} waitlist={check?.mode === 'waitlist'} onVerified={() => setCheck({ userId: user.id, status: 'allowed' })} />
+      : status === 'maintenance'
+        ? <AccountAccessStatus phase="maintenance" error onRetry={retryInvite} onSwitchAccount={onSwitchAccount} />
+        : <AccountAccessStatus phase="invite" error={status === 'error'} onRetry={retryInvite} onSwitchAccount={onSwitchAccount} />}
   </AgeEligibilityGate>;
 }

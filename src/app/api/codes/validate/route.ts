@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { defineRoute } from '@/lib/apiRoute';
 import { requireServiceClient } from '@/lib/supabaseServer';
+import { betaSeatCheck } from '@/lib/betaSeats';
 
 // 유효성 조회만으로 입장시키지 않는다. 인증 신원 + DB 원자 적용 결과가 모두 필요하다.
 export const POST = defineRoute({
@@ -18,7 +19,20 @@ export const POST = defineRoute({
     if (typeof code !== 'string' || !/^[A-Z0-9-]{4,32}$/i.test(code.trim()) || context !== 'signup') {
       return NextResponse.json({ valid: false, error: '가입용 코드를 확인해주세요.' }, { status: 400 });
     }
-    const { data, error } = await requireServiceClient().rpc('apply_signup_code', {
+    const client = requireServiceClient();
+    // 관리자 화면 '베타 최대 인원'(beta_max_users). 이미 등록한 계정의 재시도는 막지 않는다.
+    const seats = await betaSeatCheck(client, userId!);
+    if (seats === 'full') {
+      return NextResponse.json({
+        valid: false, applied: false, error: '지금은 베타 정원이 모두 찼어요. 자리가 생기면 다시 등록할 수 있어요.',
+      }, { status: 409 });
+    }
+    if (seats === 'unavailable') {
+      return NextResponse.json({
+        valid: false, applied: false, error: '가입 조건을 확인하지 못했어요. 잠시 후 다시 시도해주세요.',
+      }, { status: 503 });
+    }
+    const { data, error } = await client.rpc('apply_signup_code', {
       p_code: code.trim().toUpperCase(),
       p_user_id: userId,
     });

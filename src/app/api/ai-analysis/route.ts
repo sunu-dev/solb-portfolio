@@ -37,6 +37,8 @@ import { analysisResponseSchema, InvalidAnalysisResponse, parseAnalysisResponse 
 import { toPublicAiAnalysisInput } from '@/lib/aiInputPrivacy';
 import { checkCurrentAdultAiConsent } from '@/lib/aiAgeGate';
 import { checkInviteAdmission, inviteAdmissionDenied } from '@/lib/inviteAdmission';
+import { isAdminIdentity } from '@/lib/adminAuth';
+import { resolveAnalysisDailyLimit } from '@/lib/aiDailyLimit';
 import { getStockCurrency } from '@/utils/stockCurrency';
 import { formatKrw } from '@/utils/koreanNumber';
 import { companyAnalysisContext } from '@/lib/companyAnalysisContext';
@@ -54,6 +56,13 @@ const GEMINI_KEYS = [
 ].filter(Boolean) as string[];
 const SLACK_WEBHOOK_URL = process.env.SLACK_WEBHOOK_URL || '';
 const DAILY_LIMIT_TOTAL = parseInt(process.env.AI_DAILY_LIMIT_TOTAL || '250', 10);
+
+/** 관리자 화면 '서비스 설정'의 하루 횟수. 읽지 못하면 등급 기본값(환경값)을 쓴다. */
+function analysisDailyLimit(tier: Parameters<typeof getTierLimits>[0], user: { id: string; email: string | null }) {
+  return resolveAnalysisDailyLimit(getServiceClient(), {
+    isAdmin: isAdminIdentity(user), fallback: getTierLimits(tier).analysisDaily, totalCap: DAILY_LIMIT_TOTAL,
+  });
+}
 
 // Supabase server client
 
@@ -231,7 +240,7 @@ export async function GET(req: NextRequest) {
       code: 'daily_usage_unavailable',
     }, { status: 503, headers });
   }
-  const dailyLimit = getTierLimits(tier).analysisDaily;
+  const dailyLimit = await analysisDailyLimit(tier, { id: userId, email: auth.email ?? null });
   return NextResponse.json({
     success: true,
     remaining: Math.max(0, dailyLimit - usage.userCount),
@@ -273,7 +282,7 @@ async function handlePost(req: NextRequest, progress: JoobiProgress = () => {}, 
   }
   finally { console.info('[joobi-step-timing]', JSON.stringify({ stepsMs })); }
 }
-type RequestStep = 'auth' | 'consent' | 'invite' | 'rate_and_circuit' | 'admission' | 'business' | 'evidence' | 'articles' | 'generation' | 'repair' | 'usage' | 'finalize' | 'pending_costs';
+type RequestStep = 'auth' | 'consent' | 'invite' | 'rate_and_circuit' | 'admission' | 'daily_limit' | 'business' | 'evidence' | 'articles' | 'generation' | 'repair' | 'usage' | 'finalize' | 'pending_costs';
 type Measure = <T>(step: RequestStep, work: () => Promise<T>) => Promise<T>;
 async function respond(req: NextRequest, progress: JoobiProgress, measure: Measure, track: (value: { userId: string; topic: QualityEvent['topic']; asset: QualityEvent['asset'] }) => void, preview: JoobiPreview) {
   const startedAt = performance.now();
@@ -403,7 +412,7 @@ async function respond(req: NextRequest, progress: JoobiProgress, measure: Measu
     publicInput.symbol === GENERAL_SUBJECT ? Promise.resolve(false)
       : resolveIsSingleLeverage(publicInput.symbol, publicInput.description || publicInput.koreanName || publicInput.symbol),
   ]));
-  const perUserLimit = getTierLimits(tier).analysisDaily;
+  const perUserLimit = await measure('daily_limit', () => analysisDailyLimit(tier, { id: userId, email: auth.email ?? null }));
 
   const { available: usageAvailable, userCount, totalCount, day } = usage;
 

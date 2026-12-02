@@ -126,3 +126,14 @@ describe('초대 확인 전 화면 진입 차단 — 서버 판정만 사용', (
     expect(s.request.mock.calls.every(([, init]) => init?.signal?.aborted)).toBe(true);
   });
 });
+
+describe('access response parsing', () => {
+  it('keeps maintenance and the waitlist mode, and treats anything else as an error', async () => {
+    const { parseAccessResponse } = await import('@/lib/inviteAccess');
+    expect(parseAccessResponse({ access: 'maintenance' })).toEqual({ status: 'maintenance' });
+    expect(parseAccessResponse({ access: 'required', mode: 'waitlist' })).toEqual({ status: 'required', mode: 'waitlist' });
+    expect(parseAccessResponse({ access: 'required' })).toEqual({ status: 'required', mode: 'beta' });
+    expect(parseAccessResponse({ access: 'open' })).toEqual({ status: 'error' });
+    expect(parseAccessResponse(null)).toEqual({ status: 'error' });
+  });
+});

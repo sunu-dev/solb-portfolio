@@ -36,6 +36,15 @@ describe('startup loading and recovery',()=>{
  });
 });
 
+describe('service mode screens', () => {
+ it('says the service is paused for maintenance instead of showing a connection error', () => {
+  const html = renderToStaticMarkup(createElement(AccountAccessStatus, { phase: 'maintenance', error: true, onRetry: () => {} }));
+  expect(html).toContain('주비를 잠시 점검하고 있어요');
+  expect(html).toContain('다시 확인하기');
+  expect(html).not.toContain('다시 연결하기');
+ });
+});
+
 describe('articulated loading character', () => {
  it('keeps SVG resources unique when more than one loading surface is mounted', () => {
   const html = renderToStaticMarkup(createElement('div', null, createElement(JoobiLoadingCharacter), createElement(JoobiLoadingCharacter, {error:true})));

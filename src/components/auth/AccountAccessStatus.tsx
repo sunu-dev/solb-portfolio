@@ -8,20 +8,21 @@ const accessErrors = {
   session: ['지금 계정을 확인할 수 없어요', '서버 응답을 받지 못했어요. 잠시 뒤 다시 시도해주세요.'],
   consent: ['이용 동의를 확인하지 못했어요', '다시 연결하면 이 계정에 저장된 동의 내역을 확인해요.'],
   invite: ['이용 권한을 확인하지 못했어요', '다시 연결하면 초대 기록과 서비스 이용 조건을 확인해요.'],
+  maintenance: ['주비를 잠시 점검하고 있어요', '점검이 끝나면 다시 이용할 수 있어요. 조금 뒤 다시 확인해주세요.'],
   page: ['화면을 불러오지 못했어요', '연결이 끊겼거나 응답이 늦어지고 있어요. 다시 연결해 주세요.'],
 } as const;
 
 /** One character and layout across loading, delayed loading and recovery. */
 export default function AccountAccessStatus({ error = false, message, phase, onRetry, onSwitchAccount }: {
   error?: boolean; message?: string; onRetry?: () => void; onSwitchAccount?: () => void;
-  phase?: 'session' | 'invite' | 'consent';
+  phase?: 'session' | 'invite' | 'consent' | 'maintenance';
 }) {
   const [errorTitle, errorMessage] = accessErrors[phase ?? 'page'];
   const progress = phase === 'session' ? '로그인 상태를 확인하고 있어요.'
     : phase === 'invite' ? '계정의 이용 권한을 확인하고 있어요.'
       : phase === 'consent' ? '이용 동의 내역을 확인하고 있어요.' : '잠시 후 내 주식과 궁금한 이야기를 이어가요.';
   const actions = <div className={styles.actions}>
-    {onRetry ? <button type="button" className={styles.retry} onClick={onRetry}>다시 연결하기</button>
+    {onRetry ? <button type="button" className={styles.retry} onClick={onRetry}>{phase === 'maintenance' ? '다시 확인하기' : '다시 연결하기'}</button>
       : <form action="/" method="get"><button type="submit" className={styles.retry}>새로고침</button></form>}
     {onSwitchAccount && <button type="button" className={styles.secondary} onClick={onSwitchAccount}>다른 계정으로 로그인</button>}
   </div>;

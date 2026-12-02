@@ -18,6 +18,7 @@ import { logFeatureFirstUse } from '@/lib/tourTelemetry';
 import PortfolioTreemap from './PortfolioTreemap';
 import PortfolioEmptyState from './PortfolioEmptyState';
 import HomeLearningEntry from './HomeLearningEntry';
+import BuyReasonRecall from './BuyReasonRecall';
 import CompanyMark from '../common/CompanyMark';
 import appUI from '../ui/AppUI.module.css';
 import BenchmarkCompare from './BenchmarkCompare';
@@ -565,6 +566,9 @@ export default function PortfolioSection() {
             </span>
           </div>
         )}
+
+        {/* 크게 떨어진 날, 적어둔 산 이유를 다시 보여준다 (샘플 종목 제외) */}
+        {investingStocks.length > 0 && <BuyReasonRecall />}
 
         {/* Category tabs + 종목 추가 버튼 (같은 줄) */}
         <div className="portfolio-category-tabs flex items-center" style={{ borderBottom: '1px solid var(--border-light, #F2F4F6)', marginBottom: '20px' }}>

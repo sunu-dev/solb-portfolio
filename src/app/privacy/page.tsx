@@ -22,10 +22,10 @@ export default function PrivacyPage() {
           <li><strong>소셜 로그인 정보</strong>: 이메일, 이름, 프로필 사진 (Google/Kakao OAuth 제공)</li>
           <li><strong>성인 확인 정보</strong>: 만 18세 이상 확인 여부, 동의 버전·시각. 입력한 생년월일은 브라우저에서 확인에만 사용하고 저장하거나 서버·외부 서비스로 전송하지 않음</li>
           <li><strong>포트폴리오 데이터</strong>: 사용자가 직접 입력한 종목 코드, 보유 수량, 평단가, 메모, 증권사·계좌 종류</li>
-          <li><strong>OCR 이미지</strong>: 현재 스크린샷 가져오기 기능을 비활성화하여 수집하거나 외부 AI로 전송하지 않음</li>
+          <li><strong>스크린샷 가져오기 이미지(선택)</strong>: 스크린샷 가져오기를 이용할 때 올린 증권사 앱 화면 이미지. 종목·보유 수량·평균 매수가를 읽는 데에만 쓰고 주비 서버에 저장하지 않음. 읽은 결과 중 사용자가 확인하고 추가한 종목만 포트폴리오에 남음</li>
           <li><strong>AI 사용 기록</strong>: AI 분석/AI 촉 호출 시각, 일별 누적 카운트, 멘토 ID, 사용한 AI 모델</li>
           <li><strong>피드백 데이터</strong>: AI 추천에 대한 1탭 피드백(👍/👎), priorityScore, 시점</li>
-          <li><strong>알림 옵트인</strong>: 푸시 구독 정보(endpoint, 공개 키), 이메일 구독 여부(모닝브리프·월말 회고), 옵트인 시점</li>
+          <li><strong>알림 옵트인</strong>: 푸시 구독 정보(endpoint, 공개 키), 이메일 구독 여부(모닝브리프·월말 회고), 옵트인 시점, 알림 종류별 켜기·끄기와 무음 시간 설정(모든 기기에 같은 설정을 적용하기 위해 계정에 저장)</li>
           <li><strong>알림 발송 로그</strong>: 어떤 알림이 언제 누구에게 발송되었는지(분쟁 증거)</li>
           <li><strong>멤버십 등급</strong>: Free / PRO 구분, 등급 변경 이력</li>
           <li><strong>온보딩·투어 이벤트</strong>: 단계별 도달·이탈, 도움말 페이지 열람 여부 (UX 개선용)</li>
@@ -72,8 +72,8 @@ export default function PrivacyPage() {
               <td style={{ padding: '8px 4px' }}>회원 탈퇴 시 삭제</td>
             </tr>
             <tr style={{ borderBottom: '1px solid var(--border-light, #F2F4F6)' }}>
-              <td style={{ padding: '8px 4px' }}>OCR 원본 이미지</td>
-              <td style={{ padding: '8px 4px' }}>현재 기능 비활성화 — 미수집·미전송</td>
+              <td style={{ padding: '8px 4px' }}>스크린샷 가져오기 원본 이미지</td>
+              <td style={{ padding: '8px 4px' }}>주비 서버에 저장하지 않음 — 인식 요청을 처리한 뒤 바로 버림 (Anthropic의 처리·보관은 제5조·제6조 참고)</td>
             </tr>
             <tr style={{ borderBottom: '1px solid var(--border-light, #F2F4F6)' }}><td style={{ padding: '8px 4px' }}>활성 이용시간·설명 탐색 기록</td><td style={{ padding: '8px 4px' }}>30일 보관 후 정기 삭제 · 회원 탈퇴 시 계정 연결 기록 즉시 삭제</td></tr>
             <tr>
@@ -111,13 +111,13 @@ export default function PrivacyPage() {
             </tr>
             <tr style={{ borderBottom: '1px solid var(--border-light, #F2F4F6)' }}>
               <td style={{ padding: '8px 4px' }}>Google LLC</td>
-              <td style={{ padding: '8px 4px' }}>공개 시장정보 AI 해설 (Gemini API) — OCR은 현재 비활성화</td>
+              <td style={{ padding: '8px 4px' }}>공개 시장정보 AI 해설 (Gemini API) — 스크린샷 이미지는 보내지 않음</td>
               <td style={{ padding: '8px 4px' }}>미국 등 Google 처리 지역 — 공개 종목·시세·뉴스 자료를 전송. 주비에게 직접 적은 질문과 대화는 전송하지 않음. 평단·수량·목표·메모는 자동 전송하지 않음</td>
             </tr>
             <tr style={{ borderBottom: '1px solid var(--border-light, #F2F4F6)' }}>
               <td style={{ padding: '8px 4px' }}>Anthropic PBC</td>
-              <td style={{ padding: '8px 4px' }}>종목·차트·직접 질문 AI 해설 (Claude API) 및 일부 해설의 백업</td>
-              <td style={{ padding: '8px 4px' }}>미국 — 공개 자료와 사용자가 전송에 동의한 직접 질문·현재 화면의 최근 대화 최대 3개·선택 종목·시장·기간·헷갈리는 용어를 전송. 보유 수량·평균 매수가·사전 메모는 자동 전송하지 않음. 최신 기사 검색에는 공개 종목명·시장·기간만 사용하며 질문 원문과 대화는 검색어로 보내지 않음</td>
+              <td style={{ padding: '8px 4px' }}>종목·차트·직접 질문 AI 해설 (Claude API), 일부 해설의 백업, 스크린샷 가져오기 이미지 인식</td>
+              <td style={{ padding: '8px 4px' }}>미국 — 공개 자료와 사용자가 전송에 동의한 직접 질문·현재 화면의 최근 대화 최대 3개·선택 종목·시장·기간·헷갈리는 용어를 전송. 보유 수량·평균 매수가·사전 메모는 자동 전송하지 않음. 스크린샷 가져오기를 이용할 때만 올린 이미지를 전송해 종목·수량·평균 매수가를 읽음. 최신 기사 검색에는 공개 종목명·시장·기간만 사용하며 질문 원문과 대화는 검색어로 보내지 않음</td>
             </tr>
             <tr style={{ borderBottom: '1px solid var(--border-light, #F2F4F6)' }}>
               <td style={{ padding: '8px 4px' }}>Finnhub Inc.</td>
@@ -146,7 +146,7 @@ export default function PrivacyPage() {
       <Section title="6. 개인정보의 국외 이전">
         서비스는 위 수탁업체 중 일부를 통해 이용자의 데이터가 국외에서 처리되도록 합니다. Supabase의 주 데이터베이스는 대한민국 서울 리전에 있습니다.
         <ul>
-          <li><strong>이전되는 항목</strong>: 이메일·발송 내용(Resend), AI 해설 요청 데이터(Google, Anthropic — 종목·공개 시세·지표·뉴스와 사용자가 별도 동의한 직접 질문·최근 대화·헷갈리는 용어가 해당하며, 계좌 보유정보와 OCR 이미지는 자동 전송하지 않음), 푸시 endpoint와 암호화된 알림 내용(Web Push 제공자)</li>
+          <li><strong>이전되는 항목</strong>: 이메일·발송 내용(Resend), AI 해설 요청 데이터(Google, Anthropic — 종목·공개 시세·지표·뉴스와 사용자가 별도 동의한 직접 질문·최근 대화·헷갈리는 용어가 해당하며, 계좌 보유정보는 자동 전송하지 않음), 스크린샷 가져오기를 이용할 때 올린 증권사 앱 화면 이미지(Anthropic), 푸시 endpoint와 암호화된 알림 내용(Web Push 제공자)</li>
           <li><strong>이전 국가</strong>: 미국 등 각 수탁업체의 처리 지역 (Web Push는 브라우저 제공사 정책에 따라 다름)</li>
           <li><strong>이전 일시 및 방법</strong>: 서비스 이용 시 네트워크를 통한 실시간 전송</li>
           <li><strong>이전받는 자의 개인정보 이용 목적</strong>: 위 제5조의 위탁 업무 수행</li>
@@ -198,9 +198,9 @@ export default function PrivacyPage() {
       <Section title="11. 베타 서비스 특수 사항">
         <ul>
           <li>본 서비스는 현재 베타 단계로, 데이터 수집 항목이 정식 출시 전까지 변경될 수 있습니다.</li>
-          <li>현재 무료 Gemini API 운영 기준에 따라 AI에는 공개 시장정보만 전송합니다. Google의 무료 서비스 약관상 전송 콘텐츠가 제품 개선 및 품질 검토에 사용될 수 있으므로, 평단·수량·목표·메모와 OCR 이미지는 전송하지 않습니다.</li>
+          <li>무료 Gemini API에는 공개 시장정보만 전송합니다. Google의 무료 서비스 약관상 전송 콘텐츠가 제품 개선 및 품질 검토에 사용될 수 있으므로, 평단·수량·목표·메모와 스크린샷 이미지는 Gemini로 전송하지 않습니다.</li>
           <li>Gemini API 제공 조건에 따라 만 18세 미만은 서비스에 가입하거나 이용할 수 없습니다.</li>
-          <li>스크린샷 가져오기는 개인정보 보호 기준을 충족한 AI 처리 환경이 준비될 때까지 제공하지 않습니다.</li>
+          <li>스크린샷 가져오기는 Anthropic의 Claude API로만 처리합니다. Anthropic은 고객의 명시적 허락 없이 API 데이터를 모델 학습에 쓰지 않으며, 이용 정책 위반 검토 대상이 되면 최대 2년, 법령이 요구하면 그 기간 동안 보관할 수 있다고 밝히고 있습니다(2026년 12월 2일 Anthropic 공식 문서 기준). 이미지는 주비 서버에 저장하지 않으며, 화면에 계좌번호나 이름이 보이면 가리고 올리기를 권합니다.</li>
           <li>변경 사항은 이 처리방침 갱신 및 서비스 내 공지로 안내합니다.</li>
           <li>베타 기간 중에도 위 4조의 보유 기간·파기 절차는 동일하게 적용됩니다.</li>
         </ul>

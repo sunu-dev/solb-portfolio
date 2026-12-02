@@ -13,7 +13,7 @@
 | 4 | `/api/cron/chok-followup` | `30 17 * * *` | 매일 02:30 | 일별 | AI 촉 추천 종목 24h 후 성과 트래킹 |
 | 5 | `/api/cron/sync-listings` | `0 0 * * *` | 매일 09:00 | 일별 | Finnhub 전체 상장 목록 diff (신규/상폐) |
 | 6 | `/api/cron/enrich-listings` | `0 1 * * *` | 매일 10:00 | 일별 | stock_listings 시총·상장일 점진 채움 (40건/일) |
-| 7 | `/api/cron/check-alerts` | `0 13 * * *` | 매일 22:00 | 일별 | 가격·기술지표 알림 체크. 미장 개장 직전·푸시 quiet hours 안전 (2026-05-15 등록, BLOCKER #2 대응) |
+| 7 | `/api/cron/check-alerts` | `0 12 * * *` | 매일 21:00대 | 일별 | 가격·기술지표 알림 체크. 미장 개장 전. 2026-12-02 22:00(13 UTC)→21:00대로 당김 — 서버가 무음 시간(22~07시)을 지키게 되면서, Hobby 크론이 지정 시각 1시간 안 아무 때나 돌아 22시 실행이 늘 무음 시간에 걸렸기 때문 (2026-05-15 등록, BLOCKER #2 대응) |
 | 8 | `/api/cron/morning-brief-close` | `0 7 * * *` | 매일 16:00 | 일별 | 국장 마감 digest 슬롯. `runDigest(req,'close')` 얇은 래퍼 — 슬롯을 wall-clock이 아닌 **경로**로 결정론화(재시도 시 슬롯 뒤집힘 방지). `DIGEST_CLOSE_SLOT_ENABLED='on'` 게이트 |
 | 9 | `/api/cron/enrich-warm` | `50 21 * * *` | 매일 06:50 | 일별 | 국장 오전 세션 직전 `enrichUniverse()` L2 캐시 예열. **Gemini 미호출** |
 | 9 | `/api/cron/enrich-warm` | `50 12 * * *` | 매일 21:50 | 일별 | 미장 저녁 세션 직전 예열 (같은 경로, 두 번째 스케줄) |

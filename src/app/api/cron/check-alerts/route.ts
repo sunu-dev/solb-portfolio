@@ -6,6 +6,8 @@ import { Receiver } from '@upstash/qstash';
 import type { PortfolioStocks, StockItem } from '@/config/constants';
 import { isPushAllowedForUser, getAlertCategory } from '@/config/alertPolicy';
 import { sendCronAlert } from '@/lib/cronAlert';
+import { loadAlertPrefsForUsers } from '@/lib/notificationPreferencesServer';
+import { isAlertCategoryAllowed } from '@/utils/alertPrefs';
 import { isSingleStockLeverage } from '@/utils/leverageGuard';
 import { formatKrw } from '@/utils/koreanNumber';
 import {
@@ -172,17 +174,27 @@ function checkStockAlerts(stock: StockItem, quotePrice: number, usdKrw: number |
 // ─── dedup + 종목당 24h cap ──────────────────────────────────────────────────
 // NOTIFICATION_POLICY §3.1: 같은 종목에 하루 최대 3건만 발송 (알림 피로 차단).
 // dedup(같은 alert_type) + symbol daily cap 두 가지를 한 번에 처리.
+//
+// 2026-12-01 재감사 N2: 발송 기록 조회·저장이 실패하면 같은 푸시가 실행마다 다시 나갔다.
+// 이제 기록을 읽지 못하면 보내지 않고(hold), 보내기 전에 기록을 먼저 잡아(reserve) 잡힌 건만 보낸다.
 const SYMBOL_DAILY_CAP = 3;
-async function filterUnsent(userId: string, alerts: TriggeredAlert[]): Promise<TriggeredAlert[]> {
-  const todayKST = new Date(Date.now() + 9 * 3600_000).toISOString().split('T')[0];
+
+function todayKstDate(): string {
+  return new Date(Date.now() + 9 * 3600_000).toISOString().split('T')[0];
+}
+
+type UnsentResult = { ok: true; alerts: TriggeredAlert[] } | { ok: false; error: unknown };
+
+async function filterUnsent(userId: string, alerts: TriggeredAlert[]): Promise<UnsentResult> {
   try {
     // 오늘 보낸 모든 alert_type 조회 (cap 카운트용 — in() 필터 제거)
-    const { data } = await getSupabaseAdmin()
+    const { data, error } = await getSupabaseAdmin()
       .from('sent_alerts')
       .select('symbol, alert_type')
       .eq('user_id', userId)
-      .eq('sent_date', todayKST);
-    const allSentToday = (data || []) as Array<{ symbol: string; alert_type: string }>;
+      .eq('sent_date', todayKstDate());
+    if (error || !Array.isArray(data)) return { ok: false, error: error ?? new Error('sent_alerts: no data') };
+    const allSentToday = data as Array<{ symbol: string; alert_type: string }>;
     const sentKeys = new Set(allSentToday.map(r => `${r.symbol}:${r.alert_type}`));
     const symbolCount: Record<string, number> = {};
     for (const r of allSentToday) {
@@ -199,19 +211,32 @@ async function filterUnsent(userId: string, alerts: TriggeredAlert[]): Promise<T
       symbolCount[a.symbol] = (symbolCount[a.symbol] || 0) + 1;
       result.push(a);
     }
-    return result;
-  } catch { return alerts; }
+    return { ok: true, alerts: result };
+  } catch (error) { return { ok: false, error }; }
 }
 
-async function markSent(userId: string, alerts: TriggeredAlert[]) {
-  if (!alerts.length) return;
-  const todayKST = new Date(Date.now() + 9 * 3600_000).toISOString().split('T')[0];
+/**
+ * 보내기 전에 오늘 발송 기록을 잡는다. 실제로 새로 잡힌 건만 돌려준다(겹친 실행이 이미 잡은 건 제외).
+ * 기록을 남기지 못하면 ok:false — 이 실행에서는 보내지 않는다.
+ */
+async function reserveSent(userId: string, alerts: TriggeredAlert[]): Promise<UnsentResult> {
+  if (!alerts.length) return { ok: true, alerts: [] };
   try {
-    await getSupabaseAdmin().from('sent_alerts').upsert(
-      alerts.map(a => ({ user_id: userId, symbol: a.symbol, alert_type: a.alertType, sent_date: todayKST })),
-      { onConflict: 'user_id,symbol,alert_type,sent_date', ignoreDuplicates: true }
-    );
-  } catch { /* silent */ }
+    const { data, error } = await getSupabaseAdmin().from('sent_alerts').upsert(
+      alerts.map(a => ({ user_id: userId, symbol: a.symbol, alert_type: a.alertType, sent_date: todayKstDate() })),
+      { onConflict: 'user_id,symbol,alert_type,sent_date', ignoreDuplicates: true },
+    ).select('symbol, alert_type');
+    if (error || !Array.isArray(data)) return { ok: false, error: error ?? new Error('sent_alerts reserve: no data') };
+    const reserved = new Set((data as Array<{ symbol: string; alert_type: string }>).map(r => `${r.symbol}:${r.alert_type}`));
+    return { ok: true, alerts: alerts.filter(a => reserved.has(`${a.symbol}:${a.alertType}`)) };
+  } catch (error) { return { ok: false, error }; }
+}
+
+/** 일시적인 발송 실패 뒤 잡아 둔 기록을 풀어 다음 실행이 다시 시도하게 한다. 실패해도 그날은 더 보내지 않을 뿐이다. */
+async function releaseSent(userId: string, alerts: TriggeredAlert[]) {
+  const sentDate = todayKstDate();
+  await Promise.allSettled(alerts.map(a => getSupabaseAdmin().from('sent_alerts').delete()
+    .eq('user_id', userId).eq('symbol', a.symbol).eq('alert_type', a.alertType).eq('sent_date', sentDate)));
 }
 
 /**
@@ -301,11 +326,16 @@ export async function POST(req: NextRequest) {
   initWebPush();
   const db = getSupabaseAdmin();
 
-  const { data: subs } = await db
+  const { data: subs, error: subsError } = await db
     .from('push_subscriptions')
     .select('user_id, subscription, created_at');
+  if (subsError || !Array.isArray(subs)) {
+    // 읽기 실패를 '구독자 0명'으로 보고하지 않는다 (재감사 #6).
+    await sendCronAlert({ jobName: 'check-alerts', stage: 'push_subscriptions-read', error: subsError ?? 'no data' });
+    return NextResponse.json({ error: 'push_subscriptions_unavailable', sent: 0 }, { status: 503 });
+  }
 
-  if (!subs?.length) return NextResponse.json({ checked: 0, sent: 0 });
+  if (!subs.length) return NextResponse.json({ checked: 0, sent: 0 });
 
   const userIds = subs.map(s => s.user_id as string);
   // user_id → created_at (ramp-up 정책 판단용)
@@ -313,12 +343,23 @@ export async function POST(req: NextRequest) {
     subs.map(s => [s.user_id as string, (s.created_at ?? null) as string | null])
   );
 
-  const { data: portfolios } = await db
+  const { data: portfolios, error: portfoliosError } = await db
     .from('user_portfolios')
     .select('user_id, stocks')
     .in('user_id', userIds);
+  if (portfoliosError || !Array.isArray(portfolios)) {
+    await sendCronAlert({ jobName: 'check-alerts', stage: 'user_portfolios-read', error: portfoliosError ?? 'no data' });
+    return NextResponse.json({ error: 'portfolios_unavailable', sent: 0 }, { status: 503 });
+  }
 
-  if (!portfolios?.length) return NextResponse.json({ checked: 0, sent: 0 });
+  if (!portfolios.length) return NextResponse.json({ checked: 0, sent: 0 });
+
+  // 설정 화면에서 끈 알림 종류·무음 시간대 (재감사 #3). 읽지 못하면 이번 실행은 아무것도 보내지 않는다.
+  const alertPrefs = await loadAlertPrefsForUsers(db, portfolios.map(row => row.user_id as string));
+  if (!alertPrefs.ok) {
+    await sendCronAlert({ jobName: 'check-alerts', stage: 'notification_preferences-read', error: alertPrefs.error });
+    return NextResponse.json({ error: 'notification_preferences_unavailable', sent: 0 }, { status: 503 });
+  }
 
   // 2. 심볼 수집 + 가격 fetch
   const symbolSet = new Set<string>();
@@ -354,6 +395,7 @@ export async function POST(req: NextRequest) {
   ]);
 
   let totalSent = 0;
+  const held: Array<{ stage: string; error: unknown }> = [];
   const subMap = Object.fromEntries(subs.map(s => [s.user_id as string, s.subscription]));
 
   // 3. 유저별 알림 체크 + 푸시 발송
@@ -375,12 +417,20 @@ export async function POST(req: NextRequest) {
 
     // 정책 SSOT 필터 — channels에 'push' 포함 + 신규 유저 7일 ramp-up
     // (docs/NOTIFICATION_POLICY.md §2, §3.1 + config/alertPolicy.ts)
+    const prefs = alertPrefs.get(userId);
+    const now = new Date();
     const pushable = triggered.filter(a =>
       isPushAllowedForUser(a.alertType, createdAtMap[userId])
+      && isAlertCategoryAllowed(prefs, getAlertCategory(a.alertType), now)
     );
     if (!pushable.length) continue;
 
-    const unsent = await filterUnsent(userId, pushable);
+    const candidates = await filterUnsent(userId, pushable);
+    if (!candidates.ok) { held.push({ stage: 'sent_alerts-read', error: candidates.error }); continue; }
+    if (!candidates.alerts.length) continue;
+    const reservation = await reserveSent(userId, candidates.alerts);
+    if (!reservation.ok) { held.push({ stage: 'sent_alerts-reserve', error: reservation.error }); continue; }
+    const unsent = reservation.alerts;
     if (!unsent.length) continue;
 
     // 가장 중요한 알림 1개로 푸시 (나머지는 body에 요약)
@@ -400,7 +450,6 @@ export async function POST(req: NextRequest) {
         pushSub as webpush.PushSubscription,
         payload,
       );
-      await markSent(userId, unsent);
       // 정책 §4.4 — 송신 로그 (컴플라이언스 증거)
       await logAlertSent({ userId, alerts: unsent, status: 'sent' });
       totalSent++;
@@ -413,10 +462,19 @@ export async function POST(req: NextRequest) {
         await logAlertSent({ userId, alerts: unsent, status: 'expired_subscription', errorMessage: errMsg });
       } else {
         console.error('[cron/check-alerts] push failed:', e);
+        await releaseSent(userId, unsent);
         await logAlertSent({ userId, alerts: unsent, status: 'failed', errorMessage: errMsg });
       }
     }
   }
 
-  return NextResponse.json({ checked: portfolios.length, sent: totalSent, ts: new Date().toISOString() });
+  if (held.length) {
+    // 발송 기록을 확인하거나 남기지 못한 사용자는 이번 실행에서 보내지 않았다 (재감사 N2).
+    await sendCronAlert({
+      jobName: 'check-alerts', stage: held[0].stage, error: held[0].error, level: 'warn',
+      context: { heldUsers: held.length },
+    });
+  }
+
+  return NextResponse.json({ checked: portfolios.length, sent: totalSent, held: held.length, ts: new Date().toISOString() });
 }

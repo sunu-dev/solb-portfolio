@@ -12,9 +12,11 @@ import styles from './InviteGate.module.css';
 interface Props {
   user: User;
   onVerified: () => void;
+  /** 대기자 모드: 새 가입을 멈춘 기간. 초대 코드가 있으면 들어올 수 있다. */
+  waitlist?: boolean;
 }
 
-export default function InviteGate({ user, onVerified }: Props) {
+export default function InviteGate({ user, onVerified, waitlist = false }: Props) {
   const { signOut, switchAccount } = useAuth();
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -74,7 +76,9 @@ export default function InviteGate({ user, onVerified }: Props) {
         <JoobiLockup variant="modal" />
         <div className={styles.icon}><KeyRound size={24} aria-hidden="true" /></div>
         <h1 id="invite-title">초대 코드를 입력해주세요</h1>
-        <p className={styles.intro}>주비는 현재 초대받은 분들과 함께 베타 서비스를 다듬고 있어요. 처음 한 번만 등록하면 돼요.</p>
+        <p className={styles.intro}>{waitlist
+          ? '지금은 새 가입을 잠시 멈췄어요. 초대 코드를 받았다면 등록하고 바로 시작할 수 있어요.'
+          : '주비는 현재 초대받은 분들과 함께 베타 서비스를 다듬고 있어요. 처음 한 번만 등록하면 돼요.'}</p>
         <form onSubmit={handleSubmit}>
           <label className={styles.label} htmlFor="invite-code">초대 코드</label>
           <input id="invite-code" className={styles.input} value={code}

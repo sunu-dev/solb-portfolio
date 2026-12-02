@@ -14,7 +14,8 @@ import { X } from 'lucide-react';
 import InviteSection from './InviteSection';
 import PwaInstallCard from './PwaInstallCard';
 import { getSuppressedTypes, getSuppressedCategories, resetAlertLearning } from '@/utils/alertLearning';
-import { getAlertPrefs, setAlertPrefs, CATEGORY_LABELS } from '@/utils/alertPrefs';
+import { getAlertPrefs, setAlertPrefs, CATEGORY_LABELS, type AlertPrefs } from '@/utils/alertPrefs';
+import { syncAlertPrefsForOwner, writeCloudAlertPrefs } from '@/lib/notificationPreferencesCloud';
 import type { AlertCategory } from '@/config/alertPolicy';
 import InvestorTypePicker from '@/components/insights/InvestorTypePicker';
 import { INVESTOR_TYPES } from '@/config/investorTypes';
@@ -139,6 +140,10 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
   const [suppressedTypes, setSuppressedTypes] = useState<Array<{ type: string; count: number }>>([]);
   const [suppressedCategories, setSuppressedCategories] = useState<Array<{ category: string; label: string; count: number }>>([]);
   const [alertPrefsState, setAlertPrefsState] = useState(() => getAlertPrefs());
+  const [alertPrefsSaving, setAlertPrefsSaving] = useState(false);
+  const [alertPrefsError, setAlertPrefsError] = useState('');
+  /** 계정 값과 맞춘 사용자. 다르거나 없으면 저장 전에 다시 맞춘다. */
+  const alertPrefsSyncedFor = useRef<string | null>(null);
   const [clearingAll, setClearingAll] = useState(false);
   const [clearAllError, setClearAllError] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -185,16 +190,63 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
     return () => cancelAnimationFrame(frame);
   }, [isOpen]);
 
+  // 로그인하면 계정에 저장된 알림 설정을 불러온다. 서버 알림도 이 값을 따른다.
+  useEffect(() => {
+    alertPrefsSyncedFor.current = null;
+    if (!isLoggedIn) return;
+    let active = true;
+    void (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      const owner = session?.user.id;
+      if (!active || !owner) return;
+      const result = await syncAlertPrefsForOwner(supabase, owner);
+      if (!active) return;
+      if (result.ok) alertPrefsSyncedFor.current = owner;
+      setAlertPrefsState(result.prefs);
+    })().catch(() => { /* 다음 저장 전에 다시 확인한다 */ });
+    return () => { active = false; };
+  }, [isLoggedIn]);
+
+  const updateAlertPrefs = async (change: (current: AlertPrefs) => AlertPrefs) => {
+    if (alertPrefsSaving) return;
+    setAlertPrefsError('');
+    if (!isLoggedIn) {
+      const next = change(alertPrefsState);
+      setAlertPrefs(next);
+      setAlertPrefsState(next);
+      return;
+    }
+    const previous = alertPrefsState;
+    setAlertPrefsSaving(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const owner = session?.user.id;
+      if (!owner) throw new Error('no_session');
+      let base = previous;
+      if (alertPrefsSyncedFor.current !== owner) {
+        const synced = await syncAlertPrefsForOwner(supabase, owner);
+        if (!synced.ok) throw new Error('sync_failed');
+        alertPrefsSyncedFor.current = owner;
+        base = synced.prefs;
+      }
+      const next = change(base);
+      setAlertPrefsState(next);
+      if (!await writeCloudAlertPrefs(supabase, owner, next)) throw new Error('save_failed');
+      setAlertPrefs(next, owner);
+    } catch {
+      setAlertPrefsState(previous);
+      setAlertPrefsError('알림 설정을 저장하지 못했어요. 바뀌지 않았으니 연결을 확인하고 다시 눌러주세요.');
+    } finally {
+      setAlertPrefsSaving(false);
+    }
+  };
+
   const toggleCategory = (cat: AlertCategory) => {
-    const next = { ...alertPrefsState.categories, [cat]: !alertPrefsState.categories[cat] };
-    setAlertPrefs({ categories: next });
-    setAlertPrefsState({ ...alertPrefsState, categories: next });
+    void updateAlertPrefs(current => ({ ...current, categories: { ...current.categories, [cat]: !current.categories[cat] } }));
   };
 
   const toggleQuietHours = () => {
-    const next = !alertPrefsState.quietHours;
-    setAlertPrefs({ quietHours: next });
-    setAlertPrefsState({ ...alertPrefsState, quietHours: next });
+    void updateAlertPrefs(current => ({ ...current, quietHours: !current.quietHours }));
   };
 
   // Listen for toggle event from Header
@@ -409,6 +461,7 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary, #8B95A1)', marginBottom: 12, lineHeight: 1.6 }}>
               꺼진 카테고리는 토스트·푸시 알림이 오지 않아요. 사이드바 알림 센터에는 계속 표시돼요.
+              {isLoggedIn ? ' 계정에 저장돼서 다른 기기의 푸시에도 똑같이 적용돼요.' : ' 로그인하지 않으면 이 브라우저에만 저장돼요.'}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -420,6 +473,7 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
                     key={cat}
                     onClick={() => toggleCategory(cat)}
                     aria-pressed={enabled}
+                    disabled={alertPrefsSaving}
                     style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left' }}
                   >
                     <span style={{ fontSize: 16 }}>{meta.emoji}</span>
@@ -441,6 +495,7 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
             <button className={appUI.switchRow}
               onClick={toggleQuietHours}
               aria-pressed={alertPrefsState.quietHours}
+              disabled={alertPrefsSaving}
               style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, textAlign: 'left', width: '100%' }}
             >
               <span style={{ fontSize: 16 }}>🌙</span>
@@ -454,6 +509,11 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
               </div>
               <span className={appUI.switchTrack} aria-hidden="true" />
             </button>
+            {alertPrefsError && (
+              <p role="alert" style={{ fontSize: 12, color: 'var(--color-danger, #EF4452)', marginTop: 8, lineHeight: 1.6 }}>
+                {alertPrefsError}
+              </p>
+            )}
           </div>
 
           {/* 알림 학습 */}

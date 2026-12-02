@@ -28,7 +28,7 @@ export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError 
   const [isConnecting, setIsConnecting] = useState(false);
   const [connectError, setConnectError] = useState('');
   const [mode, setMode] = useState<'login' | 'signup'>('login');
-  const [inviteMode, setInviteMode] = useState<'loading' | 'required' | 'open' | 'unknown'>('loading');
+  const [inviteMode, setInviteMode] = useState<'loading' | 'required' | 'waitlist' | 'maintenance' | 'open' | 'unknown'>('loading');
 
   const switchMode = (next: 'login' | 'signup') => {
     if (isConnecting) return;
@@ -74,9 +74,14 @@ export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError 
       if (!response.ok) throw new Error('config unavailable');
       const { config } = await response.json();
       if (!active || controller.signal.aborted) return;
-      if (typeof config?.service_mode !== 'string') setInviteMode('unknown');
-      else if (config.service_mode !== 'beta' || config.invite_required === 'false') setInviteMode('open');
-      else setInviteMode(config.invite_required === 'true' ? 'required' : 'unknown');
+      // 서버 판정(checkInviteAdmission)과 같은 규칙. 모르는 모드 값은 공개로 보지 않는다.
+      const serviceMode = config?.service_mode;
+      if (serviceMode === 'open') setInviteMode('open');
+      else if (serviceMode === 'maintenance') setInviteMode('maintenance');
+      else if (serviceMode === 'waitlist') setInviteMode('waitlist');
+      else if (serviceMode === 'beta' && config.invite_required === 'false') setInviteMode('open');
+      else if (serviceMode === 'beta' && config.invite_required === 'true') setInviteMode('required');
+      else setInviteMode('unknown');
     }).catch(() => {
       if (active) setInviteMode('unknown');
     }).finally(() => window.clearTimeout(timeout));
@@ -136,11 +141,15 @@ export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError 
             <button type="button" className={styles.guest} onClick={onClose}>먼저 둘러보기</button>
           </div>
           {mode === 'signup' && inviteMode !== 'open' && <aside className={styles.inviteNote} aria-live="polite">
-            <strong>{inviteMode === 'required' ? '새 계정에는 초대 코드가 필요해요' : '가입 안내'}</strong>
+            <strong>{inviteMode === 'required' ? '새 계정에는 초대 코드가 필요해요'
+              : inviteMode === 'waitlist' ? '지금은 새 가입을 잠시 멈췄어요'
+                : inviteMode === 'maintenance' ? '주비를 잠시 점검하고 있어요' : '가입 안내'}</strong>
             <p>{inviteMode === 'required'
               ? '처음 가입할 때 카카오 인증 후 입력해요.'
-              : inviteMode === 'loading' ? '가입 조건을 확인하고 있어요.'
-                : '가입 조건을 확인하지 못했어요. 새 계정에는 초대 코드가 필요할 수 있어요.'}</p>
+              : inviteMode === 'waitlist' ? '초대 코드를 받았다면 카카오 인증 후 입력하고 시작할 수 있어요.'
+                : inviteMode === 'maintenance' ? '점검이 끝나면 가입과 이용을 다시 할 수 있어요.'
+                  : inviteMode === 'loading' ? '가입 조건을 확인하고 있어요.'
+                    : '가입 조건을 확인하지 못했어요. 새 계정에는 초대 코드가 필요할 수 있어요.'}</p>
           </aside>}
           <div className={styles.policyLinks}>
             <a href="/terms" target="_blank" rel="noopener noreferrer">이용약관<span className="sr-only"> (새 창)</span></a>

@@ -11,6 +11,8 @@ import {
   type DailySnapshot,
 } from '@/utils/dailySnapshot';
 import { sendEmail } from '@/utils/email';
+import { loadAlertPrefsForUsers } from '@/lib/notificationPreferencesServer';
+import { isAlertCategoryAllowed } from '@/utils/alertPrefs';
 
 /**
  * Monthly Chapter D-3 Reminder cron — Phase 6.
@@ -141,13 +143,18 @@ export const GET = defineRoute({
   const db = getAdmin();
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://solb-portfolio.vercel.app';
 
-  const stats = { totalUsers: 0, sent: 0, emailed: 0, skipped: 0, errors: [] as string[] };
+  const stats = { totalUsers: 0, sent: 0, emailed: 0, skipped: 0, skippedByPrefs: 0, errors: [] as string[] };
 
   try {
     // 푸시 + 이메일 구독자 합집합
-    const { data: subs } = await db
+    const { data: subs, error: subsError } = await db
       .from('push_subscriptions')
       .select('user_id, subscription');
+    if (subsError || !Array.isArray(subs)) {
+      // 읽기 실패를 '구독자 없음'으로 보고하지 않는다 (재감사 #6).
+      stats.errors.push('push_subscriptions read failed');
+      return NextResponse.json({ ok: false, error: 'push_subscriptions_unavailable', ...stats }, { status: 503 });
+    }
     const { data: emailSubs } = await db
       .from('email_subscriptions')
       .select('user_id')
@@ -164,13 +171,24 @@ export const GET = defineRoute({
     stats.totalUsers = allUserIds.size;
 
     const userIds = Array.from(allUserIds);
-    const { data: portfolios } = await db
+    const { data: portfolios, error: portfoliosError } = await db
       .from('user_portfolios')
       .select('user_id, stocks, daily_snapshots')
       .in('user_id', userIds);
-    if (!portfolios?.length) {
+    if (portfoliosError || !Array.isArray(portfolios)) {
+      stats.errors.push('user_portfolios read failed');
+      return NextResponse.json({ ok: false, error: 'portfolios_unavailable', ...stats }, { status: 503 });
+    }
+    if (!portfolios.length) {
       return NextResponse.json({ ok: true, ...stats, note: '포트폴리오 없음' });
     }
+
+    // 설정 화면의 '정기 알림'·무음 시간대 (재감사 #3). 읽지 못하면 이번 실행은 푸시를 모두 보류한다(이메일 옵트인은 별도).
+    const pushUserIds = subs.map(s => s.user_id as string);
+    const alertPrefs = pushUserIds.length ? await loadAlertPrefsForUsers(db, pushUserIds) : null;
+    const pushHeld = alertPrefs !== null && !alertPrefs.ok;
+    if (alertPrefs && !alertPrefs.ok) stats.errors.push('notification_preferences read failed — push held');
+    const now = new Date();
 
     // 이메일용 — auth.users에서 email 조회
     let emailMap: Record<string, string> = {};
@@ -204,7 +222,9 @@ export const GET = defineRoute({
 
       // ─ 푸시
       const pushSub = subMap[userId];
-      if (pushSub) {
+      const pushAllowed = !!pushSub && !!alertPrefs?.ok && isAlertCategoryAllowed(alertPrefs.get(userId), 'digest', now);
+      if (pushSub && alertPrefs?.ok && !pushAllowed) stats.skippedByPrefs++;
+      if (pushSub && pushAllowed) {
         const payload = JSON.stringify({
           title, body,
           url: `${appUrl}/?openWrapped=1`,
@@ -244,10 +264,11 @@ export const GET = defineRoute({
     }
 
     return NextResponse.json({
-      ok: true, ranAt: new Date().toISOString(),
+      ok: !pushHeld, ranAt: new Date().toISOString(),
       day: time.dayOfMonth, daysRemaining: time.daysRemaining,
+      ...(pushHeld ? { error: 'notification_preferences_unavailable' } : {}),
       ...stats,
-    });
+    }, pushHeld ? { status: 503 } : undefined);
   } catch (e) {
     return NextResponse.json({
       ok: false,

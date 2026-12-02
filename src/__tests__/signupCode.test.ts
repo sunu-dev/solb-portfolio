@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { readFileSync } from 'node:fs';
 
-const mock = vi.hoisted(() => ({ rpc: vi.fn(), handler: null as unknown }));
+const mock = vi.hoisted(() => ({ rpc: vi.fn(), seats: vi.fn(), handler: null as unknown }));
 vi.mock('@/lib/supabaseServer', () => ({ requireServiceClient: () => ({ rpc: mock.rpc }) }));
+vi.mock('@/lib/betaSeats', () => ({ betaSeatCheck: mock.seats }));
 vi.mock('@/lib/apiRoute', () => ({ defineRoute: (config: unknown) => { mock.handler = config; return config; } }));
 import '@/app/api/codes/validate/route';
 
@@ -18,7 +19,17 @@ const request = (body: unknown) => config().handler({
 });
 
 describe('가입 코드 원자 적용', () => {
-  beforeEach(() => mock.rpc.mockReset());
+  beforeEach(() => { mock.rpc.mockReset(); mock.seats.mockReset(); mock.seats.mockResolvedValue('ok'); });
+  it('베타 정원이 찼거나 확인하지 못하면 코드를 적용하지 않는다', async () => {
+    mock.seats.mockResolvedValue('full');
+    const full = await request({ code: 'SOLB-TEST' });
+    expect(full.status).toBe(409);
+    expect((await full.json()).error).toContain('정원');
+    mock.seats.mockResolvedValue('unavailable');
+    expect((await request({ code: 'SOLB-TEST' })).status).toBe(503);
+    expect(mock.rpc).not.toHaveBeenCalled();
+    expect(mock.seats).toHaveBeenCalledWith(expect.anything(), 'verified-user');
+  });
   it('공통 인증과 레이트리밋 래퍼를 사용한다', () => {
     expect(config().auth).toBe('user');
   });

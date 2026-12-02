@@ -1,8 +1,9 @@
 /**
  * OCR 공개 UI 플래그.
  *
- * 무료 Gemini 서비스에는 개인정보가 포함될 수 있는 증권사 화면을 전송하지 않는다.
- * 유료 AI 처리 환경을 확인한 뒤 Vercel에서 명시적으로 true로 설정하고 재배포해야 한다.
+ * 증권사 화면은 학습에 쓰이지 않는 Anthropic API로만 읽는다(2026-12-02 무료 Gemini에서 전환).
+ * 켜려면 Vercel에서 NEXT_PUBLIC_OCR_ENABLED=true와 OCR_PROVIDER=anthropic을 함께 설정하고 재배포한다
+ * (서버 조건은 src/lib/ocrAvailability.ts).
  */
 export const OCR_UI_ENABLED = process.env.NEXT_PUBLIC_OCR_ENABLED === 'true';
 

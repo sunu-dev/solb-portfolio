@@ -20,6 +20,9 @@ import { formatKrw } from '@/utils/koreanNumber';
 
 export type { AlertChannel, AlertCategory };
 
+/** 일일 급등락 기준(%) — docs/THRESHOLDS.md #3. 급락 알림과 '산 이유 다시 보기'가 같은 값을 쓴다. */
+export const DAILY_MOVE_ALERT_PCT = 5;
+
 export interface Alert {
   id: string;           // unique: "symbol-type-condition"
   symbol: string;       // stock symbol
@@ -172,7 +175,7 @@ export function checkAllAlerts(
     }
 
     // 7. Daily surge
-    if (dp > 5) {
+    if (dp > DAILY_MOVE_ALERT_PCT) {
       alerts.push(makeAlert(
         stock.symbol, 'daily-surge', 'insight', 4,
         `${name} +${dp.toFixed(1)}% 급등`,
@@ -181,7 +184,7 @@ export function checkAllAlerts(
     }
 
     // 8. Daily plunge
-    if (dp < -5) {
+    if (dp < -DAILY_MOVE_ALERT_PCT) {
       alerts.push(makeAlert(
         stock.symbol, 'daily-plunge', 'risk', 2,
         `${name} ${dp.toFixed(1)}% 급락`,

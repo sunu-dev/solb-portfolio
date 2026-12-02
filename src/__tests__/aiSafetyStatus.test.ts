@@ -21,7 +21,7 @@ describe('getAiSafetyStatus', () => {
       CHOK_DAILY_FREE: '1',
       OCR_DAILY_LIMIT_USER: '5',
       NEXT_PUBLIC_OCR_ENABLED: 'true',
-      GEMINI_PAID_SERVICE: 'true',
+      OCR_PROVIDER: 'anthropic',
       ENABLE_CLAUDE_FALLBACK: 'false',
       AI_AUDIT_SAMPLE_RATE: '0.1',
     });
@@ -34,7 +34,7 @@ describe('getAiSafetyStatus', () => {
       AI_MONTHLY_BUDGET_USD: '100',
       OCR_DAILY_LIMIT_USER: '10',
       NEXT_PUBLIC_OCR_ENABLED: 'true',
-      GEMINI_PAID_SERVICE: 'true',
+      OCR_PROVIDER: 'anthropic',
     });
 
     expect(status.checks.find(check => check.id === 'ocr-user')?.level).toBe('warning');

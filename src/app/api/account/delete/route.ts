@@ -1,6 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
+/**
+ * 계정 탈퇴.
+ *
+ * 2026-11-27 점검 P0: 표를 하나씩 지운 뒤 Auth 계정을 지워서, 중간에 하나만 실패해도 포트폴리오·동의·초대 기록은
+ * 지워지고 로그인 계정은 남았다. 다시 로그인하면 초대 화면에 막혀 탈퇴를 다시 시도할 수 없었다.
+ *
+ * 이제 DB 함수 `delete_account`(migration 20261202000200) 하나가 사용자 행 삭제와 auth.users 삭제를
+ * 같은 트랜잭션에서 한다. 실패하면 아무것도 바뀌지 않으므로 사용자는 그대로 다시 시도할 수 있다.
+ */
+const NOTHING_CHANGED = '계정을 삭제하지 못했어요. 아무것도 지우지 않았으니 잠시 후 다시 시도해주세요.';
+// 요청이 DB에 닿았는지 모르는 경우(연결 끊김 등). 이미 지워졌을 수도 있어 '아무것도 안 지웠다'고 말하지 않는다.
+const OUTCOME_UNKNOWN = '계정 삭제 결과를 확인하지 못했어요. 잠시 후 다시 시도해주세요.';
+
 export async function POST(req: NextRequest) {
   // 서버 설정 상태와 무관하게 인증 없는 요청은 먼저 401로 닫는다.
   const authHeader = req.headers.get('authorization');
@@ -29,61 +42,30 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: '유효하지 않은 인증 정보입니다.' }, { status: 401 });
   }
 
-  const userId = user.id;
-
-  // service role key로 Admin 클라이언트 생성
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
   try {
-    // 명시 삭제가 필요한 사용자 데이터. FK cascade가 있는 테이블도 먼저 지워
-    // Auth 삭제 전 오류를 관측하고 개인정보가 남는 부분 성공을 피한다.
-    const cleanupResults = await Promise.all([
-      adminClient.from('user_portfolios').delete().eq('user_id', userId),
-      adminClient.from('ai_usage').delete().eq('user_id', userId),
-      adminClient.from('ai_chok_cache').delete().eq('user_key', userId),
-      adminClient.from('email_subscriptions').delete().eq('user_id', userId),
-      adminClient.from('push_subscriptions').delete().eq('user_id', userId),
-      adminClient.from('user_consents').delete().eq('user_id', userId),
-      adminClient.from('ai_chok_recommendations').delete().eq('user_id', userId),
-      adminClient.from('alert_log').delete().eq('user_id', userId),
-      adminClient.from('notification_log').delete().eq('user_id', userId),
-      adminClient.from('sent_alerts').delete().eq('user_id', userId),
-      adminClient.from('ai_feedback').delete().eq('user_id', userId),
-      adminClient.from('bug_reports').delete().eq('user_id', userId),
-      adminClient.from('api_calls').delete().eq('user_id', userId),
-      adminClient.from('api_logs').delete().eq('user_id', userId),
-      adminClient.from('usage_samples').delete().eq('user_id', userId),
-      adminClient.from('tour_events').delete().eq('user_id', userId),
-      adminClient.from('ai_cost_ledger').delete().eq('user_id', userId),
-      adminClient.from('pro_demand_events').delete().eq('user_id', userId),
-      adminClient.from('user_credits').delete().eq('user_id', userId),
-      adminClient.from('code_uses').delete().eq('used_by', userId),
-      // 발급 코드는 다른 사용자의 크레딧 이력에서 참조할 수 있으므로 보존하고
-      // 탈퇴한 생성자 연결만 제거한다.
-      adminClient.from('codes').update({ created_by: null }).eq('created_by', userId),
-      adminClient.from('profiles').delete().eq('id', userId),
-    ]);
-
-    // 선택 기능의 테이블이 아직 생성되지 않은 환경(PGRST205/42P01)은 건너뛰되,
-    // 실제 삭제 실패는 Auth 계정을 지우기 전에 중단한다.
-    const cleanupErrors = cleanupResults
-      .map(result => result.error)
-      .filter((error): error is NonNullable<typeof error> => (
-        !!error && error.code !== 'PGRST205' && error.code !== '42P01'
-      ));
-    if (cleanupErrors.length > 0) {
-      throw new Error(`user data cleanup failed: ${cleanupErrors.map(error => `${error.code}:${error.message}`).join(' | ')}`);
+    const { data, error } = await adminClient.rpc('delete_account', { p_user_id: user.id });
+    if (error) {
+      // DB가 오류 코드로 답했다면(함수 없음 PGRST202, SQL 오류 등) 트랜잭션이 되돌아가 아무것도 지워지지 않았다.
+      // 코드가 없으면 연결 단계에서 끊긴 것이라 결과를 모른다.
+      // 표를 하나씩 지우는 예전 방식으로 돌아가지 않는다 — 그게 부분 삭제의 원인이었다.
+      const answered = typeof error.code === 'string' && error.code.length > 0;
+      console.error('[account/delete] atomic delete failed', { code: error.code || 'no_response' });
+      return NextResponse.json({
+        error: answered ? NOTHING_CHANGED : OUTCOME_UNKNOWN,
+        code: answered ? 'account_delete_failed' : 'account_delete_unknown',
+      }, { status: 503 });
     }
-
-    // Auth 계정 실제 삭제
-    const { error: deleteError } = await adminClient.auth.admin.deleteUser(userId);
-    if (deleteError) throw deleteError;
-
+    if (data !== true) {
+      // 토큰은 유효했는데 auth.users 행이 없었다. 같은 요청이 먼저 끝났거나 이미 지워진 계정이다.
+      console.warn('[account/delete] auth user already gone');
+    }
     return NextResponse.json({ success: true });
   } catch (e) {
-    console.error('[account/delete]', e);
-    return NextResponse.json({ error: '계정 삭제에 실패했어요. 잠시 후 다시 시도해주세요.' }, { status: 500 });
+    console.error('[account/delete]', e instanceof Error ? e.message : 'unknown');
+    return NextResponse.json({ error: OUTCOME_UNKNOWN, code: 'account_delete_unknown' }, { status: 503 });
   }
 }

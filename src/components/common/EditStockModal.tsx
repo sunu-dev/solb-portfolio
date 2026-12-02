@@ -569,7 +569,7 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-tertiary, #B0B8C1)', marginBottom: 12, lineHeight: 1.5 }}>
               {memoContext === '첫 매수'
-                ? '1년 뒤 주비가 다시 보여드릴게요. 한 줄이면 충분해요.'
+                ? '크게 떨어진 날과 1년 뒤에 주비가 다시 보여드릴게요. 한 줄이면 충분해요.'
                 : `한 줄만 남겨도 나중에 복기에 큰 도움이 돼요 (${memoContext})`}
             </div>
 

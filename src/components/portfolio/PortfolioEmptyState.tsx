@@ -32,11 +32,16 @@ export default function PortfolioEmptyState({ title, suggestions, onSearch, onSt
     <aside className={styles.start} aria-label="내 투자 화면 시작하기">
       <span className={styles.startLabel}>내 종목 시작하기</span>
       <h2>{onReport ? <>보유한 종목부터{/* keep-br: tagline */}<br />한곳에 모아보세요</> : title}</h2>
-      <p>시세와 내 수익, 관련 소식을 한눈에. 관심 있는 종목만 등록해도 괜찮아요.</p>
+      <p>{onImport
+        ? '토스·키움 같은 증권앱의 보유 종목 화면을 캡처해 올리면 종목과 수량을 한 번에 읽어요. 직접 등록해도 괜찮아요.'
+        : '시세와 내 수익, 관련 소식을 한눈에. 관심 있는 종목만 등록해도 괜찮아요.'}</p>
       <div className={styles.startBottom}>
+        {/* 캡처 가져오기가 켜져 있으면 그게 첫 입구다(2026-12-02). 직접 입력보다 시작이 빠르다. */}
         <div className={styles.startActions}>
-          <button type="button" className={appUI.accentButton} onClick={onSearch}>내 종목 등록하기 <ArrowRight size={16} aria-hidden="true" /></button>
-          {onImport && <button type="button" className={appUI.textButton} onClick={onImport}>증권앱에서 가져오기</button>}
+          {onImport ? <>
+            <button type="button" className={appUI.accentButton} onClick={onImport}>캡처 한 장으로 가져오기 <ArrowRight size={16} aria-hidden="true" /></button>
+            <button type="button" className={appUI.textButton} onClick={onSearch}>직접 등록하기</button>
+          </> : <button type="button" className={appUI.accentButton} onClick={onSearch}>내 종목 등록하기 <ArrowRight size={16} aria-hidden="true" /></button>}
         </div>
         <Image className={styles.startArtwork} src="/illustrations/home/portfolio-handdrawn-v2.png" alt="" width={1536} height={1024} sizes="(max-width:700px) 140px, 180px" loading="eager" />
       </div>

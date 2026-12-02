@@ -1,20 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthClient, getServiceClient } from '@/lib/supabaseServer';
-import { GoogleGenAI } from '@google/genai';
+import { ClaudeOcrError, extractHoldingsWithClaude, OCR_MODEL, type OcrMediaType } from '@/lib/claudeOcr';
 import { enforceRateLimit, getAuthOutcome, POLICIES } from '@/lib/rateLimiter';
 import { checkCircuit, CIRCUIT_POLICIES, circuitOpenResponse } from '@/lib/circuitBreaker';
 import { recordAiCost } from '@/lib/aiCostLedger';
 import { getAiMonthlyBudgetStatus } from '@/lib/aiBudgetGuard';
 import { isOcrProviderEnabled } from '@/lib/ocrAvailability';
 import { hasCurrentAdultAiConsent } from '@/lib/aiAgeGate';
-import { checkInviteAdmission, INVITE_REQUIRED_MESSAGE, INVITE_UNAVAILABLE_MESSAGE } from '@/lib/inviteAdmission';
+import { checkInviteAdmission, INVITE_REQUIRED_MESSAGE, INVITE_UNAVAILABLE_MESSAGE, MAINTENANCE_MESSAGE } from '@/lib/inviteAdmission';
 import { getStockCurrency } from '@/utils/stockCurrency';
 import { validateOcrUpload } from '@/lib/ocrUploadValidation';
-
-const GEMINI_KEYS = [
-  process.env.GEMINI_API_KEY,
-  process.env.GEMINI_API_KEY_2 || process.env.GEMINI_API_KEY2,
-].filter(Boolean) as string[];
 
 const DAILY_LIMIT_TOTAL = Number.parseInt(process.env.AI_DAILY_LIMIT_TOTAL || '250', 10);
 const OCR_DAILY_LIMIT_USER = Number.parseInt(process.env.OCR_DAILY_LIMIT_USER || '5', 10);
@@ -39,17 +34,6 @@ async function recordOcrUsage(ip: string, stockCount: number, source: string, us
   } catch {
     return false;
   }
-}
-
-async function recordGeminiKeyUsage(keyIndex: number) {
-  const supabase = getAuthClient();
-  if (!supabase) return;
-  try {
-    await supabase.from('gemini_key_usage').insert({
-      key_index: keyIndex,
-      date: getTodayKST(),
-    });
-  } catch { /* silent */ }
 }
 
 async function getOcrDailyUsage(userId: string) {
@@ -203,8 +187,8 @@ function errJson(code: OcrErrorCode, error: string, hint: string, status: number
 }
 
 export async function POST(req: NextRequest) {
-  // 무료 Gemini 서비스에는 개인정보가 포함될 수 있는 증권사 이미지를 보내지 않는다.
-  // UI 플래그와 유료 서비스 확인 플래그가 모두 true여야만 아래 처리로 진입한다.
+  // 증권사 이미지는 학습에 쓰이지 않는 Anthropic API로만 보낸다(2026-12-02 Gemini에서 전환).
+  // UI 플래그와 제공자 선택(OCR_PROVIDER=anthropic)이 모두 맞아야만 아래 처리로 진입한다.
   if (!isOcrProviderEnabled()) {
     return errJson(
       'disabled',
@@ -241,6 +225,9 @@ export async function POST(req: NextRequest) {
   if (invite.status === 'required') {
     return errJson('invite_required', INVITE_REQUIRED_MESSAGE, '초대 코드를 등록하면 이미지로 종목을 가져올 수 있어요.', 403);
   }
+  if (invite.status === 'maintenance') {
+    return errJson('service_down', MAINTENANCE_MESSAGE, '점검이 끝난 뒤 다시 시도해주세요.', 503);
+  }
   if (invite.status === 'unavailable') {
     return errJson('service_down', INVITE_UNAVAILABLE_MESSAGE, '종목을 직접 입력하거나 잠시 후 다시 시도해주세요.', 503);
   }
@@ -249,7 +236,7 @@ export async function POST(req: NextRequest) {
   const gate = await enforceRateLimit(req, '/api/portfolio/ocr', POLICIES.ocr);
   if (!gate.ok) return gate.response;
 
-  // Circuit breaker — Gemini 장애 감지 시 503
+  // Circuit breaker — AI 제공자 장애 감지 시 503
   const circuit = await checkCircuit('/api/portfolio/ocr', CIRCUIT_POLICIES.aiStrict);
   if (circuit.open) {
     console.warn('[CIRCUIT OPEN] /api/portfolio/ocr:', circuit.reason);
@@ -324,7 +311,7 @@ export async function POST(req: NextRequest) {
       return await fail('bad_type', '지원하지 않는 이미지 형식이에요.', 'JPG, PNG, WEBP로 변환 후 다시 시도해주세요.', 400);
     }
 
-    if (!GEMINI_KEYS.length) {
+    if (!process.env.ANTHROPIC_API_KEY) {
       return await fail('service_down', 'AI 분석 서비스가 준비 중이에요.', '잠시 후 다시 시도해주세요.', 503);
     }
 
@@ -338,126 +325,68 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const bytes = await file.arrayBuffer();
-    const base64 = Buffer.from(bytes).toString('base64');
-    // 키 로테이션: 실패 시 다른 키로 재시도
-    const shuffledKeys = [...GEMINI_KEYS].sort(() => Math.random() - 0.5);
-    let lastError: unknown;
-    let rateLimitHit = false;
-
-    for (const apiKey of shuffledKeys) {
-      const keyIndex = GEMINI_KEYS.indexOf(apiKey);
-      try {
-        const startedAt = Date.now();
-        const ai = new GoogleGenAI({ apiKey });
-
-        const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                { text: PROMPT },
-                {
-                  inlineData: {
-                    mimeType: file.type as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
-                    data: base64,
-                  },
-                },
-              ],
-            },
-          ],
-          config: {
-            responseMimeType: 'application/json',
-            temperature: 0.1,
-            thinkingConfig: { thinkingBudget: 0 },
-          },
-        });
-
-        const metadata = response.usageMetadata;
-        await recordAiCost({
-          feature: 'portfolio-ocr',
-          provider: 'gemini',
-          model: 'gemini-2.5-flash',
-          inputTokens: metadata?.promptTokenCount ?? 0,
-          outputTokens: metadata?.candidatesTokenCount ?? 0,
-          cachedInputTokens: metadata?.cachedContentTokenCount ?? 0,
-          reasoningTokens: metadata?.thoughtsTokenCount ?? 0,
-          latencyMs: Date.now() - startedAt,
-        });
-
-        const raw = response.text || '';
-        const text = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
-
-        if (!text) {
-          return await fail('parse_failed', 'AI가 이미지를 읽지 못했어요.', '이미지가 흐릿하거나 글자가 너무 작은지 확인 후 고화질로 다시 캡처해주세요.', 422);
-        }
-
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(text);
-        } catch {
-          return await fail('parse_failed', '이미지에서 종목 정보를 찾지 못했어요.', '보유종목 목록이 선명하게 보이도록 캡처 후 다시 시도해주세요.', 422);
-        }
-
-        if (!parsed || typeof parsed !== 'object') {
-          return await fail('parse_failed', '이미지 분석 결과를 확인하지 못했어요.', '보유종목 화면을 선명하게 다시 캡처해주세요.', 422);
-        }
-        const result = parsed as Record<string, unknown>;
-        if (!Array.isArray(result.stocks) || result.stocks.length === 0) {
-          return await fail('image_empty', '보유 종목을 인식하지 못했어요.', '증권앱의 "보유종목" 또는 "계좌" 화면을 전체 캡처해주세요. 종목명과 수량이 모두 보여야 해요.', 422);
-        }
-
-        const valid = result.stocks
-          .slice(0, 100)
-          .map(normalizeOcrStock)
-          .filter((stock): stock is OcrStock => stock !== null);
-
-        if (valid.length === 0) {
-          return await fail('image_empty', '인식된 종목이 있지만 정보가 부족해요.', '종목명·보유수량이 잘리지 않도록 전체 화면을 캡처해주세요.', 422);
-        }
-
-        // 성공: 사용량 기록 (병렬)
-        const [usageRecorded] = await Promise.all([
-          recordOcrUsage(
-            ip,
-            valid.length,
-            typeof result.source === 'string' ? result.source.slice(0, 80) : 'unknown',
-            userId || undefined,
-          ),
-          recordGeminiKeyUsage(keyIndex),
-        ]);
-        await gate.finalize(200, usageRecorded ? undefined : 'usage_record_failed');
-
-        return NextResponse.json({
-          stocks: valid,
-          brokerKey: typeof result.brokerKey === 'string' && VALID_BROKER_KEYS.has(result.brokerKey)
-            ? result.brokerKey
-            : '',
-          source: typeof result.source === 'string'
-            ? result.source.replace(/[\r\n\t]/g, ' ').trim().slice(0, 80) || '알 수 없음'
-            : '알 수 없음',
-          total: valid.length,
-        });
-      } catch (e) {
-        lastError = e;
-        const msg = e instanceof Error ? e.message : String(e);
-        // Gemini rate limit / quota 감지
-        if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(msg)) {
-          rateLimitHit = true;
-        }
-        console.error('[SOLB OCR] key failed:', msg.slice(0, 200));
-        continue;
+    // 이미지는 이 요청 안에서만 쓰고 저장하지 않는다.
+    const base64 = Buffer.from(await file.arrayBuffer()).toString('base64');
+    let extracted: Awaited<ReturnType<typeof extractHoldingsWithClaude>>;
+    try {
+      extracted = await extractHoldingsWithClaude({ base64, mediaType: file.type as OcrMediaType }, PROMPT);
+    } catch (error) {
+      const code = error instanceof ClaudeOcrError ? error.code : 'failed';
+      console.error('[SOLB OCR] provider failed:', code);
+      if (code === 'rate_limited') {
+        return await fail('rate_limit', 'AI 분석 요청이 많아요.', '잠시 후 다시 시도하거나 종목을 직접 추가해주세요.', 429);
       }
+      if (code === 'refused' || code === 'incomplete') {
+        return await fail('parse_failed', 'AI가 이미지를 읽지 못했어요.', '증권앱의 보유종목 화면만 선명하게 캡처해서 다시 시도해주세요.', 422);
+      }
+      return await fail('unknown', '분석 중 오류가 발생했어요.', '잠시 후 다시 시도해주세요. 계속 실패하면 다른 스크린샷으로 시도해보세요.', 503);
     }
 
-    const errMsg = lastError instanceof Error ? lastError.message : String(lastError);
-    console.error('[SOLB OCR] all keys failed:', errMsg.slice(0, 300));
+    await recordAiCost({
+      feature: 'portfolio-ocr',
+      provider: 'claude',
+      model: OCR_MODEL,
+      userId,
+      ...extracted.usage,
+      latencyMs: extracted.latencyMs,
+    });
 
-    if (rateLimitHit) {
-      return await fail('rate_limit', 'AI 분석 사용량을 초과했어요.', '오늘 할당량이 모두 소진됐어요. 내일 다시 시도하거나 종목을 직접 추가해주세요.', 429);
+    const parsed = extracted.parsed;
+    if (!parsed || typeof parsed !== 'object') {
+      return await fail('parse_failed', '이미지 분석 결과를 확인하지 못했어요.', '보유종목 화면을 선명하게 다시 캡처해주세요.', 422);
     }
-    return await fail('unknown', '분석 중 오류가 발생했어요.', '잠시 후 다시 시도해주세요. 계속 실패하면 다른 스크린샷으로 시도해보세요.', 500);
+    const result = parsed as Record<string, unknown>;
+    if (!Array.isArray(result.stocks) || result.stocks.length === 0) {
+      return await fail('image_empty', '보유 종목을 인식하지 못했어요.', '증권앱의 "보유종목" 또는 "계좌" 화면을 전체 캡처해주세요. 종목명과 수량이 모두 보여야 해요.', 422);
+    }
+
+    const valid = result.stocks
+      .slice(0, 100)
+      .map(normalizeOcrStock)
+      .filter((stock): stock is OcrStock => stock !== null);
+
+    if (valid.length === 0) {
+      return await fail('image_empty', '인식된 종목이 있지만 정보가 부족해요.', '종목명·보유수량이 잘리지 않도록 전체 화면을 캡처해주세요.', 422);
+    }
+
+    const usageRecorded = await recordOcrUsage(
+      ip,
+      valid.length,
+      typeof result.source === 'string' ? result.source.slice(0, 80) : 'unknown',
+      userId || undefined,
+    );
+    await gate.finalize(200, usageRecorded ? undefined : 'usage_record_failed');
+
+    return NextResponse.json({
+      stocks: valid,
+      brokerKey: typeof result.brokerKey === 'string' && VALID_BROKER_KEYS.has(result.brokerKey)
+        ? result.brokerKey
+        : '',
+      source: typeof result.source === 'string'
+        ? result.source.replace(/[\r\n\t]/g, ' ').trim().slice(0, 80) || '알 수 없음'
+        : '알 수 없음',
+      total: valid.length,
+    });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error('[SOLB OCR] unexpected:', msg.slice(0, 300));

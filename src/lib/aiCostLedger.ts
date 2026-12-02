@@ -40,6 +40,12 @@ const MODEL_PRICES: Record<string, ModelPrice> = {
     outputPerMillionUsd: Number(process.env.AI_PRICE_GEMINI_25_FLASH_OUTPUT || '2.50'),
     cachedInputPerMillionUsd: Number(process.env.AI_PRICE_GEMINI_25_FLASH_CACHED_INPUT || '0.075'),
   },
+  // 스크린샷 가져오기(OCR). 2026-12-02 공식 단가 $4/$20, 캐시 읽기 $0.20. 출력에는 생각 토큰이 포함된다.
+  'claude-opus-5-5': {
+    inputPerMillionUsd: Number(process.env.AI_PRICE_CLAUDE_OPUS_55_INPUT || '4.00'),
+    outputPerMillionUsd: Number(process.env.AI_PRICE_CLAUDE_OPUS_55_OUTPUT || '20.00'),
+    cachedInputPerMillionUsd: Number(process.env.AI_PRICE_CLAUDE_OPUS_55_CACHE_READ || '0.20'),
+  },
   'claude-haiku-4-5': {
     inputPerMillionUsd: Number(process.env.AI_PRICE_CLAUDE_HAIKU_45_INPUT || '1.00'),
     outputPerMillionUsd: Number(process.env.AI_PRICE_CLAUDE_HAIKU_45_OUTPUT || '5.00'),

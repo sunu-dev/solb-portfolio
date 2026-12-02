@@ -460,7 +460,7 @@ export default function OcrImportModal({ onClose }: Props) {
 
               <div style={{ marginTop: 20, padding: '14px 16px', background: 'var(--bg-subtle)', borderRadius: 12 }}>
                 <div role="note" style={{ fontSize: 12, color: 'var(--text-body)', lineHeight: 1.7, marginBottom: 12 }}>
-                  이미지는 종목 인식을 위해 Google Gemini로 전송되며 주비 서버에는 저장하지 않아요.
+                  이미지는 종목 인식을 위해 Anthropic(Claude)으로 전송되며 주비 서버에는 저장하지 않아요.
                   이름·계좌번호 등 개인정보는 가리고 올려주세요.{' '}
                   <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--brand-primary)', textDecoration: 'underline' }}>
                     개인정보처리방침
