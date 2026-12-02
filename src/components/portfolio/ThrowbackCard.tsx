@@ -4,10 +4,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { STOCK_KR } from '@/config/constants';
 import type { QuoteData, CandleRaw } from '@/config/constants';
-import { formatDisplayAmount, resolveUsdKrw } from '@/utils/koreanNumber';
+import { formatDisplayAmount, resolveUsdKrwState } from '@/utils/koreanNumber';
 import { findCanonicalSnapshotNearDate } from '@/utils/dailySnapshot';
 import { Clock3, MessageSquareText, Minus, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react';
-import { convertStockAmount } from '@/utils/stockCurrency';
+import { amountIn, quoteCurrencyOf } from '@/utils/mergedHoldings';
 import { changeColor, roundedChange, signedChange } from '@/utils/stockTrendPresentation';
 import { useShallow } from 'zustand/react/shallow';
 import { useNow } from '@/hooks/useNow';
@@ -41,7 +41,7 @@ export default function ThrowbackCard() {
     currency: state.currency, dailySnapshots: state.dailySnapshots,
   })));
   const [activePeriod, setActivePeriod] = useState<PeriodKey>('1d');
-  const usdKrw = resolveUsdKrw(macroData);
+  const usdKrw = resolveUsdKrwState(macroData).rate;
   const currentTime = useNow();
 
   // 공통: 특정 일수 전 가격 조회
@@ -62,6 +62,8 @@ export default function ThrowbackCard() {
   const allData = useMemo(() => {
     const investing = (stocks.investing || []).filter(s => Number.isFinite(s.shares) && s.shares > 0);
     if (investing.length === 0 || currentTime === 0) return null;
+    // 현재 환율을 모르면(임시값) 달러 시세를 원화로 바꾸지 않는다.
+    const fx = resolveUsdKrwState(macroData);
 
     interface PerfEntry {
       symbol: string;
@@ -99,18 +101,10 @@ export default function ThrowbackCard() {
           const q = macroData[snapStock.symbol] as QuoteData | undefined;
           const now = q?.c || 0;
           if (!Number.isFinite(now) || now <= 0 || !Number.isFinite(snapStock.currentPrice) || snapStock.currentPrice <= 0) continue;
-          const nowKrw = convertStockAmount(
-            snapStock.symbol,
-            now,
-            usdKrw,
-            snapStock.currency,
-          ).krw;
-          const pastKrw = convertStockAmount(
-            snapStock.symbol,
-            snapStock.currentPrice,
-            usdKrw,
-            snapStock.currency,
-          ).krw;
+          // 시세는 상장 시장 통화 — 기록 통화(currency)는 매입가 단위라 붙이지 않는다. 환율을 모르면 그 종목은 뺀다.
+          const nowKrw = amountIn(now, quoteCurrencyOf(snapStock.symbol), 'KRW', fx);
+          const pastKrw = amountIn(snapStock.currentPrice, quoteCurrencyOf(snapStock.symbol), 'KRW', fx);
+          if (nowKrw === null || pastKrw === null) continue;
           totalNow += nowKrw * snapStock.shares;
           totalPast += pastKrw * snapStock.shares;
           const deltaAbs = (nowKrw - pastKrw) * snapStock.shares;
@@ -154,8 +148,9 @@ export default function ThrowbackCard() {
         const past = priceAtDaysAgo(s.symbol, period.days);
         if (!Number.isFinite(now) || now <= 0 || !past) continue;
 
-        const nowKrw = convertStockAmount(s.symbol, now, usdKrw, s.currency).krw;
-        const pastKrw = convertStockAmount(s.symbol, past.price, usdKrw, s.currency).krw;
+        const nowKrw = amountIn(now, quoteCurrencyOf(s.symbol), 'KRW', fx);
+        const pastKrw = amountIn(past.price, quoteCurrencyOf(s.symbol), 'KRW', fx);
+        if (nowKrw === null || pastKrw === null) continue;
         hypotheticalNow += nowKrw * s.shares;
         hypotheticalPast += pastKrw * s.shares;
         earliestTs = earliestTs == null ? past.ts : Math.min(earliestTs, past.ts);
@@ -192,7 +187,7 @@ export default function ThrowbackCard() {
     }
 
     return result;
-  }, [stocks.investing, macroData, dailySnapshots, usdKrw, currentTime, priceAtDaysAgo]);
+  }, [stocks.investing, macroData, dailySnapshots, currentTime, priceAtDaysAgo]);
 
   // 기간별 "그때 메모" — 활성 기간의 ±50% 범위 내 작성된 노트
   interface PeriodNote {

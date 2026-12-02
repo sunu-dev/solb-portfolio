@@ -20,9 +20,8 @@ import { useActiveAlerts } from '@/hooks/useActiveAlerts';
 import { useNow } from '@/hooks/useNow';
 import UsMarketClockNotice from './UsMarketClockNotice';
 import PortfolioTools from './PortfolioTools';
-import { holdingPrice, holdingTotals, isRegisteredHolding } from '@/utils/mergedHoldings';
+import { amountIn, holdingPrice, holdingTotals, isRegisteredHolding, quoteCurrencyOf } from '@/utils/mergedHoldings';
 import {
-  convertStockAmount,
   getStockCurrency,
 } from '@/utils/stockCurrency';
 
@@ -47,10 +46,11 @@ export default function Dashboard() {
   // 최근 알림 미리보기용 — top severity 1~2 (정책 §8)
   const topAlerts = useActiveAlerts({ maxSeverity: 2 });
 
-  // Keep incomplete holdings out of the permanent daily total as well as the visible total.
+  // Record the day once the whole valuation is known. A missing purchase price or purchase FX does not stop
+  // the record; the store keeps that day's cost as unknown instead of guessing it.
   useEffect(() => {
     const totals = holdingTotals(stocks.investing || [], macroData);
-    if (totals.value !== null && totals.cost !== null) {
+    if (totals.value !== null) {
       recordDailySnapshot();
     }
   }, [stocks.investing, macroData, recordDailySnapshot]);
@@ -88,7 +88,7 @@ export default function Dashboard() {
       totalValueWon: krw.value ?? 0,
       totalCostWon: krw.cost ?? 0,
       holdingCount: krw.count,
-      krw, usd, usdKrw, isSample,
+      krw, usd, usdKrw, fx, isSample,
       bestSymbol, bestDp, worstSymbol, worstDp,
       hasInvestment: investing.length > 0,
       sp: macroData['S&P 500'] as MacroEntry | undefined,
@@ -161,9 +161,12 @@ export default function Dashboard() {
         const nowPrice = holdingPrice(s.symbol, macroData);
         // 과거·현재 둘 다 있어야 한 종목으로 센다 — 한쪽만 있으면 비교 자체가 성립하지 않는다.
         if (pastPrice == null || !Number.isFinite(pastPrice) || pastPrice <= 0 || nowPrice === null) continue;
-        const unit = currency === 'KRW' ? 'krw' : 'usd';
-        pastKrw += convertStockAmount(s.symbol, pastPrice, data.usdKrw, s.currency)[unit] * s.shares;
-        nowKrw += convertStockAmount(s.symbol, nowPrice, data.usdKrw, s.currency)[unit] * s.shares;
+        // 시세는 상장 시장 통화다 — 원화로 매입을 기록한 미국 종목(currency KRW)도 달러 시세를 환산한다.
+        const past = amountIn(pastPrice * s.shares, quoteCurrencyOf(s.symbol), currency, data.fx);
+        const now = amountIn(nowPrice * s.shares, quoteCurrencyOf(s.symbol), currency, data.fx);
+        if (past === null || now === null) continue;
+        pastKrw += past;
+        nowKrw += now;
         covered++;
       }
 
@@ -191,7 +194,7 @@ export default function Dashboard() {
     displayTotals.dayPct,
     displayTotals.missingFx,
     currency,
-    data.usdKrw,
+    data.fx,
     currentTime,
     stocks.investing,
     rawCandles,
@@ -208,17 +211,12 @@ export default function Dashboard() {
         shares: s.shares,
         targetReturn: s.targetReturn,
         currentPrice: holdingPrice(s.symbol, macroData) ?? 0,
-        value: convertStockAmount(
-          s.symbol,
-          holdingPrice(s.symbol, macroData) ?? 0,
-          data.usdKrw,
-          s.currency,
-        ).krw * s.shares,
+        value: amountIn((holdingPrice(s.symbol, macroData) ?? 0) * s.shares, quoteCurrencyOf(s.symbol), 'KRW', data.fx) ?? 0,
       };
     });
     const result = calcHealthScore(investingStocks);
     return result.available ? result : null;
-  }, [data.hasInvestment, data.isSample, data.usdKrw, data.krw.value, stocks.investing, macroData]);
+  }, [data.hasInvestment, data.isSample, data.fx, data.krw.value, stocks.investing, macroData]);
 
   return (
     <div className={`dashboard-summary ${styles.summary}${detailsOpen ? ' dashboard-details-open' : ''}`}>

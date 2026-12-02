@@ -7,6 +7,7 @@ import type { PortfolioStocks } from '@/config/constants';
 import {
   getSnapshotKrwTotals,
   isCanonicalKrwSnapshot,
+  sameSnapshotScope,
   type DailySnapshot,
 } from '@/utils/dailySnapshot';
 import { sendEmail } from '@/utils/email';
@@ -86,8 +87,10 @@ function buildChapterBrief(
   const monthSnaps = sorted.filter(s => new Date(s.date).getTime() >= monthStart.getTime());
   if (monthSnaps.length < 2) return { totalPctReturn: 0, hasData: false };
 
-  const start = monthSnaps[0];
   const latest = monthSnaps[monthSnaps.length - 1];
+  // 이번 달 시작 기록 중 최신 기록과 같은 범위(매수가가 빈 보유 포함 여부)로 합친 첫 기록과 비교한다.
+  const start = monthSnaps.find(snapshot => sameSnapshotScope(snapshot, latest));
+  if (!start || start === latest) return { totalPctReturn: 0, hasData: false };
   const startTotals = getSnapshotKrwTotals(start);
   const latestTotals = getSnapshotKrwTotals(latest);
   if (!startTotals || !latestTotals || startTotals.totalValueKrw <= 0) {

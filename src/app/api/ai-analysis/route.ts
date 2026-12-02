@@ -36,6 +36,7 @@ import { assistantRepairPrompt } from '@/lib/assistantRepair';
 import { analysisResponseSchema, InvalidAnalysisResponse, parseAnalysisResponse } from '@/lib/aiAnalysisResponse';
 import { toPublicAiAnalysisInput } from '@/lib/aiInputPrivacy';
 import { checkCurrentAdultAiConsent } from '@/lib/aiAgeGate';
+import { checkInviteAdmission, inviteAdmissionDenied } from '@/lib/inviteAdmission';
 import { getStockCurrency } from '@/utils/stockCurrency';
 import { formatKrw } from '@/utils/koreanNumber';
 import { companyAnalysisContext } from '@/lib/companyAnalysisContext';
@@ -272,7 +273,7 @@ async function handlePost(req: NextRequest, progress: JoobiProgress = () => {}, 
   }
   finally { console.info('[joobi-step-timing]', JSON.stringify({ stepsMs })); }
 }
-type RequestStep = 'auth' | 'consent' | 'rate_and_circuit' | 'admission' | 'business' | 'evidence' | 'articles' | 'generation' | 'repair' | 'usage' | 'finalize' | 'pending_costs';
+type RequestStep = 'auth' | 'consent' | 'invite' | 'rate_and_circuit' | 'admission' | 'business' | 'evidence' | 'articles' | 'generation' | 'repair' | 'usage' | 'finalize' | 'pending_costs';
 type Measure = <T>(step: RequestStep, work: () => Promise<T>) => Promise<T>;
 async function respond(req: NextRequest, progress: JoobiProgress, measure: Measure, track: (value: { userId: string; topic: QualityEvent['topic']; asset: QualityEvent['asset'] }) => void, preview: JoobiPreview) {
   const startedAt = performance.now();
@@ -290,7 +291,11 @@ async function respond(req: NextRequest, progress: JoobiProgress, measure: Measu
     }, { status: 401 });
   }
   const userId = auth.userId;
-  const consent = await measure('consent', () => checkCurrentAdultAiConsent(getServiceClient(), userId));
+  // 초대 확인은 동의 확인과 함께 읽고, 레이트리밋·사용량·모델 호출보다 먼저 거절한다.
+  const [consent, invite] = await Promise.all([
+    measure('consent', () => checkCurrentAdultAiConsent(getServiceClient(), userId)),
+    measure('invite', () => checkInviteAdmission(getServiceClient(), { id: userId, email: auth.email ?? null })),
+  ]);
   if (consent.status === 'unavailable') {
     return NextResponse.json({
       error: 'AI 이용 동의 기록을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
@@ -303,6 +308,8 @@ async function respond(req: NextRequest, progress: JoobiProgress, measure: Measu
       code: 'adult_consent_required',
     }, { status: 403 });
   }
+  const inviteDenied = inviteAdmissionDenied(invite);
+  if (inviteDenied) return inviteDenied;
 
   let provider = process.env.AI_ANALYSIS_PROVIDER || 'gemini';
 

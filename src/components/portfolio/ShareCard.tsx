@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, type CSSProperties } from 'react';
-import { resolveUsdKrw } from '@/utils/koreanNumber';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import JoobiLockup from '@/components/brand/JoobiLockup';
 import { buildPortfolioShareSummary } from '@/lib/portfolioShare';
@@ -42,17 +41,28 @@ export default function ShareCard() {
     return () => clearTimeout(timer);
   }, [copied]);
 
-  const summary = buildPortfolioShareSummary(investingStocks, macroData, resolveUsdKrw(macroData));
+  // 현재 환율·매수 환율이 없으면 임시 환율로 원화 수익률을 만들지 않는다(달러 기준으로 바꾸거나 보류).
+  const summary = buildPortfolioShareSummary(investingStocks, macroData);
   const dateStr = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
   const shareTitle = summary.isSample ? '주비 샘플 포트폴리오 · 가상 보유 예시' : '주비 포트폴리오';
   const canShare = summary.totalPnlPct !== null;
-  const returnText = summary.totalPnlPct === null ? '시세 확인 중' : `${summary.totalPnlPct > 0 ? '+' : ''}${summary.totalPnlPct.toFixed(1)}%`;
+  const usdBasis = summary.basis === 'USD';
+  const returnText = summary.totalPnlPct === null
+    ? summary.quotedHoldingCount === 0 ? '시세 확인 중' : '환율 확인 중'
+    : `${summary.totalPnlPct > 0 ? '+' : ''}${summary.totalPnlPct.toFixed(1)}%`;
   const coverage = summary.missingQuoteCount > 0
     ? `전체 ${summary.holdingCount}종목 중 시세가 확인된 ${summary.quotedHoldingCount}종목 기준`
     : `시세가 확인된 ${summary.quotedHoldingCount}종목 기준`;
-  const shareDescription = `${returnText} · 평가이익 종목 ${summary.gainRatio ?? 0}% · ${coverage} · 원화 환산`;
+  const basisLabel = usdBasis ? '달러 기준(환율 변화 제외)' : '원화 환산';
+  const basisNote = summary.basisReason === 'missing-current-fx'
+    ? usdBasis ? '지금 환율을 확인하지 못해 원화 수익률 대신 주가 변화만 본 달러 기준으로 보여드려요.'
+      : '지금 환율을 확인하지 못해 수익률을 계산하지 않았어요. 환율을 확인한 뒤 공유할 수 있어요.'
+    : summary.basisReason === 'missing-purchase-fx'
+      ? '미국 주식을 살 때의 환율이 비어 있는 종목이 있어 원화 수익률 대신 주가 변화만 본 달러 기준으로 보여드려요.'
+      : null;
+  const shareDescription = `${returnText} · 평가이익 종목 ${summary.gainRatio ?? 0}% · ${coverage} · ${basisLabel}`;
   const shareText = `${shareTitle}\n${dateStr}\n${shareDescription}${summary.isSample ? '\n실제 투자 성과가 아닌 체험용 가상 보유 예시예요.' : ''}`;
-  const params = new URLSearchParams({ return: (summary.totalPnlPct ?? 0).toFixed(1), gainRatio: String(summary.gainRatio ?? 0), holdings: String(summary.quotedHoldingCount), sample: summary.isSample ? '1' : '0', partial: summary.missingQuoteCount > 0 ? '1' : '0' });
+  const params = new URLSearchParams({ return: (summary.totalPnlPct ?? 0).toFixed(1), gainRatio: String(summary.gainRatio ?? 0), holdings: String(summary.quotedHoldingCount), sample: summary.isSample ? '1' : '0', partial: summary.missingQuoteCount > 0 ? '1' : '0', basis: usdBasis ? 'USD' : 'KRW' });
   const ogImageUrl = `${APP_URL}/api/og?${params.toString()}`;
 
   if (summary.holdingCount === 0) return null;
@@ -96,13 +106,14 @@ export default function ShareCard() {
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 24 }}><JoobiLockup variant="header" /><span style={labelStyle}>{summary.isSample ? '샘플 · 가상 보유' : '내 포트폴리오'}</span></div>
         {summary.isSample && <p style={{ margin: '0 0 20px', padding: '10px 12px', borderRadius: 10, background: 'var(--bg-subtle)', ...labelStyle }}>체험을 위해 만든 보유 예시예요. 실제 투자 성과가 아니에요.</p>}
         <div style={{ marginBottom: 24 }}>
-          <div style={{ ...labelStyle, fontSize: 13, marginBottom: 8 }}>현재 평가수익률 · 원화 기준</div>
+          <div style={{ ...labelStyle, fontSize: 13, marginBottom: 8 }}>현재 평가수익률 · {usdBasis ? '달러 기준' : '원화 기준'}</div>
           <div style={{ fontSize: canShare ? 36 : 22, fontWeight: 750, color: summary.totalPnlPct === null || summary.totalPnlPct === 0 ? 'var(--text-primary)' : summary.totalPnlPct > 0 ? 'var(--color-gain)' : 'var(--color-loss)', lineHeight: 1.25, fontVariantNumeric: 'tabular-nums' }}>{returnText}</div>
         </div>
         <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 20, margin: '0 0 20px' }}>
           <div><dt style={labelStyle}>평가이익 종목 비율</dt><dd style={valueStyle}>{summary.gainRatio === null ? '—' : `${summary.gainRatio}%`}</dd></div>
           <div><dt style={labelStyle}>평가이익인 종목</dt><dd style={valueStyle}>{summary.gainCount} / {summary.quotedHoldingCount}개</dd></div>
         </dl>
+        {basisNote && <p role="status" style={{ margin: '0 0 8px', ...labelStyle }}>{basisNote}</p>}
         <p style={{ margin: '0 0 8px', ...labelStyle }}>등록한 매수가와 확인된 시세·환율로 계산해요. 거래를 마친 수익이나 매매 성공률을 뜻하지 않아요.</p>
         <p style={{ margin: 0, ...labelStyle, fontSize: 11 }}>{coverage}{summary.sampleExcluded ? ' · 샘플 종목 제외' : ''}<br />조회일 {dateStr}</p>
       </div>

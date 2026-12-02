@@ -11,6 +11,8 @@ export const BLS_RELEASE_SCHEDULES = {
 };
 const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const pad = (n: number) => String(n).padStart(2, '0');
+const monthNumber = (name: string) => months.findIndex(month => month.toLowerCase() === name.toLowerCase()
+  || month.slice(0, 3).toLowerCase() === name.replace(/\.$/, '').toLowerCase()) + 1;
 export function zonedIso(date: string, time: string, zone = 'America/New_York') {
   const target = Date.parse(`${date}T${time}:00Z`);
   let value = target;
@@ -42,8 +44,6 @@ export function parseCalendarIcs(text: string, source: 'bls' | 'bea'): EconomicE
 export function parseBlsReleaseSchedule(html: string, kind: keyof typeof BLS_RELEASE_SCHEDULES): EconomicEvent[] {
   const table = html.match(/<table\b[^>]*class=["'][^"']*\brelease-list\b[^"']*["'][^>]*>([\s\S]*?)<\/table>/i)?.[1];
   if (!table || !/Reference Month/i.test(table) || !/Release Date/i.test(table) || !/Release Time/i.test(table)) return [];
-  const monthNumber = (name: string) => months.findIndex(month => month.toLowerCase() === name.toLowerCase()
-    || month.slice(0, 3).toLowerCase() === name.replace(/\.$/, '').toLowerCase()) + 1;
   const events: EconomicEvent[] = [];
   for (const row of table.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) ?? []) {
     const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)]
@@ -67,25 +67,63 @@ export function parseBlsReleaseSchedule(html: string, kind: keyof typeof BLS_REL
   }
   return events;
 }
-export function parseFedCalendar(html: string): EconomicEvent[] {
-  const events: EconomicEvent[] = [];
-  const panels = html.split(/(?=<div class="panel panel-default"><div class="panel-heading"><h4>)/);
-  for (const panel of panels) {
-    const year = panel.match(/>(20\d{2}) FOMC Meetings</)?.[1];
-    if (!year) continue;
-    const blocks = panel.split(/<div class="[^"]*row fomc-meeting"/).slice(1);
-    for (const block of blocks) {
-      const monthName = block.match(/fomc-meeting__month[^>]*>\s*<strong>([^<]+)/)?.[1]?.split('/').at(-1);
-      const day = block.match(/fomc-meeting__date[^>]*>([\d\-*]+)/)?.[1]?.replaceAll('*','').split('-').at(-1);
-      const month = months.findIndex(m => m === monthName || m.slice(0,3) === monthName) + 1;
-      if (!month || !day) continue;
-      const date = `${year}-${pad(month)}-${day.padStart(2,'0')}`;
-      const statement = block.match(/href="(\/newsevents\/pressreleases\/monetary\d{8}a\.htm)"/)?.[1];
+const FED_ORIGIN = 'https://www.federalreserve.gov';
+const fomcStatementUrl = (date: string) => `${FED_ORIGIN}/newsevents/pressreleases/monetary${date.replaceAll('-', '')}a.htm`;
+const isWeekend = (date: string) => [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
+/** The FOMC schedules eight regular meetings a year, never closer than three weeks apart (2027: Oct 27 → Nov 17). */
+export const FOMC_CALENDAR_LIMITS = { minPerYear: 6, maxPerYear: 8, minGapDays: 14 };
+/** A statement belongs to a decision only when it is dated on that weekday decision's own ET date. */
+export function isOwnFomcStatement(event: Pick<EconomicEvent, 'key' | 'at'>, url: string) {
+  const date = event.key.match(/^fomc:(\d{4}-\d{2}-\d{2})$/)?.[1];
+  const etDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(event.at));
+  return !!date && !isWeekend(date) && etDate === date && url === fomcStatementUrl(date);
+}
+/**
+ * Reads every year panel of the official multi-year page. A regular meeting becomes one decision on its last day at
+ * 2 p.m. ET; notation votes and unscheduled or cancelled meetings carry a note and are skipped. `problems` lists signs
+ * that the page was misread (weekend or duplicate decisions, wrong meeting counts, statements from another year).
+ * Callers must not publish a calendar that has problems.
+ */
+export function inspectFedCalendar(html: string, now = Date.now()): { events: EconomicEvent[]; problems: string[] } {
+  const events: EconomicEvent[] = []; const problems: string[] = [];
+  // The live page indents its markup and wraps each title in <h4><a id>, so each panel starts at its title text.
+  const headings = [...html.matchAll(/>\s*(20\d{2})\s+FOMC\s+Meetings\s*</g)];
+  headings.forEach((heading, index) => {
+    const year = heading[1];
+    const panel = html.slice(heading.index + heading[0].length, headings[index + 1]?.index ?? html.length);
+    let count = 0;
+    for (const block of panel.split(/<div\b[^>]*\bclass="(?:[^"]*\s)?fomc-meeting(?:\s[^"]*)?"/).slice(1)) {
+      const monthText = block.match(/fomc-meeting__month[^>]*>\s*<strong>([^<]+)/)?.[1]?.trim();
+      const dayText = block.match(/fomc-meeting__date[^>]*>([^<]*)/)?.[1]?.replace(/&nbsp;|&#160;/gi, ' ').trim();
+      if (!monthText || dayText === undefined) { problems.push(`${year}: unreadable meeting row`); continue; }
+      const days = dayText.match(/^(\d{1,2})(?:\s*-\s*(\d{1,2}))?\*?$/);
+      if (!days) continue;
+      const spansMonths = monthText.includes('/'), month = monthNumber(monthText.split('/').at(-1)!.trim());
+      const first = Number(days[1]), last = Number(days[2] ?? days[1]);
+      const date = `${year}-${pad(month)}-${pad(last)}`;
+      const stamp = Date.parse(`${date}T00:00:00Z`);
+      if (!month || !Number.isFinite(stamp) || new Date(stamp).toISOString().slice(0, 10) !== date
+        || (days[2] ? (spansMonths ? first <= last : last !== first + 1) : spansMonths)) { problems.push(`${year}: unreadable date ${monthText} ${dayText}`); continue; }
+      if (isWeekend(date)) { problems.push(`${date}: decision on a weekend`); continue; }
+      const statements = [...block.matchAll(/href="(?:https?:\/\/www\.federalreserve\.gov)?\/newsevents\/pressreleases\/monetary(\d{4})(\d{4})a\.htm"/gi)];
+      if (statements.some(([, stated]) => stated !== year)) problems.push(`${date}: statement from another year`);
+      count++;
       events.push({ key: `fomc:${date}`, kind: 'fomc', title: '미국 FOMC 금리 결정', at: zonedIso(date, '14:00'), timeKnown: true, sourceUrl: SOURCES.fed,
-        ...(statement ? { result: { headline: '연준의 금리 결정문이 공개됐어요.', sourceUrl: `https://www.federalreserve.gov${statement}`, note: '금리 수치와 향후 정책 설명은 공식 결정문에서 확인할 수 있어요.' } } : {}) });
+        ...(statements.some(([, y, md]) => `${y}-${md.slice(0, 2)}-${md.slice(2)}` === date) ? { result: { headline: '연준의 금리 결정문이 공개됐어요.', sourceUrl: fomcStatementUrl(date), note: '금리 수치와 향후 정책 설명은 공식 결정문에서 확인할 수 있어요.' } } : {}) });
     }
-  }
-  return events;
+    if (count < FOMC_CALENDAR_LIMITS.minPerYear || count > FOMC_CALENDAR_LIMITS.maxPerYear) problems.push(`${year}: ${count} regular meetings`);
+  });
+  const sorted = [...events].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  sorted.forEach((event, i) => {
+    if (i && Date.parse(event.at) - Date.parse(sorted[i - 1].at) < FOMC_CALENDAR_LIMITS.minGapDays * 86400000) problems.push(`${event.key.slice(5)}: duplicate of ${sorted[i - 1].key.slice(5)}`);
+  });
+  const thisYear = new Date(now).getUTCFullYear();
+  if (!events.some(event => event.key.startsWith(`fomc:${thisYear}-`))) problems.push(`no ${thisYear} meetings`);
+  return { events, problems };
+}
+/** Row-level parse only. Use inspectFedCalendar before publishing. */
+export function parseFedCalendar(html: string): EconomicEvent[] {
+  return inspectFedCalendar(html).events;
 }
 export function parseBokCalendar(html: string): EconomicEvent[] {
   const year = html.match(/option value="(20\d{2})" selected/)?.[1];

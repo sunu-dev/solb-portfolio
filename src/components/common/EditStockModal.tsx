@@ -16,6 +16,7 @@ import type { StockNote, Broker, StockItem } from '@/config/constants';
 import { createNoteDate } from '@/utils/noteId';
 import { stockEditError } from '@/utils/stockEditValidation';
 import { getStockCurrency } from '@/utils/stockCurrency';
+import { editPosition } from '@/utils/stockEditPosition';
 
 // 메모 감정 태그 (InvestmentNotes와 동일 세트 사용)
 const MEMO_TAGS = [
@@ -58,9 +59,10 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
     macroData: state.macroData,
   })));
 
-  // 현재 USD/KRW 환율 (macroData에서)
+  // 현재 USD/KRW 환율 (macroData에서) — 입력 칸의 예시·'현재 환율로' 버튼에만 쓴다. 빈 칸을 채우지 않는다.
   const fxState = resolveUsdKrwState(macroData);
   const currentUsdKrw = Math.round(fxState.rate);
+  const currentRateText = formatKrw(currentUsdKrw, { prefix: false, suffix: '원', short: false });
 
   // 편집 대상을 key로 remount해 파생 상태를 effect 없이 한 번만 초기화한다.
   const [draftCategory,setDraftCategory] = useState(editingCat);
@@ -76,13 +78,14 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
   const [buyZones, setBuyZones] = useState(() => initialStock.buyZones ? initialStock.buyZones.join(',') : '');
   const [weight, setWeight] = useState(() => initialStock.weight ? String(initialStock.weight) : '');
   const [buyBelow, setBuyBelow] = useState(() => initialStock.buyBelow ? String(initialStock.buyBelow) : '');
+  // 비어 있던 매수 환율은 비워 둔다. 현재 환율로 미리 채우면 저장만 해도 과거 환율이 생긴다.
   const [purchaseRate, setPurchaseRate] = useState(() => (
-    initialStock.purchaseRate ? String(initialStock.purchaseRate) : String(currentUsdKrw)
+    initialStock.purchaseRate ? String(initialStock.purchaseRate) : ''
   ));
   const [broker, setBroker] = useState<Broker | ''>(() => (initialStock.broker as Broker) || '');
   const [addBuyPrice, setAddBuyPrice] = useState('');
   const [addBuyShares, setAddBuyShares] = useState('');
-  const [addBuyRate, setAddBuyRate] = useState(() => String(currentUsdKrw));
+  const [addBuyRate, setAddBuyRate] = useState('');
   const [mode, setMode] = useState<'basic' | 'detail'>('basic');
   const [saved, setSaved] = useState(false);
 
@@ -109,24 +112,11 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
 
   useFocusTrap(true, dialogRef, close);
 
-  // 분수주(0.5234주) 지원 — 한국 증권사가 분수주 거래 표준이므로 parseFloat 사용
-  // 정합성 결함 C1 수정: 기존 parseInt가 분수주를 0 또는 정수로 잘라 평단·총평가 왜곡
-  const oldCostNum = parseFloat(avgCost) || 0;
-  const oldSharesNum = parseFloat(shares) || 0;
+  // 분수주(0.5234주) 지원 — parseFloat. 평균 환율은 금액 가중(stockEditPosition.ts 설명 참고).
+  // 미리보기와 저장이 같은 계산을 쓰도록 한 곳에서 만든다.
+  const position = editPosition({ avgCost, shares, purchaseRate, addBuyPrice, addBuyShares, addBuyRate, usdCost: !isKR });
   const addPriceNum = parseFloat(addBuyPrice) || 0;
   const addSharesNum = parseFloat(addBuyShares) || 0;
-  const addRateNum = parseFloat(addBuyRate) || currentUsdKrw;
-  const newTotalShares = oldSharesNum + addSharesNum;
-  const newAvgCost = newTotalShares > 0
-    ? (oldCostNum * oldSharesNum + addPriceNum * addSharesNum) / newTotalShares
-    : oldCostNum;
-  const oldRateNum = parseFloat(purchaseRate) || currentUsdKrw;
-  // 가중 평균 환율 — 정의상 (Σ shares × rate) / Σ shares
-  // 정합성 결함 C2 수정: 기존엔 분모가 USD 비용(oldCost*oldShares + addPrice*addShares) → 잘못
-  //                     `|| 1` fallback이 oldCost=0 케이스에서 천문학적 환율 유발
-  const newWeightedRate = newTotalShares > 0
-    ? Math.round((oldSharesNum * oldRateNum + addSharesNum * addRateNum) / newTotalShares)
-    : oldRateNum;
 
   const save = () => {
     if (!editingCat || editingIdx < 0 || !stock) return;
@@ -134,20 +124,14 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
 
     const error = stockEditError({avgCost,shares,purchaseRate,targetReturn,targetProfitUSD,targetProfitKRW,targetSell,stopLoss,stopLossPct,weight,buyBelow,addBuyPrice,addBuyShares,addBuyRate,buyZones});
     if (error) { setValidationError(error); return; }
+    if (position.error) { setValidationError(position.error); return; }
     setValidationError('');
-    let finalAvgCost = parseFloat(avgCost) || 0;
-    let finalShares = parseFloat(shares) || 0;
-    let finalPurchaseRate = parseFloat(purchaseRate) || currentUsdKrw;
+    const finalAvgCost = position.avgCost;
+    const finalShares = position.shares;
+    // undefined = 입력하지 않은 매수 환율. 빈 값 그대로 저장한다(한국 종목은 환율이 없다).
+    const finalPurchaseRate = position.purchaseRate;
 
-    // Recalculate if additional buy is provided (분수주 호환)
-    if (addPriceNum > 0 && addSharesNum > 0) {
-      const baseShares = parseFloat(shares) || 0;
-      finalShares = baseShares + addSharesNum;
-      finalAvgCost = (finalAvgCost * baseShares + addPriceNum * addSharesNum) / finalShares;
-      finalPurchaseRate = newWeightedRate;
-    }
-
-    if (![finalAvgCost,finalShares,finalPurchaseRate,finalAvgCost*finalShares].every(Number.isFinite)) {
+    if (![finalAvgCost,finalShares,finalPurchaseRate ?? 0,finalAvgCost*finalShares].every(Number.isFinite)) {
       setValidationError('입력한 금액과 수량이 너무 커요. 값을 확인해주세요.'); return;
     }
     const data: Record<string, unknown> = {
@@ -386,21 +370,23 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
               <div style={{ position: 'relative' }}>
                 <input className={appUI.field}
                   aria-label="매수 시 환율 (USD/KRW)"
+                  aria-describedby="edit-purchase-rate-hint"
                   type="number"
                   value={purchaseRate}
                   onChange={(e) => setPurchaseRate(e.target.value)}
-                  placeholder={String(currentUsdKrw)}
-                  style={{ width: '100%', boxSizing: 'border-box' }}
+                  placeholder={fxState.stale ? '살 때 환율' : `예: ${currentUsdKrw}`}
+                  style={{ width: '100%', boxSizing: 'border-box', paddingRight: fxState.stale ? undefined : 96 }}
                 />
-                {purchaseRate !== String(currentUsdKrw) && (
-                  <button className={appUI.textButton}
+                {!fxState.stale && purchaseRate !== String(currentUsdKrw) && (
+                  <button type="button" className={appUI.textButton}
                     onClick={() => setPurchaseRate(String(currentUsdKrw))}
                     style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)' }}
-                  >{fxState.stale ? '임시 기준으로' : '현재 환율로'}</button>
+                  >현재 환율로</button>
                 )}
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text-tertiary, #B0B8C1)', marginTop: 4 }}>
-                {fxState.stale ? '환율 미확인 · 임시 기준: ' : '현재 환율: '}{formatKrw(currentUsdKrw, { prefix: false, suffix: '원', short: false })}
+              <div id="edit-purchase-rate-hint" style={{ fontSize: 11, color: 'var(--text-tertiary, #B0B8C1)', marginTop: 4, lineHeight: 1.6 }}>
+                {fxState.stale ? '지금 환율을 확인하지 못했어요. ' : `현재 환율 ${currentRateText} · `}
+                비워 두면 원화 손익 대신 달러 기준 손익을 보여드려요.
               </div>
             </div>
           )}
@@ -517,14 +503,30 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
                 {!isKR && (
                   <div style={{ marginBottom: 8 }}>
                     <label style={{ fontSize: 12, color: 'var(--text-secondary, #8B95A1)', display: 'block', marginBottom: 4 }}>추가 매수 시 환율 (USD/KRW)</label>
-                    <input className={appUI.field} type="number" value={addBuyRate} onChange={e => setAddBuyRate(e.target.value)} placeholder={String(currentUsdKrw)}
-                      style={{ width: '100%', boxSizing: 'border-box' }} />
+                    <div style={{ position: 'relative' }}>
+                      <input className={appUI.field} type="number" aria-label="추가 매수 시 환율 (USD/KRW)" value={addBuyRate} onChange={e => setAddBuyRate(e.target.value)}
+                        placeholder={fxState.stale ? '살 때 환율' : `예: ${currentUsdKrw}`}
+                        style={{ width: '100%', boxSizing: 'border-box', paddingRight: fxState.stale ? undefined : 96 }} />
+                      {!fxState.stale && addBuyRate !== String(currentUsdKrw) && (
+                        <button type="button" className={appUI.textButton}
+                          onClick={() => setAddBuyRate(String(currentUsdKrw))}
+                          style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)' }}
+                        >현재 환율로</button>
+                      )}
+                    </div>
                   </div>
                 )}
-                {addBuyPrice && addBuyShares && addPriceNum > 0 && addSharesNum > 0 && (
-                  <div style={{ fontSize: 12, color: '#3182F6', marginTop: 4 }}>
-                    → 새 평균단가: {unit}{newAvgCost.toFixed(isKR ? 0 : 2)} / 총 {newTotalShares}주
-                    {!isKR && ` / 평균환율 ${formatKrw(newWeightedRate, { prefix: false, suffix: '원', short: false })}`}
+                {position.added && (
+                  <div role="status" style={{ fontSize: 12, color: '#3182F6', marginTop: 4, lineHeight: 1.6 }}>
+                    {position.error ? position.error : <>
+                      → 새 평균단가: {unit}{position.avgCost.toLocaleString('ko-KR', { maximumFractionDigits: isKR ? 0 : 2, minimumFractionDigits: isKR ? 0 : 2 })} / 총 {position.shares.toLocaleString('ko-KR', { maximumFractionDigits: 8 })}주
+                      {position.rateNote === 'weighted' && position.purchaseRate !== undefined
+                        && ` / 평균환율 ${formatKrw(position.purchaseRate, { prefix: false, suffix: '원', short: false, maximumFractionDigits: 2 })} (산 금액 기준)`}
+                      {position.rateNote === 'first-buy' && (position.purchaseRate !== undefined
+                        ? ` / 매수 환율 ${formatKrw(position.purchaseRate, { prefix: false, suffix: '원', short: false, maximumFractionDigits: 2 })}`
+                        : ' / 매수 환율은 비워 둬요')}
+                      {position.rateNote === 'old-rate-missing' && ' / 기존 매수 환율이 비어 있어 평균 환율은 비워 둬요'}
+                    </>}
                   </div>
                 )}
               </div>

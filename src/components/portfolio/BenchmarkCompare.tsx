@@ -1,11 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { resolveUsdKrw } from '@/utils/koreanNumber';
 import { usePortfolioStore } from '@/store/portfolioStore';
-import type { QuoteData, MacroEntry } from '@/config/constants';
-import { findCanonicalSnapshotNearDate, getDateDaysAgo } from '@/utils/dailySnapshot';
-import { summarizePortfolioCurrency } from '@/utils/stockCurrency';
+import { buildBenchmarkComparison } from '@/lib/benchmarkComparison';
 
 /**
  * 시장 대비 내 성과 비교.
@@ -22,53 +19,27 @@ import { summarizePortfolioCurrency } from '@/utils/stockCurrency';
 export default function BenchmarkCompare() {
   const { stocks, macroData, dailySnapshots } = usePortfolioStore();
 
-  const data = useMemo(() => {
-    const investing = stocks.investing || [];
-    if (investing.length === 0) return null;
+  const comparison = useMemo(
+    () => buildBenchmarkComparison(stocks.investing || [], macroData, dailySnapshots),
+    [stocks, macroData, dailySnapshots],
+  );
 
-    const usdKrw = resolveUsdKrw(macroData);
-    const summary = summarizePortfolioCurrency(
-      investing.map((stock) => {
-        const quote = macroData[stock.symbol] as QuoteData | undefined;
-        return {
-          symbol: stock.symbol,
-          currency: stock.currency,
-          avgCost: stock.avgCost,
-          shares: stock.shares,
-          currentPrice: quote?.c || 0,
-          dayChange: quote?.d || 0,
-          purchaseRate: stock.purchaseRate,
-        };
-      }),
-      usdKrw,
+  if (!comparison) return null;
+  if (comparison.status === 'withheld') {
+    return (
+      <div role="status" style={{ padding: '16px 20px', borderRadius: 12, background: 'var(--bg-subtle, #F8F9FA)', marginBottom: 16 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary, #191F28)', marginBottom: 6 }}>오늘 시장 대비</div>
+        <p style={{ margin: 0, fontSize: 12, lineHeight: 1.6, color: 'var(--text-secondary, #4E5968)' }}>
+          {comparison.reason === 'missing-prices'
+            ? `보유 ${comparison.holdingCount}종목 중 ${comparison.missingPrices}종목의 시세를 아직 확인하지 못해 오늘 비교를 잠시 보류했어요. 빠진 종목을 제외하고 비교하면 내 포트폴리오와 다른 숫자가 되기 때문이에요.`
+            : comparison.reason === 'missing-fx'
+              ? '지금 환율을 확인하지 못해 한국·미국 종목을 같은 기준으로 합칠 수 없어 오늘 비교를 잠시 보류했어요.'
+              : '일부 종목의 오늘 변동 정보를 아직 받지 못해 오늘 비교를 잠시 보류했어요.'}
+        </p>
+      </div>
     );
-    if (summary.totalValueKrw <= 0) return null;
-    const myTodayPct = summary.todayChangePctKrw;
-
-    // S&P 500 오늘 일일 변동 — 같은 시간 축
-    const sp = macroData['S&P 500'] as MacroEntry | undefined;
-    const spTodayPct = sp?.changePercent;
-    // An unknown index comparison must not imply a flat market or fabricated alpha.
-    if (typeof spTodayPct !== 'number' || !Number.isFinite(spTodayPct)) return null;
-
-    // 알파 = 포트폴리오 오늘 - 시장 오늘 (시장 대비 초과 수익)
-    const alpha = myTodayPct - spTodayPct;
-
-    // 보조 정보: 어제 스냅샷 기반 1일 비교 (가능하면 누적 손익도 별도 표시)
-    const yDate = getDateDaysAgo(1);
-    const ySnap = findCanonicalSnapshotNearDate(dailySnapshots, yDate, 2);
-    const cumulativeReturn = summary.totalCostKrw > 0 ? summary.totalPnlPctKrw : null;
-
-    return {
-      myTodayPct,
-      spTodayPct,
-      alpha,
-      cumulativeReturn,
-      hasYesterdaySnap: !!ySnap,
-    };
-  }, [stocks, macroData, dailySnapshots]);
-
-  if (!data) return null;
+  }
+  const data = comparison;
 
   const barMax = Math.max(Math.abs(data.myTodayPct), Math.abs(data.spTodayPct), 1);
   const isWinning = data.alpha > 0.05; // 0.05%p 이상 차이 나야 의미 있음

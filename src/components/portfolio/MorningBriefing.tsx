@@ -14,9 +14,10 @@ import {
   getDateDaysAgo,
   getSnapshotKrwTotals,
   getTodayKST,
+  snapshotMatchesHoldings,
 } from '@/utils/dailySnapshot';
 import { useNow } from '@/hooks/useNow';
-import { summarizePortfolioCurrency } from '@/utils/stockCurrency';
+import { holdingTotals, holdingsForTotals } from '@/utils/mergedHoldings';
 import EconomicHighlights from '@/components/economy/EconomicHighlights';
 import MarketWatch from '@/components/market/MarketWatch';
 import { getBriefingSession } from '@/utils/briefingSession';
@@ -66,7 +67,8 @@ export default function MorningBriefing({ onClose }: { onClose?: () => void } = 
 
   const data = useMemo(() => {
     if (currentTime === 0) return null;
-    const investing = (stocks.investing || []).filter(s => s.shares > 0 && s.avgCost > 0);
+    // 일별 기록과 같은 범위 — 수량이 있는 모든 보유(매수가가 빈 보유 포함). 샘플만 있으면 샘플.
+    const investing = holdingsForTotals(stocks.investing || []);
     if (investing.length === 0) return null;
 
     const session = getBriefingSession(currentTime);
@@ -110,24 +112,8 @@ export default function MorningBriefing({ onClose }: { onClose?: () => void } = 
       marketTone = 'neutral';
     }
 
-    // 현재 자산 + 가장 큰 움직임
-    const usdKrw = resolveUsdKrw(macroData);
-    const portfolio = summarizePortfolioCurrency(
-      investing.map((stock) => {
-        const quote = macroData[stock.symbol] as QuoteData | undefined;
-        return {
-          symbol: stock.symbol,
-          currency: stock.currency,
-          avgCost: stock.avgCost,
-          shares: stock.shares,
-          currentPrice: quote?.c || 0,
-          dayChange: quote?.d || 0,
-          purchaseRate: stock.purchaseRate,
-        };
-      }),
-      usdKrw,
-    );
-    const currentValueKrw = portfolio.totalValueKrw;
+    // 현재 자산 + 가장 큰 움직임 — 홈과 같은 계산(시세 하나라도 없거나 필요한 환율이 없으면 null).
+    const currentValueKrw = holdingTotals(investing, macroData, 'KRW').value;
     let biggestMove: { symbol: string; dp: number; absDp: number } | null = null;
     for (const s of investing) {
       const q = macroData[s.symbol] as QuoteData | undefined;
@@ -139,13 +125,15 @@ export default function MorningBriefing({ onClose }: { onClose?: () => void } = 
       }
     }
 
-    // 어제 vs 오늘 (스냅샷)
+    // 어제 vs 오늘 (스냅샷) — 같은 종목·같은 수량을 같은 범위로 합친 기록과만 비교한다.
+    // 매수·매도나 집계 범위 변화(예: 매수가가 빈 보유 포함 여부)가 수익처럼 보이지 않게 한다.
     const yDate = getDateDaysAgo(1);
     const ySnap = findCanonicalSnapshotNearDate(dailySnapshots, yDate, 2);
     let deltaVsYesterday: { delta: number; pct: number } | null = null;
     const yTotals = ySnap ? getSnapshotKrwTotals(ySnap) : null;
-    const completeQuotes = investing.every(stock => ((macroData[stock.symbol] as QuoteData | undefined)?.c ?? 0) > 0);
-    if (completeQuotes && yTotals && yTotals.totalValueKrw > 0) {
+    // 기록의 종목 목록은 그 평가액에 합친 보유 그대로라, 구성이 같으면 범위도 같다.
+    if (currentValueKrw !== null && ySnap && yTotals && yTotals.totalValueKrw > 0
+      && snapshotMatchesHoldings(ySnap, investing)) {
       const delta = currentValueKrw - yTotals.totalValueKrw;
       const pct = (delta / yTotals.totalValueKrw) * 100;
       deltaVsYesterday = { delta, pct };

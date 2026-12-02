@@ -1,5 +1,8 @@
 {
   "checkedAt": "2026-09-19T06:16:21.293Z",
+  "sourceCheckedAt": {
+    "fed": "2026-12-01T15:37:09.000Z"
+  },
   "events": [
     {
       "key": "bok:2026-01-15",
@@ -297,7 +300,12 @@
       "title": "미국 FOMC 금리 결정",
       "at": "2026-10-28T18:00:00.000Z",
       "timeKnown": true,
-      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "result": {
+        "headline": "연준의 금리 결정문이 공개됐어요.",
+        "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm",
+        "note": "금리 수치와 향후 정책 설명은 공식 결정문에서 확인할 수 있어요."
+      }
     },
     {
       "key": "pce:2026-09",
@@ -435,10 +443,10 @@
       "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
     },
     {
-      "key": "fomc:2027-12-08",
+      "key": "fomc:2027-11-17",
       "kind": "fomc",
       "title": "미국 FOMC 금리 결정",
-      "at": "2027-12-08T19:00:00.000Z",
+      "at": "2027-11-17T19:00:00.000Z",
       "timeKnown": true,
       "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
     }

@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthClient, getServiceClient } from '@/lib/supabaseServer';
 import { GoogleGenAI } from '@google/genai';
-import { enforceRateLimit, getUserIdFromAuth, POLICIES } from '@/lib/rateLimiter';
+import { enforceRateLimit, getAuthOutcome, POLICIES } from '@/lib/rateLimiter';
 import { checkCircuit, CIRCUIT_POLICIES, circuitOpenResponse } from '@/lib/circuitBreaker';
 import { recordAiCost } from '@/lib/aiCostLedger';
 import { getAiMonthlyBudgetStatus } from '@/lib/aiBudgetGuard';
 import { isOcrProviderEnabled } from '@/lib/ocrAvailability';
 import { hasCurrentAdultAiConsent } from '@/lib/aiAgeGate';
+import { checkInviteAdmission, INVITE_REQUIRED_MESSAGE, INVITE_UNAVAILABLE_MESSAGE } from '@/lib/inviteAdmission';
 import { getStockCurrency } from '@/utils/stockCurrency';
 import { validateOcrUpload } from '@/lib/ocrUploadValidation';
 
@@ -195,7 +196,7 @@ const VALID_BROKER_KEYS = new Set([
 type OcrErrorCode =
   | 'no_file' | 'too_large' | 'bad_type' | 'service_down'
   | 'rate_limit' | 'daily_limit' | 'parse_failed' | 'image_empty'
-  | 'unauthorized' | 'disabled' | 'unknown';
+  | 'unauthorized' | 'disabled' | 'invite_required' | 'unknown';
 
 function errJson(code: OcrErrorCode, error: string, hint: string, status: number) {
   return NextResponse.json({ error, code, hint }, { status });
@@ -215,7 +216,8 @@ export async function POST(req: NextRequest) {
 
   // OCR 이미지는 외부 AI 처리로 전달되므로 개인정보처리방침에 동의한
   // 로그인 사용자만 사용할 수 있다. 클라이언트 상태를 신뢰하지 않고 서버에서 검증한다.
-  const userId = await getUserIdFromAuth(req);
+  const auth = await getAuthOutcome(req);
+  const userId = auth.status === 'authenticated' ? auth.userId : null;
   if (!userId) {
     return errJson(
       'unauthorized',
@@ -231,6 +233,16 @@ export async function POST(req: NextRequest) {
       '성인 확인과 필수 동의를 마친 뒤 다시 시도해주세요.',
       403,
     );
+  }
+  // 초대제 베타: 레이트리밋·사용량·이미지 처리보다 먼저 서버에서 초대 여부를 확인한다.
+  const invite = await checkInviteAdmission(getServiceClient(), {
+    id: userId, email: auth.status === 'authenticated' ? auth.email ?? null : null,
+  });
+  if (invite.status === 'required') {
+    return errJson('invite_required', INVITE_REQUIRED_MESSAGE, '초대 코드를 등록하면 이미지로 종목을 가져올 수 있어요.', 403);
+  }
+  if (invite.status === 'unavailable') {
+    return errJson('service_down', INVITE_UNAVAILABLE_MESSAGE, '종목을 직접 입력하거나 잠시 후 다시 시도해주세요.', 503);
   }
 
   // Rate limit 게이트 (OCR은 이미지 토큰 비용이 가장 큼 → 시간당 로그인 5회)

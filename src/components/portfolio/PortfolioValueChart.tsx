@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import FxStaleNotice from '@/components/common/FxStaleNotice';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import type { QuoteData } from '@/config/constants';
-import { formatDisplayAmount, resolveUsdKrw } from '@/utils/koreanNumber';
+import { formatDisplayAmount, resolveUsdKrw, resolveUsdKrwState } from '@/utils/koreanNumber';
+import { quoteCurrencyOf } from '@/utils/mergedHoldings';
 import { useNow } from '@/hooks/useNow';
 import { convertStockAmount } from '@/utils/stockCurrency';
 
@@ -29,8 +30,12 @@ export default function PortfolioValueChart() {
 
   const chartData = useMemo(() => {
     if (currentTime === 0) return null;
-    const investing = (stocks.investing || []).filter(s => s.avgCost > 0 && s.shares > 0);
+    // 평가액 흐름이라 매수가는 필요 없다(홈의 평가금액과 같은 보유 범위).
+    const investing = (stocks.investing || []).filter(s => s.shares > 0);
     if (investing.length === 0) return null;
+    // 현재 환율을 모르면(임시값) 표시 통화와 다른 시세를 환산하지 않는다 — 홈과 같은 보류 규칙.
+    const fx = resolveUsdKrwState(macroData);
+    if (fx.stale && investing.some(s => quoteCurrencyOf(s.symbol) !== currency)) return null;
 
     const rangeDays = RANGES.find(r => r.key === range)!.days;
     const cutoffTs = currentTime / 1000 - rangeDays * 86400;
@@ -72,12 +77,8 @@ export default function PortfolioValueChart() {
       for (const s of investing) {
         const close = closeBySymbol.get(s.symbol)?.get(point.date);
         if (close) {
-          totalKrw += convertStockAmount(
-            s.symbol,
-            close,
-            usdKrw,
-            s.currency,
-          ).krw * s.shares;
+          // 시세는 상장 시장 통화 — 기록 통화(currency)는 매입가 단위라 붙이지 않는다.
+          totalKrw += convertStockAmount(s.symbol, close, usdKrw).krw * s.shares;
           coverage++;
         }
       }
@@ -93,12 +94,7 @@ export default function PortfolioValueChart() {
     for (const s of investing) {
       const q = macroData[s.symbol] as QuoteData | undefined;
       if (q?.c) {
-        nowValueKrw += convertStockAmount(
-          s.symbol,
-          q.c,
-          usdKrw,
-          s.currency,
-        ).krw * s.shares;
+        nowValueKrw += convertStockAmount(s.symbol, q.c, usdKrw).krw * s.shares;
         nowCoverage++;
       }
     }
@@ -123,7 +119,7 @@ export default function PortfolioValueChart() {
       totalDelta,
       coverage: nowCoverage / investing.length,
     };
-  }, [stocks.investing, macroData, rawCandles, range, currentTime, usdKrw]);
+  }, [stocks.investing, macroData, rawCandles, range, currentTime, usdKrw, currency]);
 
   if (!chartData) return null;
 

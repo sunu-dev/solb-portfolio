@@ -72,7 +72,9 @@ export function assistantArticleWindow(packet: AssistantEvidencePacket) {
   const days = packet.period === '1d' ? 3 : packet.period === '5d' ? 10 : 35;
   if (packet.session) {
     const end = Date.parse(`${packet.session.throughDay}T12:00:00Z`);
-    return { from: new Date(end - days * 86400_000).toISOString().slice(0, 10), to: packet.session.throughDay, basis: 'calendar' as const };
+    // A calendar week or month keeps its own days even when its prices were not confirmed.
+    const from = packet.session.fromDay ? new Date(Date.parse(`${packet.session.fromDay}T12:00:00Z`) - 86400_000) : new Date(end - days * 86400_000);
+    return { from: from.toISOString().slice(0, 10), to: packet.session.throughDay, basis: 'calendar' as const };
   }
   return { from: day(at - days * 86400_000), to: day(at), basis: 'calendar' as const };
 }

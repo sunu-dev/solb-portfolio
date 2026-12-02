@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronDown, Share2, X } from 'lucide-react';
 import type { QuoteData, CandleRaw } from '@/config/constants';
 import { buildComposition, type CompositionStock } from '@/utils/portfolioComposition';
+import { resolveUsdKrwState } from '@/utils/koreanNumber';
 import { layoutPortfolioHeatmap } from '@/utils/portfolioHeatmapLayout';
 import { getPortfolioHeatmapGroup, getPortfolioHeatmapLabel } from '@/utils/portfolioHeatmapGroups';
 import PortfolioHeatmap, { heatmapColor, heatmapLabel } from './PortfolioHeatmap';
@@ -14,7 +15,8 @@ import styles from './PortfolioTreemap.module.css';
 interface Props {
   stocks: (CompositionStock & { name?: string })[];
   macroData: Record<string, QuoteData | unknown>;
-  usdKrw: number;
+  /** @deprecated 구성 계산은 macroData의 실제 환율 상태를 쓴다(임시 환율로 비중을 만들지 않음). */
+  usdKrw?: number;
   currency: 'KRW' | 'USD';
   variant?: 'full' | 'compact';
   onExpand?: () => void;
@@ -31,7 +33,7 @@ function PriceTrace({ history }: { history: NonNullable<ReturnType<typeof portfo
   return <svg className={styles.priceTrace} viewBox="0 0 240 64" preserveAspectRatio="none" aria-hidden="true"><path d={history.line} fill="none" stroke="currentColor" strokeWidth="1.4" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
-export default function PortfolioTreemap({ stocks, macroData, usdKrw, currency, variant = 'full', onExpand, onCellClick, rawCandles }: Props) {
+export default function PortfolioTreemap({ stocks, macroData, currency, variant = 'full', onExpand, onCellClick, rawCandles }: Props) {
   const [mode, setMode] = useState<'pnl' | 'today'>('today');
   const [expanded, setExpanded] = useState(false);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
@@ -43,7 +45,8 @@ export default function PortfolioTreemap({ stocks, macroData, usdKrw, currency, 
   const picker = useRef<HTMLButtonElement>(null);
   const lastTrigger = useRef<HTMLButtonElement | SVGPathElement | SVGGElement | null>(null);
   const pickerId = useId();
-  const { items: rawItems, missing } = useMemo(() => buildComposition(stocks, macroData, usdKrw, currency), [stocks, macroData, usdKrw, currency]);
+  // FX state from the quotes: a stale (placeholder) rate must not weight dollar holdings.
+  const { items: rawItems, missing } = useMemo(() => buildComposition(stocks, macroData, resolveUsdKrwState(macroData), currency), [stocks, macroData, currency]);
   const items = useMemo(() => {
     const savedNames = new Map<string, string>();
     for (const stock of stocks) {

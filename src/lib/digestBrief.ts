@@ -1,9 +1,10 @@
 import type { PortfolioStocks } from '@/config/constants';
 import { STOCK_KR } from '@/config/constants';
-import { findCanonicalSnapshotNearDate, getDateDaysAgo, getSnapshotKrwTotals, type DailySnapshot } from '@/utils/dailySnapshot';
+import { findCanonicalSnapshotNearDate, getDateDaysAgo, getSnapshotKrwTotals, snapshotMatchesHoldings, type DailySnapshot } from '@/utils/dailySnapshot';
+import { holdingTotals, isRegisteredHolding } from '@/utils/mergedHoldings';
 import { isSingleStockLeverage } from '@/utils/leverageGuard';
 import { DISCLAIMER_DIGEST } from '@/utils/alertCompliance';
-import { getStockCurrency, summarizePortfolioCurrency, type StockCurrency } from '@/utils/stockCurrency';
+import { getStockCurrency } from '@/utils/stockCurrency';
 export type DigestSlot = 'morning' | 'close';
 export const SLOT_FRAMING = {
   morning: { upEmoji: '🌅', downEmoji: '🌫️', briefTitle: '오늘 아침 브리핑', todayFirst: false, notificationType: 'morning_brief' },
@@ -53,34 +54,22 @@ export async function buildBrief(
   // (정확한 보유 현황 = 관리·확인 목적). 단 아래 biggestMover('오늘의 주목 종목')로는
   // 스포트라이트하지 않는다 — 음의 복리 종목이 매일 주목 종목으로 푸시되면 매수/매도
   // 유인으로 읽힐 수 있으므로.
-  const investing = (stocks.investing || []).filter(s => s.shares > 0 && s.avgCost > 0);
+  // 앱의 일별 기록과 같은 범위 — 수량이 있는 모든 보유(매수가가 빈 보유 포함).
+  const investing = (stocks.investing || []).filter(isRegisteredHolding);
   if (investing.length === 0) return null;
 
-  const missingFx = investing.some(stock => getStockCurrency(stock.symbol, stock.currency) === 'USD')
-    && !(typeof usdKrw === 'number' && Number.isFinite(usdKrw) && usdKrw > 0);
+  // 앱과 같은 계산(holdingTotals): 시세는 상장 통화, 달러 시세에는 실제 환율이 필요하다.
+  const quotes: Record<string, unknown> = { ...priceCache };
+  if (typeof usdKrw === 'number' && Number.isFinite(usdKrw) && usdKrw > 0) quotes['USD/KRW'] = { value: usdKrw };
+  const totals = holdingTotals(investing, quotes, 'KRW');
+  const missingFx = totals.missingFx;
   const missingPrice = investing.some(stock => {
     const quote = priceCache[stock.symbol];
     return !quote || !Number.isFinite(quote.c) || quote.c <= 0 || !Number.isFinite(quote.d) || !Number.isFinite(quote.dp);
   });
-  const complete = !missingFx && !missingPrice;
-  // 캐시에서 시세 조회 (cron 시작 시 unique 심볼 한 번에 fetch했음)
-  const summary = summarizePortfolioCurrency(
-    investing.map((stock) => {
-      const quote = priceCache[stock.symbol];
-      return {
-        symbol: stock.symbol,
-        currency: stock.currency,
-        avgCost: stock.avgCost,
-        shares: stock.shares,
-        currentPrice: quote?.c || 0,
-        dayChange: quote?.d || 0,
-        purchaseRate: stock.purchaseRate,
-      };
-    }),
-    usdKrw ?? 0,
-  );
-  const totalValue = complete ? summary.totalValueKrw : null;
-  const todayDelta = complete ? summary.todayChangeKrw : null;
+  const complete = !missingFx && !missingPrice && totals.value !== null && totals.dayChange !== null;
+  const totalValue = complete ? totals.value : null;
+  const todayDelta = complete ? totals.dayChange : null;
   const prevValue = totalValue !== null && todayDelta !== null ? totalValue - todayDelta : null;
   // 주목 종목 후보: 슬롯 시장 매칭(close=국장 KR / morning=간밤 미장 US) 우선, 없으면 전체 fallback.
   type Mover = { symbol: string; dp: number; absDp: number };
@@ -110,19 +99,8 @@ export async function buildBrief(
     const yDate = getDateDaysAgo(1);
     const ySnap = findCanonicalSnapshotNearDate(snapshots, yDate, 0);
     const yTotals = ySnap ? getSnapshotKrwTotals(ySnap) : null;
-    // A purchase/sale or changed holding set is not investment return.
-    const positions = (rows: Array<{ symbol: string; shares: number; currency?: StockCurrency }>) => {
-      const totals = new Map<string, number>();
-      for (const row of rows) {
-        const key = `${row.symbol}:${getStockCurrency(row.symbol, row.currency)}`;
-        totals.set(key, (totals.get(key) || 0) + row.shares);
-      }
-      return totals;
-    };
-    const currentPositions = positions(investing);
-    const previousPositions = positions(ySnap?.stocks || []);
-    const sameHoldings = ySnap && currentPositions.size === previousPositions.size
-      && [...currentPositions].every(([key, shares]) => previousPositions.get(key) === shares);
+    // A purchase/sale or changed holding set (or valuation scope) is not investment return.
+    const sameHoldings = !!ySnap && snapshotMatchesHoldings(ySnap, investing);
     if (sameHoldings && yTotals && yTotals.totalValueKrw > 0) {
       yesterdayDelta = totalValue - yTotals.totalValueKrw;
       yesterdayPct = (yesterdayDelta / yTotals.totalValueKrw) * 100;

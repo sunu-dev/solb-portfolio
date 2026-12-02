@@ -39,34 +39,106 @@ const completeSum = (values: (number | null)[]): number | null => {
   return Number.isFinite(total) ? total : null;
 };
 
+/** A current USD/KRW observation. `stale` means the rate is a placeholder and must not price anything. */
+export interface HoldingFx { rate: number; stale: boolean }
+
+/** Market quotes follow the listing (Korean code → won, otherwise dollars), whatever currency the cost was recorded in. */
+export const quoteCurrencyOf = (symbol: string): StockCurrency => getStockCurrency(symbol);
+
+/** Convert between won and dollars at the current rate only; `null` when the rate is unknown. */
+export function amountIn(value: number, from: StockCurrency, to: StockCurrency, fx: HoldingFx): number | null {
+  if (!Number.isFinite(value)) return null;
+  if (from === to) return value;
+  if (fx.stale || !positive(fx.rate)) return null;
+  const converted = from === 'USD' ? value * fx.rate : value / fx.rate;
+  return Number.isFinite(converted) ? converted : null;
+}
+
+export interface HoldingAmounts {
+  quoteUnit: StockCurrency;
+  costUnit: StockCurrency;
+  value: number | null;
+  cost: number | null;
+  pnl: number | null;
+  pnlPct: number | null;
+  day: number | null;
+  missingPrice: boolean;
+  missingCost: boolean;
+  /** Dollar cost shown in won needs the rate on the purchase day; today's rate would invent an FX gain. */
+  missingPurchaseRate: boolean;
+  missingFx: boolean;
+}
+
+/**
+ * One record (one account's position) in one display currency — the single rule shared by home,
+ * holdings list, stock detail, share card and market comparison.
+ * - value: quote price × shares, converted from the listing currency at today's rate.
+ * - cost: average cost × shares in the recorded currency. Dollar cost → won uses the purchase FX only;
+ *   won cost → dollars uses today's rate. Missing inputs stay `null`, never 0.
+ */
+export function holdingAmounts(stock: StockItem, quote: { c: number; d?: unknown } | null, fx: HoldingFx, currency: StockCurrency): HoldingAmounts {
+  const quoteUnit = quoteCurrencyOf(stock.symbol), costUnit = getStockCurrency(stock.symbol, stock.currency);
+  const shares = positive(stock.shares) ? stock.shares : 0;
+  const price = quote && positive(quote.c) ? quote.c : null;
+  const rateKnown = !fx.stale && positive(fx.rate);
+  const missingPurchaseRate = costUnit === 'USD' && currency === 'KRW' && !positive(stock.purchaseRate);
+  const missingFx = !rateKnown && (quoteUnit !== currency || (costUnit !== currency && !(costUnit === 'USD' && positive(stock.purchaseRate))));
+  const costAmount = positive(stock.avgCost) ? stock.avgCost * shares : null;
+  const value = price === null ? null : amountIn(price * shares, quoteUnit, currency, fx);
+  const cost = costAmount === null ? null
+    : costUnit === 'USD' && currency === 'KRW' ? positive(stock.purchaseRate) ? costAmount * stock.purchaseRate : null
+      : amountIn(costAmount, costUnit, currency, fx);
+  const change = quote?.d;
+  const day = price !== null && typeof change === 'number' && Number.isFinite(change) && price - change > 0
+    ? amountIn(change * shares, quoteUnit, currency, fx) : null;
+  const pnl = value !== null && cost !== null && cost > 0 ? value - cost : null;
+  return { quoteUnit, costUnit, value, cost, pnl, pnlPct: pnl !== null && cost !== null ? pnl / cost * 100 : null, day,
+    missingPrice: price === null, missingCost: costAmount === null, missingPurchaseRate, missingFx };
+}
+
+/**
+ * A quote expressed in the record's own currency — the unit of its average cost, target and stop prices.
+ * A US stock recorded in won needs today's FX for this; `null` when that FX is unknown.
+ */
+export function priceInRecordCurrency(stock: Pick<StockItem, 'symbol' | 'currency'>, price: number, fx: HoldingFx): number | null {
+  if (!positive(price)) return null;
+  return amountIn(price, quoteCurrencyOf(stock.symbol), getStockCurrency(stock.symbol, stock.currency), fx);
+}
+
+/** A USD/KRW observation from a raw rate (alerts and crons): unknown when missing or invalid. */
+export const fxFromRate = (rate: number | null | undefined): HoldingFx =>
+  positive(rate) ? { rate, stale: false } : { rate: 0, stale: true };
+
+/** Quote lookup that also understands legacy Korean aliases (005930 ↔ 005930.KS). */
+export function holdingQuoteOf(symbol: string, quotes: Record<string, unknown>) {
+  return holdingQuote(symbol, quotes);
+}
+
 /** Complete totals only. Missing inputs must not become zero returns or partial totals. */
-export function holdingTotals(stocks: StockItem[], quotes: Record<string, unknown>, currency: StockCurrency = 'KRW') {
-  const holdings = stocks.filter(isRegisteredHolding), fx = resolveUsdKrwState(quotes);
-  let missingPrices = 0, missingCosts = 0, missingPurchaseRates = 0, missingFx = false;
-  const rows = holdings.map(stock => {
-    const usd = getStockCurrency(stock.symbol, stock.currency) === 'USD', quote = holdingQuote(stock.symbol, quotes), price = quote?.c ?? null;
-    if (price === null) missingPrices++;
-    if (!positive(stock.avgCost)) missingCosts++;
-    const needsFx = usd !== (currency === 'USD');
-    if (usd && currency === 'KRW' && !positive(stock.purchaseRate)) missingPurchaseRates++;
-    if (needsFx && fx.stale) missingFx = true;
-    const convert = (amount: number | null) => amount === null || (needsFx && fx.stale) ? null : amount * (needsFx ? (usd ? fx.rate : 1 / fx.rate) : 1);
-    const change = quote?.d;
-    return {
-      value: convert(price !== null ? price * stock.shares : null),
-      cost: !positive(stock.avgCost) ? null : usd && currency === 'KRW'
-        ? positive(stock.purchaseRate) ? stock.avgCost * stock.shares * stock.purchaseRate : null
-        : convert(stock.avgCost * stock.shares),
-      day: price !== null && typeof change === 'number' && Number.isFinite(change) && price - change > 0 ? convert(change * stock.shares) : null,
-    };
-  });
+export function holdingTotals(stocks: StockItem[], quotes: Record<string, unknown>, currency: StockCurrency = 'KRW', fx: HoldingFx = resolveUsdKrwState(quotes)) {
+  const holdings = stocks.filter(isRegisteredHolding);
+  const rows = holdings.map(stock => holdingAmounts(stock, holdingQuote(stock.symbol, quotes), fx, currency));
   const value = completeSum(rows.map(row => row.value)), cost = completeSum(rows.map(row => row.cost));
   const dayChange = completeSum(rows.map(row => row.day));
   const pnl = value !== null && cost !== null && cost > 0 ? value - cost : null;
   return { value, cost, pnl, pnlPct: pnl !== null && cost !== null ? pnl / cost * 100 : null,
     dayChange, dayPct: dayChange !== null && value !== null && value - dayChange > 0 ? dayChange / (value - dayChange) * 100 : null,
-    missingPrices, missingCosts, missingPurchaseRates, missingFx,
-    count: new Set(holdings.map(stock => `${getStockIdentityKey(stock.symbol)}:${getStockCurrency(stock.symbol, stock.currency)}`)).size };
+    missingPrices: rows.filter(row => row.missingPrice).length,
+    missingCosts: rows.filter(row => row.missingCost).length,
+    missingPurchaseRates: rows.filter(row => row.missingPurchaseRate).length,
+    missingFx: rows.some(row => row.missingFx),
+    // One company is one holding even when accounts recorded its cost in different currencies.
+    count: new Set(holdings.map(stock => getStockIdentityKey(stock.symbol))).size };
+}
+
+/**
+ * The positions a holdings list or detail should total. A sample-only portfolio is totalled as itself
+ * (the same rule as home); otherwise samples are left out of real totals.
+ */
+export function holdingsForTotals(investing: StockItem[]): StockItem[] {
+  const registered = investing.filter(isRegisteredHolding);
+  if (registered.length > 0) return registered;
+  return investing.filter(stock => stock.demo && positive(stock.shares)).map(stock => ({ ...stock, demo: false }));
 }
 
 export interface MergedHolding {

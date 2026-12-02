@@ -36,9 +36,9 @@ const cache = new Map<string, { expires: number; promise: Promise<AssistantEvide
 export function collectAssistantEvidence(symbol: string, period: AssistantPeriod, fund = false, sessionReference: AssistantSessionReference = 'latest', industryFocus: AssistantIndustry[] = [], comparison?: WindowComparison): Promise<AssistantEvidencePacket> {
   const now = Date.now(), session = assistantSessionSelection(symbol, sessionReference, now);
   const requestedIndustries = ['^KS11', '^GSPC', '^IXIC'].includes(symbol) ? ASSISTANT_INDUSTRIES.filter(industry => industryFocus.includes(industry)) : [];
-  if (sessionReference === 'previous' && !session) return Promise.resolve({ version: 1, symbol, period, checkedAt: new Date(now).toISOString(), sessionUnavailable: true, comparisons: [], evidence: [], gaps: ['요청한 거래일의 거래 일정을 확인하지 못했어요. 최신 장중 자료로 대신하지 않았어요.'] });
+  if (sessionReference !== 'latest' && !session) return Promise.resolve({ version: 1, symbol, period, checkedAt: new Date(now).toISOString(), sessionUnavailable: true, comparisons: [], evidence: [], gaps: ['요청한 거래일의 거래 일정을 확인하지 못했어요. 최신 장중 자료로 대신하지 않았어요.'] });
   const otherSession = comparison && assistantSessionSelection(symbol, comparison.other.reference, now);
-  const key = [symbol, period, fund, sessionReference, session?.throughDay, requestedIndustries.join(','), comparison?.other.period,
+  const key = [symbol, period, fund, sessionReference, session?.fromDay, session?.throughDay, requestedIndustries.join(','), comparison?.other.period,
     comparison?.other.reference, otherSession?.throughDay, comparison?.direction].join(':');
   const cached = cache.get(key);
   if (cached && cached.expires > now) return cached.promise;
@@ -52,9 +52,12 @@ export function collectAssistantEvidence(symbol: string, period: AssistantPeriod
 
 export async function collectAssistantQuestionEvidence(question: AssistantQuestion, fund = false): Promise<AssistantEvidencePacket> {
   const symbol = question.symbol ?? (question.market === 'us' ? '^GSPC' : '^KS11');
-  const { primary, other } = questionPriceWindows(question.text);
+  const { primary, other, unsupported } = questionPriceWindows(question.text);
   const reference = primary?.reference ?? question.sessionReference ?? 'latest';
   const period = primary?.period ?? question.period ?? '1d';
+  // The chat answers these on screen. A request that still arrives is never answered with another day's price.
+  if (unsupported) return { version: 1, symbol, period, checkedAt: new Date().toISOString(), sessionUnavailable: true, comparisons: [], evidence: [],
+    gaps: [`질문한 기간(${unsupported.label})의 주가는 따로 확인하지 못해요. 다른 날짜의 가격으로 대신 답하지 않았어요.`] };
   const outlook = assistantSectorOutlook(question);
   let comparison: WindowComparison | undefined;
   if (other) comparison = { other: { period: other.period, reference: other.reference } };
@@ -103,7 +106,8 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   const label = primarySector?.[1] ?? (({ '^KS11': '코스피', '^KQ11': '코스닥', '^GSPC': '미국 대형주 시장(S&P 500)', '^IXIC': '나스닥 종합지수' } as Record<string, string>)[canonical] || STOCK_KR[canonical] || stored.name || canonical);
   const [chartData, comparisonCharts, news, publications, marketFeed, policies] = await Promise.all([
     chart(primarySymbol), Promise.all(targets.map(([ticker]) => chart(ticker))),
-    canonical.startsWith('^') ? Promise.resolve({ items: [], unavailable: false }) : companyNews(newsSymbol, company.name, period === '1d' ? 7 : period === '5d' ? 14 : 35),
+    canonical.startsWith('^') ? Promise.resolve({ items: [], unavailable: false }) : companyNews(newsSymbol, company.name, session?.fromDay
+      ? Math.min(70, Math.ceil((now - Date.parse(`${session.fromDay}T00:00:00+09:00`)) / 86400_000) + 3) : period === '1d' ? 7 : period === '5d' ? 14 : 35),
     // Reuse only the already-published projection; never launch collection or another model.
     bounded(readCompanyExplanations(), { cards: [], warnings: [] }),
     bounded(readMarketWatch(now), { events: [], runs: [], servedAt: new Date(now).toISOString() }),
@@ -111,9 +115,9 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   ]);
   const selectedPeriod = period;
   const reference = session?.reference ?? 'latest';
-  let price = parseAssistantPrice(primarySymbol, label, chartData, period, now, session?.throughDay);
+  let price = parseAssistantPrice(primarySymbol, label, chartData, period, now, session?.throughDay, session?.fromDay);
   let otherPrice = comparison && (comparison.other.reference === 'latest' || otherSession)
-    ? parseAssistantPrice(primarySymbol, label, chartData, comparison.other.period, now, otherSession?.throughDay) : null;
+    ? parseAssistantPrice(primarySymbol, label, chartData, comparison.other.period, now, otherSession?.throughDay, otherSession?.fromDay) : null;
   const differentSessions = comparison && comparison.other.reference !== reference;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: kr ? 'Asia/Seoul' : 'America/New_York' }).format(new Date(now));
   if (differentSessions && reference === 'latest' && price?.day !== today) price = null;
@@ -131,11 +135,12 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
       otherWindow = { ...comparison.other, price: otherPrice };
     }
   }
-  const others = targets.map(([ticker, name], index) => parseAssistantPrice(ticker, name, comparisonCharts[index], period, now, session?.throughDay));
+  const others = targets.map(([ticker, name], index) => parseAssistantPrice(ticker, name, comparisonCharts[index], period, now, session?.throughDay, session?.fromDay));
   const packet: AssistantEvidencePacket = { version: 1, symbol: canonical, subjectName: STOCK_KR[newsSymbol] || company.name || newsSymbol, period, checkedAt: new Date(now).toISOString(),
     ...(price ? { price } : {}), ...(otherWindow ? { otherWindow } : {}), ...(session ? { session } : {}), ...(industryFocus.length ? { industryFocus } : {}), comparisons: [], evidence: [], gaps: [] };
   if (!price) packet.gaps.push(differentSessions && reference === 'latest'
     ? '오늘 날짜의 가격을 확인하지 못했어요. 전 거래일의 등락은 비교 자료로만 사용하세요.'
+    : session?.fromDay ? `${session.reference === 'lastMonth' ? '지난달' : '지난주'} 거래일의 가격을 확인하지 못했어요. 다른 날짜의 가격으로 대신하지 않았어요.`
     : '비교할 가격을 확인하지 못했어요. 자료 누락·지연·주식 분할 여부를 확인해야 해요.');
   if (price) {
     packet.comparisons = others.filter((q): q is PriceComparison => !!q && comparablePrices(price, q));
@@ -160,7 +165,7 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   }
   if (selectedPeriod !== period) packet.gaps.push('질문에 기간이 명시되지 않아 하루와 최근 5거래일을 함께 비교했어요. 기사 검색은 질문의 등락 방향과 맞는 기간을 기준으로 했어요.');
   const cutoff = price ? Date.parse(price.at) : now;
-  const earliest = price ? Date.parse(price.baselineDay) - 86400_000 : (session ? Date.parse(session.throughDay) : now) - 7 * 86400_000;
+  const earliest = price ? Date.parse(price.baselineDay) - 86400_000 : session?.fromDay ? Date.parse(session.fromDay) - 86400_000 : (session ? Date.parse(session.throughDay) : now) - 7 * 86400_000;
   const dayOf = (at: string) => new Intl.DateTimeFormat('en-CA', { timeZone: kr ? 'Asia/Seoul' : 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
   const throughDay = price?.day ?? session?.throughDay;
   const timely = (at: string) => Date.parse(at) >= earliest && Date.parse(at) <= now && (!throughDay || dayOf(at) <= throughDay);

@@ -564,3 +564,101 @@ it('anchors a completed two-day follow-up to the final evidence even without a s
   }
   expect(h.fetch).toHaveBeenCalledTimes(2);
 });
+
+it('answers a day or span it cannot price on screen, offers supported periods, and sends only the chosen one', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.parse('2026-12-02T01:00:00Z'));
+  try {
+    for (const [question, opening] of [
+      ['삼성전자 그저께 왜 떨어졌어?', '그저께 하루만 따로 떼어 보는 건 아직 못 해요.'],
+      ['이틀 전에 왜 떨어졌어?', '이틀 전 하루만 따로 떼어 보는 건 아직 못 해요.'],
+      ['지난 금요일에 왜 떨어졌어?', '지난 금요일 하루만 따로 떼어 보는 건 아직 못 해요.'],
+      ['11월 27일에 왜 떨어졌어?', '11월 27일 하루만 따로 떼어 보는 건 아직 못 해요.'],
+      ['11/27 왜 떨어졌어?', '11월 27일 하루만 따로 떼어 보는 건 아직 못 해요.'],
+      ['2주 동안 왜 빠졌어?', '2주 전체 흐름을 한 번에 보는 건 아직 못 해요.'],
+      ['3개월 동안 어땠어?', '3개월 전체 흐름을 한 번에 보는 건 아직 못 해요.'],
+      ['올해 얼마나 올랐어?', '올해 전체 흐름을 한 번에 보는 건 아직 못 해요.'],
+    ]) {
+      fill(question); submit();
+      const shown = latestReply().replace(/<[^>]*>/g, '');
+      expect(shown).toContain(opening);
+      expect(shown).toContain('주비는 오늘, 어제, 최근 5거래일, 지난주, 최근 한 달의 주가 움직임을 설명할 수 있어요.');
+    }
+    expect(h.fetch).not.toHaveBeenCalled(); expect(h.session).not.toHaveBeenCalled(); expect(h.accept).not.toHaveBeenCalled();
+    const turns = render().filter(node => node.type === 'section' && String(node.props['aria-label']).endsWith('번째 질문과 답변'));
+    expect(turns).toHaveLength(8);
+    expect(text(turns.at(-1)!.props.children)).toContain('질문 횟수는 쓰지 않았어요');
+    // Before consent the choice only fills the composer; the supported question is then sent as usual.
+    click('최근 한 달 동안 얼마나 올랐어?');
+    expect(h.fetch).not.toHaveBeenCalled();
+    expect(render().find(node => node.type === 'textarea')!.props.value).toBe('최근 한 달 동안 얼마나 올랐어?');
+    submit();
+    await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(1));
+    const payload = JSON.parse(h.fetch.mock.calls[0][1].body);
+    expect(payload.questionText).toBe('최근 한 달 동안 얼마나 올랐어?');
+    expect(payload.questionHistory).toEqual([]);
+  } finally { vi.useRealTimers(); }
+});
+
+it('still answers an unsupported period with no questions left, and keeps 지난주 for the next turn', async () => {
+  h.remaining = 0;
+  fill('그저께 왜 떨어졌어?');
+  expect(render().find(node => node.type === 'button' && node.props['aria-label'] === '질문 보내기')!.props.disabled).toBe(false);
+  submit();
+  expect(latestReply()).toContain('하루만 따로 떼어 보는 건 아직 못 해요.');
+  expect(h.fetch).not.toHaveBeenCalled(); expect(h.session).not.toHaveBeenCalled();
+  h.remaining = 3;
+  h.fetch.mockResolvedValue({ ok: true, json: async () => ({ success: true, subject: { symbol: '005930.KS', market: 'kr', period: '5d', sessionReference: 'lastWeek' },
+    report: { currentStatus: '11월 20일 종가와 11월 27일 종가를 비교하면 지난주에는 내렸어요.', keyAdvice: [], conclusion: { desc: '' } } }) });
+  fill('삼성전자 지난주에 왜 떨어졌어?'); submit();
+  await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(h.fetch.mock.calls[0][1].body).questionText).toBe('삼성전자 지난주에 왜 떨어졌어?');
+  fill('그럼 왜 그렇게 된 거야?'); submit();
+  await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(h.fetch.mock.calls[1][1].body).questionHistory).toMatchObject([{ question: '삼성전자 지난주에 왜 떨어졌어?', period: '5d', sessionReference: 'lastWeek' }]);
+});
+
+it('sends purchase-date, business, macro and future-event questions to the server instead of answering them on screen', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.parse('2026-12-02T03:00:00Z'));
+  try {
+    const questions = ['3개월 전에 샀는데 왜 떨어졌어?', '두 달 전에 샀는데 왜 계속 빠져?', '1년 전에 샀는데 왜 이래?', '작년 12월에 샀는데 왜 떨어졌어?',
+      '작년에 1000원에 샀는데 왜 떨어졌어?', '올해 초에 샀는데 왜 떨어졌어?', '작년 4분기 실적 왜 나빴어?', '올해 상반기 매출 왜 줄었어?',
+      '작년 대비 올해 매출이 왜 줄었어?', '올해 FOMC에서 금리 내렸는데 왜 떨어졌어?', '6개월 보호예수 해제 때문에 떨어졌어?', '3개월 만기 국채 금리 왜 올랐어?',
+      '3개월물 금리 왜 올랐어?', '12개월 선행 PER 왜 올랐어?', '6개월 만에 최고가 왜 올랐어?', '1년 최고가 대비 얼마나 빠졌어?', '2년 연속 적자인데 왜 올랐어?',
+      '25일에 실적 발표하는데 왜 올랐어?', '수요일에 실적 발표하는데 왜 올랐어?', '1/2 토막 났는데 왜 그래?'];
+    for (const [index, question] of questions.entries()) {
+      fill(question);
+      expect(render().find(node => node.type === 'button' && node.props['aria-label'] === '질문 보내기')!.props.disabled).toBe(false);
+      submit();
+      await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(index + 1));
+      const payload = JSON.parse(h.fetch.mock.calls[index][1].body);
+      expect(payload.questionText).toBe(question);
+      expect(payload.questionPeriod).toBe('1d');
+      expect(latestReply()).not.toContain('하루만 따로 떼어 보는 건');
+      expect(latestReply()).not.toContain('전체 흐름을 한 번에 보는 건');
+    }
+    expect(h.fetch).toHaveBeenCalledTimes(questions.length);
+  } finally { vi.useRealTimers(); }
+});
+
+it('sends holding, other-buyer, scheduled-date, since and streak questions, and answers only directly framed periods on screen', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.parse('2026-12-02T03:00:00Z'));
+  try {
+    const sent = ['산 지 3개월 됐는데 왜 계속 떨어져?', '매수한 지 3개월 됐는데 왜 떨어졌어?', '3개월째 보유 중인데 왜 계속 떨어져?', '1년째 물려 있는데 왜 안 올라?',
+      '3개월 전에 물렸는데 왜 안 올라?', '작년 말부터 들고 있는데 왜 이렇게 떨어졌어?', '작년에 투자 시작했는데 왜 계속 떨어져?', '6개월 동안 들고 있었는데 왜 떨어졌어?',
+      '지난주에 외국인이 많이 샀는데 왜 떨어졌어?', '지난주에 기관이 매수했는데 왜 떨어졌어?', '지난달 자사주 매입 발표했는데 왜 떨어졌어?',
+      '15일에 FOMC 있는데 왜 떨어졌어?', '12월 10일에 FOMC 있는데 왜 떨어져?', '15일에 배당락인데 왜 떨어졌어?', '25일에 실적 공개하는데 왜 올랐어?',
+      '1월 15일에 실적 발표인데 왜 올랐어?', '1월 8일에 CES 하는데 왜 올라?', '지난주부터 왜 계속 떨어져?', '지난달부터 계속 떨어지는데 왜 그래?',
+      '월요일부터 계속 떨어지는데 왜?', '3일 연속 떨어졌는데 왜 그래?', '이틀 연속 떨어졌는데 왜?', '올해 최고가 대비 얼마나 떨어졌어?', '작년 최고가 대비 얼마나 빠졌어?',
+      '올해 들어 처음으로 반등했는데 왜?', '금요일에 휴장인데 왜 떨어져?', '1/4 빠졌어 왜?', '11월에 왜 떨어졌어?'];
+    for (const [index, question] of sent.entries()) {
+      fill(question); submit();
+      await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(index + 1));
+      expect(JSON.parse(h.fetch.mock.calls[index][1].body).questionText).toBe(question);
+    }
+    for (const question of ['삼성전자 3개월 동안 왜 떨어졌어?', '올해 주가 왜 이렇게 빠졌어?', '그저께 왜 올랐어?', '11월 27일에 왜 떨어졌어?']) {
+      fill(question); submit();
+      expect(latestReply().replace(/<[^>]*>/g, '')).toContain('주비는 오늘, 어제, 최근 5거래일, 지난주, 최근 한 달의 주가 움직임을 설명할 수 있어요.');
+    }
+    expect(h.fetch).toHaveBeenCalledTimes(sent.length);
+  } finally { vi.useRealTimers(); }
+});

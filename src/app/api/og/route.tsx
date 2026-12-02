@@ -13,6 +13,8 @@ export async function GET(req: NextRequest) {
   const holdings = Math.floor(boundedNumber(searchParams.get('holdings'), 0, 10000));
   const isSample = searchParams.get('sample') === '1';
   const isPartial = searchParams.get('partial') === '1';
+  // 현재 환율이나 매수 환율이 없을 때 공유 카드는 달러 기준(환율 변화 제외)으로 바꿔 보낸다.
+  const isUsdBasis = searchParams.get('basis') === 'USD';
 
   return new ImageResponse(
     <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', padding: '56px 64px', background: '#FFFFFF', color: '#191F28', fontFamily: 'sans-serif' }}>
@@ -23,7 +25,7 @@ export async function GET(req: NextRequest) {
       </div>
       {isSample && <div style={{ display: 'flex', padding: '14px 18px', marginBottom: 22, borderRadius: 12, background: '#F2F4F6', fontSize: 19, color: '#4E5968' }}>실제 투자 성과가 아닌 체험용 가상 보유 예시예요.</div>}
       <div style={{ display: 'flex', flexDirection: 'column', marginBottom: 30 }}>
-        <span style={{ fontSize: 21, color: '#4E5968', marginBottom: 10 }}>현재 평가수익률 · 원화 기준</span>
+        <span style={{ fontSize: 21, color: '#4E5968', marginBottom: 10 }}>{isUsdBasis ? '현재 평가수익률 · 달러 기준(환율 변화 제외)' : '현재 평가수익률 · 원화 기준'}</span>
         <span style={{ fontSize: 68, fontWeight: 800, lineHeight: 1.15, color: returnPct === 0 ? '#191F28' : returnPct > 0 ? '#D12F40' : '#2565BF' }}>{returnPct > 0 ? '+' : ''}{returnPct.toFixed(1)}%</span>
       </div>
       <div style={{ display: 'flex', gap: 56 }}>

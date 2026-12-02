@@ -24,8 +24,8 @@ interface SimulatorProps {
   currentPrice: number;
   /** currentPrice 표시 통화 */
   priceCurrency: 'KRW' | 'USD';
-  /** 평단가 — currentPrice와 동일 단위 가정 */
-  avgCost: number;
+  /** 평단가 — currentPrice와 동일 단위 가정. null이면 보유 중인데 매수가가 비어 있어 새 평균을 계산하지 않는다. */
+  avgCost: number | null;
   shares: number;
   /** 같은 종목의 모든 보유 계좌 수량. 평단은 선택 계좌의 shares로만 계산한다. */
   portfolioShares?: number;
@@ -97,8 +97,9 @@ export default function BuySimulator({
     return remainingInPriceCurrency;
   }, [remainingInPriceCurrency, currency, priceCurrency, usdKrw]);
 
-  // 새 평단 (가격 단위 기준)
-  const oldTotalCost = avgCost * shares;
+  // 새 평단 (가격 단위 기준). 기존 매수가를 모르면 0원으로 가정하지 않고 계산을 보류한다.
+  const costKnown = avgCost !== null || shares <= 0;
+  const oldTotalCost = (avgCost ?? 0) * shares;
   const newAccountShares = shares + newShares;
   const newAvgCost = newAccountShares > 0 ? (oldTotalCost + actualCost) / newAccountShares : currentPrice;
 
@@ -237,9 +238,9 @@ export default function BuySimulator({
             />
             <ResultCard
               label={portfolioShares !== shares ? '선택 계좌 새 평균단가' : '새 평균단가'}
-              value={formatPrice(newAvgCost, priceCurrency)}
-              sub={shares > 0 ? `기존 ${formatPrice(avgCost, priceCurrency)} → 변경` : '신규 매수'}
-              highlight={shares > 0 && newAvgCost < avgCost}
+              value={costKnown ? formatPrice(newAvgCost, priceCurrency) : '계산 보류'}
+              sub={!costKnown ? '기존 매수가를 입력하면 계산돼요' : shares > 0 && avgCost !== null ? `기존 ${formatPrice(avgCost, priceCurrency)} → 변경` : '신규 매수'}
+              highlight={costKnown && avgCost !== null && shares > 0 && newAvgCost < avgCost}
             />
             <ResultCard
               label="포트폴리오 비중"

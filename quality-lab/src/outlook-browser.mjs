@@ -55,6 +55,7 @@ async function run(browser, width, theme) {
       if (url.origin !== base.origin) return route.abort();
       if (url.pathname === '/api/config') return json(route, { config: { service_mode: 'beta', invite_required: 'true' } });
       if (url.pathname === '/api/me/admin') return json(route, { isAdmin: false });
+      if (url.pathname === '/api/me/access') return json(route, { access: 'allowed' });
       if (url.pathname === '/api/ai-analysis') {
         if (req.method() !== 'POST') return json(route, { success: true, remaining: 3 - requests.length, dailyLimit: 3 });
         const turn = turns[requests.length];

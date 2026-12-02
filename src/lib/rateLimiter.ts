@@ -63,7 +63,7 @@ export function getClientIp(req: NextRequest): string {
  */
 // Reuse only within this Request object. Never share an identity across requests.
 export type AuthOutcome =
-  | { status: 'authenticated'; userId: string }
+  | { status: 'authenticated'; userId: string; email?: string | null }
   | { status: 'unauthorized' }
   | { status: 'unavailable' };
 const requestAuth = new WeakMap<NextRequest, Promise<AuthOutcome>>();
@@ -95,7 +95,8 @@ async function authenticate(req: NextRequest): Promise<AuthOutcome> {
       if (!supabase) return { status: 'unavailable' };
       const { data: { user }, error } = await supabase.auth.getUser(authHeader.slice(7));
       if (error) return authFailure(error);
-      return user?.id ? { status: 'authenticated', userId: user.id } : { status: 'unauthorized' };
+      // email is only used for the server-side admin allowlist (adminAuth); never logged.
+      return user?.id ? { status: 'authenticated', userId: user.id, email: user.email ?? null } : { status: 'unauthorized' };
     }, 5000, req.signal);
   } catch (error) { return authFailure(error); }
 }

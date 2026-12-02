@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { resolveUsdKrw } from '@/utils/koreanNumber';
+import { resolveUsdKrwState } from '@/utils/koreanNumber';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { STOCK_KR } from '@/config/constants';
 import type { QuoteData } from '@/config/constants';
-import { convertStockAmount } from '@/utils/stockCurrency';
+import { holdingAmounts, priceInRecordCurrency } from '@/utils/mergedHoldings';
 
 /**
  * 포트폴리오 한눈에 — 가로 스택 바(비중) + 손익 분포 막대(±편차).
@@ -72,21 +72,21 @@ export default function PortfolioCompactBar({ onExpand }: Props) {
 
   const { items, totalValue } = useMemo(() => {
     const investing = (stocks.investing || []).filter(s => s.shares > 0 && s.avgCost > 0);
-    const usdKrw = resolveUsdKrw(macroData);
+    // 홈과 같은 규칙(holdingAmounts): 시세는 상장 통화, 현재 환율을 모르면 달러 시세를 원화로 바꾸지 않는다.
+    const fx = resolveUsdKrwState(macroData);
     const built: Item[] = [];
     let total = 0;
     for (const s of investing) {
       const q = macroData[s.symbol] as QuoteData | undefined;
       const price = q?.c || 0;
       if (price <= 0) continue;
-      const value = convertStockAmount(
-        s.symbol,
-        price,
-        usdKrw,
-        s.currency,
-      ).krw * s.shares;
+      const won = holdingAmounts(s, q ?? null, fx, 'KRW');
+      if (won.value === null) continue;
+      const value = won.value;
       total += value;
-      const pnlPct = ((price - s.avgCost) / s.avgCost) * 100;
+      // 원화 손익률은 매수 환율이 있을 때만. 없으면 목록과 같은 '주가로만 본' 매입 통화 기준 수익률.
+      const priceInCost = priceInRecordCurrency(s, price, fx);
+      const pnlPct = won.pnlPct ?? (priceInCost !== null ? ((priceInCost - s.avgCost) / s.avgCost) * 100 : 0);
       const todayPct = q?.dp || 0;
       built.push({ symbol: s.symbol, value, pnlPct, todayPct });
     }

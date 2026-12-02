@@ -9,11 +9,10 @@ import { sendCronAlert } from '@/lib/cronAlert';
 import { isSingleStockLeverage } from '@/utils/leverageGuard';
 import { formatKrw } from '@/utils/koreanNumber';
 import {
-  convertStockAmount,
-  convertStockCostAmount,
   getStockCurrency,
   getYahooSymbolCandidates,
 } from '@/utils/stockCurrency';
+import { fxFromRate, holdingAmounts, priceInRecordCurrency } from '@/utils/mergedHoldings';
 
 // ─── clients (lazy — avoid module-level crash during build) ─────────────────
 // 키 해석은 `@/lib/supabaseServer` 한 곳이 SSOT다.
@@ -107,31 +106,20 @@ function formatNativePrice(stock: StockItem, value: number): string {
     })}`;
 }
 
-function checkStockAlerts(stock: StockItem, price: number, usdKrw: number | null, forceLeverage = false): TriggeredAlert[] {
+function checkStockAlerts(stock: StockItem, quotePrice: number, usdKrw: number | null, forceLeverage = false): TriggeredAlert[] {
   const alerts: TriggeredAlert[] = [];
-  if (stock.avgCost <= 0 || stock.shares <= 0 || price <= 0) return alerts;
+  if (stock.avgCost <= 0 || stock.shares <= 0 || quotePrice <= 0) return alerts;
 
+  // 앱과 같은 규칙(holdingAmounts): 시세는 상장 통화, 매입가·목표가·손절가는 기록한 통화다.
+  // 원화로 기록한 미국 종목은 실제 환율이 있을 때만 시세를 그 통화로 맞춰 비교한다.
+  const fx = fxFromRate(usdKrw);
+  const price = priceInRecordCurrency(stock, quotePrice, fx);
+  if (price === null) return alerts;
   const isKR = getStockCurrency(stock.symbol, stock.currency) === 'KRW';
   const plPct = ((price - stock.avgCost) / stock.avgCost) * 100;
   const plUSD = (price - stock.avgCost) * stock.shares;
-  let plKRW: number | null = null;
-  if (isKR || usdKrw !== null) {
-    const rate = usdKrw ?? 0;
-    const currentKrw = convertStockAmount(
-      stock.symbol,
-      price,
-      rate,
-      stock.currency,
-    ).krw * stock.shares;
-    const costKrw = convertStockCostAmount(
-      stock.symbol,
-      stock.avgCost,
-      rate,
-      stock.purchaseRate,
-      stock.currency,
-    ).krw * stock.shares;
-    plKRW = currentKrw - costKrw;
-  }
+  // 원화 손익은 매수 환율이 있을 때만 — 비어 있으면 현재 환율로 원금을 채우지 않고 원화 수익금 알림을 보류한다.
+  const plKRW = holdingAmounts(stock, { c: quotePrice }, fx, 'KRW').pnl;
   const sym = stock.symbol;
 
   if (stock.targetReturn > 0 && plPct >= stock.targetReturn)

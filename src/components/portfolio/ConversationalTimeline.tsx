@@ -4,15 +4,14 @@ import { useMemo, useState } from 'react';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { STOCK_KR, getAvatarColor } from '@/config/constants';
 import type { QuoteData, CandleRaw } from '@/config/constants';
-import { formatDisplayAmount, formatKrw, formatUsd, resolveUsdKrw } from '@/utils/koreanNumber';
+import { formatDisplayAmount, formatKrw, formatUsd, resolveUsdKrwState } from '@/utils/koreanNumber';
 import { computeVolBaseline, computeZScore } from '@/utils/volatility';
 import { isSingleStockLeverage } from '@/utils/leverageGuard';
 import { withIGa } from '@/utils/koreanJosa';
 import { MessageCircle } from 'lucide-react';
-import {
-  convertStockAmount,
-  summarizePortfolioCurrency,
-} from '@/utils/stockCurrency';
+import { getStockCurrency } from '@/utils/stockCurrency';
+import { amountIn, holdingTotals, priceInRecordCurrency, quoteCurrencyOf } from '@/utils/mergedHoldings';
+import { displayMoney } from '@/utils/holdingRowView';
 
 /**
  * Conversational Timeline
@@ -45,23 +44,13 @@ export default function ConversationalTimeline() {
     const investing = (stocks.investing || []).filter(s => s.avgCost > 0 && s.shares > 0);
     if (investing.length === 0) return [];
 
-    const usdKrw = resolveUsdKrw(macroData);
-    const fmtKrw = (krw: number) => formatDisplayAmount(krw, currency, usdKrw);
-    const summary = summarizePortfolioCurrency(
-      investing.map((stock) => {
-        const quote = macroData[stock.symbol] as QuoteData | undefined;
-        return {
-          symbol: stock.symbol,
-          currency: stock.currency,
-          avgCost: stock.avgCost,
-          shares: stock.shares,
-          currentPrice: quote?.c || 0,
-          dayChange: quote?.d || 0,
-          purchaseRate: stock.purchaseRate,
-        };
-      }),
-      usdKrw,
-    );
+    // 홈과 같은 규칙: 시세는 상장 통화, 현재 환율을 모르면(임시값) 원화·달러를 서로 바꾸지 않는다.
+    const fx = resolveUsdKrwState(macroData);
+    const fmtKrw = (krw: number | null): string | null => krw === null ? null
+      : currency === 'KRW' ? formatDisplayAmount(krw, 'KRW', 0)
+        : fx.stale ? null : formatDisplayAmount(krw, 'USD', fx.rate);
+    const krwTotals = holdingTotals(investing, macroData, 'KRW', fx);
+    const displayTotals = holdingTotals(investing, macroData, currency, fx);
 
     // ─── 1. 인사 ─────────────────────────────────────────────────────────
     const hour = new Date().getHours();
@@ -80,7 +69,7 @@ export default function ConversationalTimeline() {
     type Mover = {
       symbol: string;
       dp: number;
-      changeKrw: number;
+      changeKrw: number | null;
       z: number | null;
       magnitude: number;
     };
@@ -90,12 +79,7 @@ export default function ConversationalTimeline() {
       const q = macroData[s.symbol] as QuoteData | undefined;
       if (!q?.c || q.dp == null) return;
       const shareChange = (q.d || 0) * s.shares;
-      const changeKrw = convertStockAmount(
-        s.symbol,
-        shareChange,
-        usdKrw,
-        s.currency,
-      ).krw;
+      const changeKrw = amountIn(shareChange, quoteCurrencyOf(s.symbol), 'KRW', fx);
       const baseline = computeVolBaseline(rawCandles[s.symbol]);
       const z = computeZScore(q.dp, baseline);
       movers.push({
@@ -128,7 +112,12 @@ export default function ConversationalTimeline() {
       out.push({
         id: 'best-today',
         type: 'story',
-        text: `오늘 ${kr}가 +${bestMover.dp.toFixed(2)}%${sigmaPhrase(bestMover.z)} 올라서 ${withIGa(fmtKrw(bestMover.changeKrw))} 더해졌어요 ✨`,
+        text: (() => {
+          const amount = fmtKrw(bestMover.changeKrw);
+          return amount
+            ? `오늘 ${kr}가 +${bestMover.dp.toFixed(2)}%${sigmaPhrase(bestMover.z)} 올라서 ${withIGa(amount)} 더해졌어요 ✨`
+            : `오늘 ${kr}가 +${bestMover.dp.toFixed(2)}%${sigmaPhrase(bestMover.z)} 올랐어요 ✨`;
+        })(),
         symbol: bestMover.symbol,
         emphasis: 'positive',
       });
@@ -142,7 +131,12 @@ export default function ConversationalTimeline() {
       out.push({
         id: 'worst-today',
         type: 'story',
-        text: `${kr}는 ${worstMover.dp.toFixed(2)}%${sigmaPhrase(worstMover.z)} 내려서 ${fmtKrw(worstMover.changeKrw)} 줄었어요. 긴 호흡으로 보세요`,
+        text: (() => {
+          const amount = fmtKrw(worstMover.changeKrw);
+          return amount
+            ? `${kr}는 ${worstMover.dp.toFixed(2)}%${sigmaPhrase(worstMover.z)} 내려서 ${amount} 줄었어요. 긴 호흡으로 보세요`
+            : `${kr}는 ${worstMover.dp.toFixed(2)}%${sigmaPhrase(worstMover.z)} 내렸어요. 긴 호흡으로 보세요`;
+        })(),
         symbol: worstMover.symbol,
         emphasis: 'negative',
       });
@@ -158,8 +152,10 @@ export default function ConversationalTimeline() {
       const isLev = isSingleStockLeverage(s.symbol, kr);
 
       // 목표 수익률 근접 — 목표가 도달은 '수익 실현'(매도) 방향 → 레버리지면 건너뜀
-      if (!isLev && s.avgCost > 0 && s.targetReturn > 0) {
-        const currentPct = ((q.c - s.avgCost) / s.avgCost) * 100;
+      // 매입가와 같은 통화의 시세로 비교한다(원화로 기록한 미국 종목은 실제 환율이 있을 때만).
+      const recordPrice = priceInRecordCurrency(s, q.c, fx);
+      if (!isLev && s.avgCost > 0 && s.targetReturn > 0 && recordPrice !== null) {
+        const currentPct = ((recordPrice - s.avgCost) / s.avgCost) * 100;
         const progress = (currentPct / s.targetReturn) * 100;
         if (progress >= 90 && progress < 110) {
           out.push({
@@ -183,17 +179,12 @@ export default function ConversationalTimeline() {
       }
 
       // 손절가 근접
-      if (s.stopLoss && s.stopLoss > 0) {
-        const distance = ((q.c - s.stopLoss) / q.c) * 100;
-        const stopLoss = convertStockAmount(
-          s.symbol,
-          s.stopLoss,
-          usdKrw,
-          s.currency,
-        );
-        const stopLossText = currency === 'KRW'
-          ? formatKrw(stopLoss.krw)
-          : formatUsd(stopLoss.usd);
+      if (s.stopLoss && s.stopLoss > 0 && recordPrice !== null) {
+        const distance = ((recordPrice - s.stopLoss) / recordPrice) * 100;
+        const stopLoss = displayMoney(s.stopLoss, getStockCurrency(s.symbol, s.currency), currency, fx);
+        const stopLossText = stopLoss.unit === 'KRW'
+          ? formatKrw(stopLoss.value)
+          : formatUsd(stopLoss.value);
         if (distance < 5 && distance >= 0) {
           out.push({
             id: `stop-${s.symbol}`,
@@ -251,20 +242,17 @@ export default function ConversationalTimeline() {
     });
 
     // ─── 5. 오늘 포트폴리오 요약 (마지막) ────────────────────────────────
-    const totalTodayChange = currency === 'KRW'
-      ? summary.todayChangeKrw
-      : summary.todayChangeUsd;
-    const totalTodayChangeKrw = summary.todayChangeKrw;
-    const pctChange = currency === 'KRW'
-      ? summary.todayChangePctKrw
-      : summary.todayChangePctUsd;
-    if (totalTodayChange !== 0) {
-      const dir = totalTodayChange >= 0 ? '움직임이 큰' : '조용한';
+    // 홈의 '오늘'과 같은 값 — 모든 종목의 시세(필요하면 실제 환율)가 있을 때만 이야기한다.
+    const totalTodayChangeKrw = krwTotals.dayChange;
+    const pctChange = displayTotals.dayPct;
+    const todayAmount = fmtKrw(totalTodayChangeKrw);
+    if (totalTodayChangeKrw !== null && totalTodayChangeKrw !== 0 && pctChange !== null && todayAmount) {
+      const dir = totalTodayChangeKrw >= 0 ? '움직임이 큰' : '조용한';
       out.push({
         id: 'summary',
         type: 'summary',
-        text: `오늘 포트폴리오는 ${dir} 하루였어요. 총 ${totalTodayChange >= 0 ? '+' : '-'}${fmtKrw(totalTodayChangeKrw)} (${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%)`,
-        emphasis: totalTodayChange >= 0 ? 'positive' : 'negative',
+        text: `오늘 포트폴리오는 ${dir} 하루였어요. 총 ${totalTodayChangeKrw >= 0 ? '+' : '-'}${todayAmount} (${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%)`,
+        emphasis: totalTodayChangeKrw >= 0 ? 'positive' : 'negative',
       });
     }
 

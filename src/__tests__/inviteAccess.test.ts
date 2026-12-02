@@ -3,138 +3,126 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { currentInviteAccess, resolveInviteAccess } from '@/lib/inviteAccess';
 
 function setup() {
-  const read = vi.fn().mockResolvedValue({ data: null, error: null });
-  const abort = vi.fn((_signal: AbortSignal) => ({ maybeSingle: read }));
-  const eq = vi.fn(() => ({ retry: () => ({ abortSignal: abort }) }));
   const session = vi.fn().mockResolvedValue({ data: { session: { user: { id: 'a' }, access_token: 'test' } }, error: null });
-  const client = { auth: { getSession: session }, from: vi.fn(() => ({ select: () => ({ eq }) })) } as unknown as SupabaseClient;
-  const request = vi.fn(async (url: string) => Response.json(url === '/api/config'
-    ? { config: { service_mode: 'beta', invite_required: 'true' } } : { isAdmin: false }));
-  return { client, request, read, eq, session, abort };
+  // A row the browser could still read. The gate must not use it as evidence.
+  const from = vi.fn(() => { throw new Error('client must not read invited_by_code directly'); });
+  const client = { auth: { getSession: session }, from } as unknown as SupabaseClient;
+  const request = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => Response.json({ access: 'required' }));
+  return { client, request, session, from };
 }
+const call = (s: ReturnType<typeof setup>, userId = 'a') => resolveInviteAccess(s.client, userId, s.request as unknown as typeof fetch);
 afterEach(() => vi.useRealTimers());
 
-describe('초대 확인 전 화면 진입 차단', () => {
+describe('초대 확인 전 화면 진입 차단 — 서버 판정만 사용', () => {
   it('최초 조회와 계정 변경에는 기존 허용 결과를 사용하지 않는다', () => {
     expect(currentInviteAccess('a', null)).toBe('checking');
     expect(currentInviteAccess('b', { userId: 'a', status: 'allowed' })).toBe('checking');
     expect(currentInviteAccess('a', { userId: 'a', status: 'required' })).toBe('required');
   });
-  it('초대 조회가 늦어도 중간에 allowed를 반환하지 않는다', async () => {
+
+  it('본인 토큰으로 서버 판정을 한 번 묻고 허용 결과를 그대로 쓴다', async () => {
     const s = setup();
-    let finish!: (v: { data: null; error: null }) => void;
-    s.read.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    s.request.mockResolvedValue(Response.json({ access: 'allowed' }));
+    expect(await call(s)).toBe('allowed');
+    expect(s.request).toHaveBeenCalledOnce();
+    const [url, init] = s.request.mock.calls[0];
+    expect(url).toBe('/api/me/access');
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test');
+    expect(init?.cache).toBe('no-store');
+  });
+
+  it('브라우저가 쓸 수 있는 초대 값은 읽지 않고, 서버가 미초대라 하면 초대 화면', async () => {
+    const s = setup();
+    expect(await call(s)).toBe('required');
+    expect(s.from).not.toHaveBeenCalled();
+  });
+
+  it('서버 응답이 늦어도 중간에 허용하지 않는다', async () => {
+    const s = setup();
+    let finish!: (response: Response) => void;
+    s.request.mockReturnValue(new Promise<Response>(resolve => { finish = resolve; }));
     const completed = vi.fn();
-    const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch).then(completed);
-    await vi.waitFor(() => expect(s.read).toHaveBeenCalled());
+    const result = call(s).then(completed);
+    await vi.waitFor(() => expect(s.request).toHaveBeenCalled());
     expect(completed).not.toHaveBeenCalled();
-    finish({ data: null, error: null });
+    finish(Response.json({ access: 'allowed' }));
     await result;
-    expect(completed).toHaveBeenCalledWith('required');
+    expect(completed).toHaveBeenCalledWith('allowed');
   });
-  it('초대 이력이 있는 본인만 허용한다', async () => {
-    const s = setup();
-    s.read.mockResolvedValue({ data: { invited_by_code: 'test' }, error: null });
-    expect(await resolveInviteAccess(s.client, 'a', s.request as typeof fetch)).toBe('allowed');
-    expect(s.eq).toHaveBeenCalledWith('user_id', 'a');
-    expect(s.request).not.toHaveBeenCalled();
-  });
-  it('첫 응답이 7초 걸려도 실제 초대 결과를 기다린다', async () => {
+
+  it('첫 응답이 7초 걸려도 실제 판정을 기다린다', async () => {
     vi.useFakeTimers();
     const s = setup();
-    s.read.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve({ data: { invited_by_code: 'confirmed' }, error: null }), 7000)));
-    const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch);
+    s.request.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve(Response.json({ access: 'allowed' })), 7000)));
+    const result = call(s);
     await vi.advanceTimersByTimeAsync(7000);
     expect(await result).toBe('allowed');
-    expect(s.read).toHaveBeenCalledOnce();
+    expect(s.request).toHaveBeenCalledOnce();
   });
-  it('350ms 만에 확인되는 기존 회원은 설정과 관리자 서버를 호출하지 않는다', async () => {
+
+  it('일시적 503은 새로고침 없이 한 번 다시 묻는다', async () => {
     vi.useFakeTimers();
     const s = setup();
-    s.read.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve({ data: { invited_by_code: 'confirmed' }, error: null }), 350)));
-    const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch);
-    await vi.advanceTimersByTimeAsync(350);
-    expect(await result).toBe('allowed');
-    expect(s.request).not.toHaveBeenCalled();
-  });
-  it('초대 기록의 일시적 503을 새로고침 없이 다시 읽는다', async () => {
-    vi.useFakeTimers();
-    const s = setup();
-    s.read.mockResolvedValueOnce({ data: null, error: { code: '' }, status: 503 })
-      .mockResolvedValueOnce({ data: { invited_by_code: 'confirmed' }, error: null });
-    const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch);
+    s.request.mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ access: 'allowed' }));
+    const result = call(s);
     await vi.advanceTimersByTimeAsync(1);
-    expect(s.request).toHaveBeenCalledTimes(2);
-    expect(s.read).toHaveBeenCalledOnce();
+    expect(s.request).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(499);
     expect(await result).toBe('allowed');
-    expect(s.read).toHaveBeenCalledTimes(2);
-  });
-  it('조회 실패를 미가입 또는 허용으로 오인하지 않는다', async () => {
-    const s = setup();
-    s.read.mockResolvedValue({ data: null, error: { message: 'offline' } });
-    expect(await resolveInviteAccess(s.client, 'a', s.request as typeof fetch)).toBe('error');
-  });
-  it('설정 API 실패는 기본 open으로 처리하지 않는다', async () => {
-    const s = setup();
-    s.request.mockResolvedValue(new Response('', { status: 500 }));
-    expect(await resolveInviteAccess(s.client, 'a', s.request as typeof fetch)).toBe('error');
-    expect(s.read).toHaveBeenCalledTimes(1);
-  });
-  it('조회 시점의 계정이 다르면 이전 계정으로 판정하지 않는다', async () => {
-    const s = setup();
-    expect(await resolveInviteAccess(s.client, 'b', s.request as typeof fetch)).toBe('error');
-    expect(s.request).not.toHaveBeenCalled();
-  });
-  it('서버에서 확인한 관리자만 초대 면제한다', async () => {
-    const s = setup();
-    s.request.mockImplementation(async url => Response.json(url === '/api/config'
-      ? { config: { service_mode: 'beta', invite_required: 'true' } } : { isAdmin: true }));
-    expect(await resolveInviteAccess(s.client, 'a', s.request as typeof fetch)).toBe('allowed');
-    expect(s.read).toHaveBeenCalledTimes(1);
-  });
-  it('로컬 기록이 아닌 서버 조회 성공과 초대 기록이 모두 있어야 빠르게 허용한다', async () => {
-    const s = setup();
-    s.read.mockResolvedValue({ data: { invited_by_code: 'stale' }, error: { message: 'offline' } });
-    expect(await resolveInviteAccess(s.client, 'a', s.request as typeof fetch)).toBe('error');
     expect(s.request).toHaveBeenCalledTimes(2);
   });
-  it('초대가 없어도 공개 모드와 서버 관리자 확인은 기존대로 적용한다', async () => {
+
+  it('서버 확인 실패를 허용이나 미초대로 오인하지 않는다', async () => {
     const s = setup();
-    s.request.mockImplementation(async url => Response.json(url === '/api/config'
-      ? { config: { service_mode: 'open', invite_required: 'false' } } : { isAdmin: false }));
-    expect(await resolveInviteAccess(s.client, 'a', s.request as typeof fetch)).toBe('allowed');
-  });
-  it('초대 DB와 설정이 멈춰도 서버에서 확인한 관리자 결과로 진행한다', async () => {
+    s.request.mockResolvedValue(new Response('', { status: 503 }));
     vi.useFakeTimers();
-    const s = setup();
-    s.read.mockReturnValue(new Promise(() => {}));
-    s.request.mockImplementation(url => url === '/api/config' ? new Promise(() => {}) : Promise.resolve(Response.json({ isAdmin: true })));
-    const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch);
-    await vi.advanceTimersByTimeAsync(750);
-    expect(await result).toBe('allowed');
-    expect(s.abort.mock.calls[0][0].aborted).toBe(true);
+    const result = call(s);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await result).toBe('error');
+    expect(s.request).toHaveBeenCalledTimes(2);
   });
+
+  it('인증 실패(401)는 재시도하지 않고 오류로 알린다', async () => {
+    const s = setup();
+    s.request.mockResolvedValue(new Response('', { status: 401 }));
+    expect(await call(s)).toBe('error');
+    expect(s.request).toHaveBeenCalledOnce();
+  });
+
+  it.each([{}, { access: 'open' }, { access: true }, null])('알 수 없는 응답 %j은 열지 않는다', async body => {
+    const s = setup();
+    s.request.mockResolvedValue(Response.json(body));
+    expect(await call(s)).toBe('error');
+  });
+
+  it('응답 본문이 깨져도 열지 않는다', async () => {
+    const s = setup();
+    s.request.mockResolvedValue(new Response('<html>', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    expect(await call(s)).toBe('error');
+  });
+
+  it('조회 시점의 계정이 다르면 이전 계정으로 판정하지 않는다', async () => {
+    const s = setup();
+    expect(await call(s, 'b')).toBe('error');
+    expect(s.request).not.toHaveBeenCalled();
+  });
+
+  it('세션 확인이 실패하면 서버에 묻지 않고 오류', async () => {
+    const s = setup();
+    s.session.mockResolvedValue({ data: { session: null }, error: { message: 'offline' } });
+    expect(await call(s)).toBe('error');
+    expect(s.request).not.toHaveBeenCalled();
+  });
+
   it('모든 조회가 멈추면 18.5초에 오류를 알리고 진행 요청을 취소한다', async () => {
     vi.useFakeTimers();
     const s = setup();
-    s.read.mockReturnValue(new Promise(() => {}));
     s.request.mockImplementation(() => new Promise(() => {}));
-    const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch);
+    const result = call(s);
     await vi.advanceTimersByTimeAsync(18500);
     expect(await result).toBe('error');
-    expect(s.abort.mock.calls[0][0].aborted).toBe(true);
-    expect(s.request).toHaveBeenCalledTimes(4);
-  });
-  it('관리자가 아니고 설정이 실패해도 늦게 도착한 본인 초대는 인정한다', async () => {
-    vi.useFakeTimers();
-    const s = setup();
-    let finish!: (value: { data: { invited_by_code: string }; error: null }) => void;
-    s.read.mockReturnValue(new Promise(resolve => { finish = resolve; }));
-    s.request.mockResolvedValue(new Response('', { status: 503 }));
-    const result = resolveInviteAccess(s.client, 'a', s.request as typeof fetch);
-    await vi.advanceTimersByTimeAsync(200);
-    finish({ data: { invited_by_code: 'confirmed' }, error: null });
-    expect(await result).toBe('allowed');
+    expect(s.request).toHaveBeenCalledTimes(2);
+    expect(s.request.mock.calls.every(([, init]) => init?.signal?.aborted)).toBe(true);
   });
 });

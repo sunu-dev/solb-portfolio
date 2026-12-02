@@ -1,4 +1,5 @@
 import { comparablePrices, type AssistantEvidencePacket, type AssistantPeriod, type PriceComparison } from './assistantEvidence';
+import { isAssistantCalendarReference, type AssistantCalendarReference } from './assistantSession';
 import { isKoreanStockSymbol } from '@/utils/stockCurrency';
 export const JOOBI_STAGES = {
   checking: '질문을 보낼 준비를 하고 있어요',
@@ -17,6 +18,8 @@ export interface JoobiPriceWindow {
   baselineDay: string;
   sessionState?: PriceComparison['sessionState'];
   period?: AssistantPeriod;
+  /** 지난주·지난달처럼 달력으로 정한 기간. 없으면 최근 거래일 기준이다. */
+  calendar?: AssistantCalendarReference;
   quoteAt?: string;
 }
 
@@ -46,8 +49,9 @@ export function pricePreviewFromEvidence(packet?: AssistantEvidencePacket): Joob
     ? new Intl.DateTimeFormat('en-CA', { timeZone: marketZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
     : undefined;
   const peers = comparisons.filter(comparison => comparablePrices(price, comparison));
+  const calendar = packet.session?.reference;
   return {
-    ...priceWindow(price, packet.period), marketZone, answerDay,
+    ...priceWindow(price, packet.period), ...(isAssistantCalendarReference(calendar) ? { calendar } : {}), marketZone, answerDay,
     prices: [price, ...peers].slice(0, 4).map(({ symbol, label, changePercent }) => ({ symbol, label, changePercent })),
     ...(otherWindow?.price.symbol === price.symbol ? { otherWindow: {
       ...priceWindow(otherWindow.price, otherWindow.period), symbol: price.symbol, changePercent: otherWindow.price.changePercent,
@@ -65,11 +69,12 @@ function validDay(value: unknown): value is string {
 function readWindow(value: Partial<JoobiPriceWindow>): JoobiPriceWindow | null {
   if (!validDay(value.day) || !validDay(value.baselineDay) || value.baselineDay >= value.day) return null;
   if (value.sessionState !== undefined && !['intraday', 'closed', 'unknown'].includes(value.sessionState)) return null;
-  const { period, quoteAt } = value;
+  const { period, quoteAt, calendar } = value;
   return {
     day: value.day, baselineDay: value.baselineDay,
     ...(value.sessionState ? { sessionState: value.sessionState } : {}),
     ...(period === '1d' || period === '5d' || period === '1m' ? { period } : {}),
+    ...(isAssistantCalendarReference(calendar) ? { calendar } : {}),
     ...(value.sessionState === 'intraday' && typeof quoteAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(quoteAt) && Number.isFinite(Date.parse(quoteAt)) ? { quoteAt } : {}),
   };
 }

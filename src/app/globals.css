@@ -783,6 +783,7 @@ code, pre, kbd, samp, .font-mono {
    이 목록은 잔존 레거시 한정으로만 유지. 관련: project_design_system 다크 코어 표준. */
 .dark [style*="background: white"],
 .dark [style*="background: #fff"],
+.dark [style*="background: rgb(255, 255, 255)"],
 .dark [style*="background:#fff"],
 .dark [style*="background: #FFFFFF"],
 .dark [style*="background:#FFFFFF"] {
@@ -791,56 +792,70 @@ code, pre, kbd, samp, .font-mono {
 
 /* Dark mode for text color overrides */
 .dark [style*="color: #191F28"],
+.dark [style*="color: rgb(25, 31, 40)"],
 .dark [style*="color:#191F28"] {
   color: var(--text-primary) !important;
 }
 
 .dark [style*="color: #8B95A1"],
+.dark [style*="color: rgb(139, 149, 161)"],
 .dark [style*="color:#8B95A1"] {
   color: var(--text-secondary) !important;
 }
 
 .dark [style*="color: #B0B8C1"],
+.dark [style*="color: rgb(176, 184, 193)"],
 .dark [style*="color:#B0B8C1"] {
   color: var(--text-tertiary) !important;
 }
 
 .dark [style*="color: #4E5968"],
+.dark [style*="color: rgb(78, 89, 104)"],
 .dark [style*="color:#4E5968"] {
   color: var(--text-secondary) !important;
 }
 
 /* Dark mode for border overrides */
 .dark [style*="border-bottom: 1px solid #F2F4F6"],
+.dark [style*="border-bottom: 1px solid rgb(242, 244, 246)"],
 .dark [style*="borderBottom: 1px solid #F2F4F6"],
 .dark [style*="border-top: 1px solid #F2F4F6"],
+.dark [style*="border-top: 1px solid rgb(242, 244, 246)"],
 .dark [style*="borderTop: 1px solid #F2F4F6"] {
   border-color: var(--border-light) !important;
 }
 
 .dark [style*="border: 1px solid #F2F4F6"],
-.dark [style*="border: 1px solid #E5E8EB"] {
+.dark [style*="border: 1px solid rgb(242, 244, 246)"],
+.dark [style*="border: 1px solid #E5E8EB"],
+.dark [style*="border: 1px solid rgb(229, 232, 235)"] {
   border-color: var(--border-light) !important;
 }
 
 .dark [style*="border-top: 1px solid #F7F8FA"],
+.dark [style*="border-top: 1px solid rgb(247, 248, 250)"],
 .dark [style*="borderTop: 1px solid #F7F8FA"] {
   border-color: var(--border-light) !important;
 }
 
 /* Dark mode for subtle backgrounds */
 .dark [style*="background: #F2F4F6"],
+.dark [style*="background: rgb(242, 244, 246)"],
 .dark [style*="background:#F2F4F6"],
 .dark [style*="background: #F8F9FA"],
+.dark [style*="background: rgb(248, 249, 250)"],
 .dark [style*="background:#F8F9FA"],
 .dark [style*="background: #F8F9FB"],
+.dark [style*="background: rgb(248, 249, 251)"],
 .dark [style*="background:#F8F9FB"],
 .dark [style*="background: #F7F8FA"],
+.dark [style*="background: rgb(247, 248, 250)"],
 .dark [style*="background:#F7F8FA"] {
   background: var(--bg-subtle) !important;
 }
 
 .dark [style*="background: #FAFBFF"],
+.dark [style*="background: rgb(250, 251, 255)"],
 .dark [style*="background:#FAFBFF"] {
   background: #1A1D35 !important;
 }
@@ -858,12 +873,14 @@ code, pre, kbd, samp, .font-mono {
 }
 
 .dark [style*="color: #333D4B"],
+.dark [style*="color: rgb(51, 61, 75)"],
 .dark [style*="color: '#333D4B'"] {
   color: var(--text-primary) !important;
 }
 
 .dark [style*="border: 1px solid #E5E8EB"],
-.dark [style*="border-top: 1px solid #E5E8EB"] {
+.dark [style*="border-top: 1px solid #E5E8EB"],
+.dark [style*="border-top: 1px solid rgb(229, 232, 235)"] {
   border-color: var(--border-light) !important;
 }
 
@@ -937,12 +954,14 @@ code, pre, kbd, samp, .font-mono {
 
 /* Dark mode: inline background #E5E8EB (separators) */
 .dark [style*="background: #E5E8EB"],
+.dark [style*="background: rgb(229, 232, 235)"],
 .dark [style*="background:#E5E8EB"] {
   background: var(--border-light) !important;
 }
 
 /* Dark mode: inline background #191F28 (active buttons, tab indicator) */
 .dark [style*="background: #191F28"],
+.dark [style*="background: rgb(25, 31, 40)"],
 .dark [style*="background:#191F28"] {
   background: #E8E8ED !important;
 }

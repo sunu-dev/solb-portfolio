@@ -54,12 +54,8 @@ export default function CohortReference({ onStartQuiz }: Props = {}) {
       const q = macroData[s.symbol] as QuoteData | undefined;
       const price = q?.c || 0;
       if (price <= 0) continue;
-      const value = convertStockAmount(
-        s.symbol,
-        price,
-        usdKrw,
-        s.currency,
-      ).krw * s.shares;
+      // 시세는 상장 통화 — 기록 통화(currency)는 매입가 단위라 붙이지 않는다.
+      const value = convertStockAmount(s.symbol, price, usdKrw).krw * s.shares;
       totalValue += value;
       const sector = getSector(s.symbol);
       userSectorWeights[sector] = (userSectorWeights[sector] || 0) + value;

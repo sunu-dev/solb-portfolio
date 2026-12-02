@@ -151,11 +151,12 @@ export function summarizePortfolioCurrency(
       return;
     }
 
+    // 시세는 상장 시장의 통화(한국 코드=원화, 그 외=달러)다. currency는 기록한 매입가의 통화라
+    // 원화로 산 미국 종목(currency KRW)의 달러 시세를 원화로 읽지 않는다.
     const current = convertStockAmount(
       holding.symbol,
       holding.currentPrice,
       usdKrw,
-      holding.currency,
     );
     const cost = convertStockCostAmount(
       holding.symbol,
@@ -168,7 +169,6 @@ export function summarizePortfolioCurrency(
       holding.symbol,
       holding.dayChange || 0,
       usdKrw,
-      holding.currency,
     );
 
     totalValueKrw += current.krw * holding.shares;

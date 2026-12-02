@@ -38,10 +38,12 @@ import ChapterKeywordPrompt from './ChapterKeywordPrompt';
 import { OCR_UI_ENABLED } from '@/config/ocrFeature';
 import {
   convertStockAmount,
-  convertStockCostAmount,
   getStockCurrency,
   summarizePortfolioCurrency,
 } from '@/utils/stockCurrency';
+import { holdingQuoteOf, holdingTotals, holdingsForTotals, isRegisteredHolding, quoteCurrencyOf } from '@/utils/mergedHoldings';
+import { displayMoney, holdingRowView, type Money } from '@/utils/holdingRowView';
+import { SAMPLE_PORTFOLIO_STOCKS } from '@/lib/guestDemo';
 // 시장 발견(MarketMovers)·회고 6종(ShareCard·InvestmentJournal·StockPulse·PortfolioDNA·
 // ThrowbackCard·TradePatternMirror)은 AI 인사이트 탭으로 이관(IA P1-b/P2). ChapterShelf만 잔류.
 import { autoArchiveLastMonth } from '@/utils/chapterArchive';
@@ -153,7 +155,10 @@ function getAlertBadgeText(alert: Alert): string {
 }
 
 // 원화 포맷 — 공통 유틸 사용
-import { formatKrw, formatUsd, resolveUsdKrw } from '@/utils/koreanNumber';
+import { formatKrw, formatUsd, resolveUsdKrw, resolveUsdKrwState } from '@/utils/koreanNumber';
+
+/** 목록 칸의 금액 — 단위가 표시 통화와 다르면(환율 미확인·매수 환율 없음) 원래 통화 그대로. */
+const listMoney = (money: Money) => money.unit === 'KRW' ? formatKrw(money.value) : formatUsd(money.value);
 
 
 export default function PortfolioSection() {
@@ -331,7 +336,6 @@ export default function PortfolioSection() {
     }),
     usdKrw,
   );
-  const totalValueKrw = portfolioCurrency.totalValueKrw;
   const hasInvestment = portfolioCurrency.totalCostKrw > 0;
 
   // 오늘의 한 줄 헤드라인 — 첫 화면 정보 위계 강화 (이상 신호 우선)
@@ -437,6 +441,15 @@ export default function PortfolioSection() {
     else { setSortBy(col); setSortDir('desc'); }
   }
 
+  // 목록 행은 홈·상세와 같은 계산(holdingRowView → holdingAmounts)을 쓴다.
+  const listFx = resolveUsdKrwState(macroData);
+  const totalsBase = holdingsForTotals(investingStocks);
+  const listTotalValue = holdingTotals(totalsBase, macroData, currency, listFx).value;
+  const sampleOnly = !investingStocks.some(isRegisteredHolding);
+  const rowView = (stock: DisplayStock) => holdingRowView(stock, stock.category, holdingQuoteOf(stock.symbol, macroData), listFx, currency,
+    // 실제 보유가 있으면 샘플 행은 비중 계산에 넣지 않는다.
+    stock.demo && !sampleOnly ? null : listTotalValue);
+
   const sortedList = [...displayList].sort((a, b) => {
     const qa = macroData[a.symbol] as QuoteData | undefined;
     const qb = macroData[b.symbol] as QuoteData | undefined;
@@ -444,40 +457,23 @@ export default function PortfolioSection() {
     switch (sortBy) {
       case 'name': return sortDir === 'asc' ? a.symbol.localeCompare(b.symbol) : b.symbol.localeCompare(a.symbol);
       case 'price':
-        va = convertStockAmount(a.symbol, qa?.c || 0, usdKrw, a.currency).krw;
-        vb = convertStockAmount(b.symbol, qb?.c || 0, usdKrw, b.currency).krw;
+        // 정렬용 비교값 — 시세는 상장 시장 통화이므로 기록 통화(currency)를 붙이지 않는다.
+        va = convertStockAmount(a.symbol, qa?.c || 0, usdKrw).krw;
+        vb = convertStockAmount(b.symbol, qb?.c || 0, usdKrw).krw;
         break;
       case 'change': va = qa?.dp || 0; vb = qb?.dp || 0; break;
-      case 'pnl': {
-        const pnlPct = (stock: DisplayStock, quote?: QuoteData) => {
-          if (stock.avgCost <= 0 || !quote?.c) return -999;
-          const current = convertStockAmount(
-            stock.symbol,
-            quote.c,
-            usdKrw,
-            stock.currency,
-          );
-          const cost = convertStockCostAmount(
-            stock.symbol,
-            stock.avgCost,
-            usdKrw,
-            stock.purchaseRate,
-            stock.currency,
-          );
-          const currentAmount = currency === 'KRW' ? current.krw : current.usd;
-          const costAmount = currency === 'KRW' ? cost.krw : cost.usd;
-          return costAmount > 0
-            ? ((currentAmount - costAmount) / costAmount) * 100
-            : -999;
+      case 'pnl':
+        va = rowView(a).pnl?.pct ?? -999;
+        vb = rowView(b).pnl?.pct ?? -999;
+        break;
+      case 'goal': {
+        const goal = (stock: DisplayStock) => {
+          const pct = rowView(stock).goalPct;
+          return stock.targetReturn > 0 && pct !== null ? pct / stock.targetReturn : -999;
         };
-        va = pnlPct(a, qa);
-        vb = pnlPct(b, qb);
+        va = goal(a); vb = goal(b);
         break;
       }
-      case 'goal':
-        va = a.targetReturn > 0 && a.avgCost > 0 && (qa?.c || 0) > 0 ? ((qa!.c - a.avgCost) / a.avgCost * 100) / a.targetReturn : -999;
-        vb = b.targetReturn > 0 && b.avgCost > 0 && (qb?.c || 0) > 0 ? ((qb!.c - b.avgCost) / b.avgCost * 100) / b.targetReturn : -999;
-        break;
     }
     return sortDir === 'asc' ? va - vb : vb - va;
   });
@@ -673,7 +669,7 @@ export default function PortfolioSection() {
               })}
             </div>
             {/* 지연 시세 안내 */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#B0B8C1', whiteSpace: 'nowrap', flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-tertiary, #707A87)', whiteSpace: 'nowrap', flexShrink: 0 }}>
               <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#B0B8C1', display: 'inline-block' }} />
               지연 시세{lastUpdate && ` · ${lastUpdate} 조회`}
             </div>
@@ -712,12 +708,8 @@ export default function PortfolioSection() {
                 // demo:true 필수 — 3중 격리(partialize strip / stripDemoStocks 서버 미동기화 /
                 // clearGuestDemo 제거)를 타야 체험용 샘플이 실계좌 기록을 오염시키지 않는다.
                 // 시세는 실제 /api/quotes 응답만 쓴다(과거 하드코딩 시세 주입은 '현재가' 오표시라 제거).
-                const samples = [
-                  { symbol: 'NVDA', avgCost: 95, shares: 10, targetReturn: 30 },
-                  { symbol: 'AAPL', avgCost: 175, shares: 5, targetReturn: 15 },
-                  { symbol: 'MSFT', avgCost: 380, shares: 3, targetReturn: 20 },
-                ];
-                samples.forEach(s => {
+                // 샘플 미국 종목에도 매수 환율을 넣어 홈·목록·상세가 같은 원화 손익을 보여준다.
+                SAMPLE_PORTFOLIO_STOCKS.forEach(s => {
                   const existing = [...(stocks.investing || []), ...(stocks.watching || []), ...(stocks.sold || [])];
                   if (!existing.some(st => st.symbol === s.symbol)) {
                     addStock('investing', { ...s, demo: true });
@@ -792,100 +784,30 @@ export default function PortfolioSection() {
               const dp = d?.dp || 0;
               const kr = STOCK_KR[stock.symbol] || stock.symbol;
               const badge = CAT_BADGES[stock.category];
-              const nativeCurrency = getStockCurrency(stock.symbol, stock.currency);
-              const isKR = nativeCurrency === 'KRW';
-              const priceAmounts = convertStockAmount(
-                stock.symbol,
-                price,
-                usdKrw,
-                stock.currency,
-              );
-              const changeAmounts = convertStockAmount(
-                stock.symbol,
-                Math.abs(change),
-                usdKrw,
-                stock.currency,
-              );
-              const avgCostAmounts = convertStockCostAmount(
-                stock.symbol,
-                stock.avgCost,
-                usdKrw,
-                stock.purchaseRate,
-                stock.currency,
-              );
-              const buyBelowAmounts = convertStockAmount(
-                stock.symbol,
-                stock.buyBelow || 0,
-                usdKrw,
-                stock.currency,
-              );
+              // 홈·상세와 같은 규칙: 시세는 상장 통화, 매입가는 기록 통화, 원화 손익은 매수 환율이 있을 때만.
+              const view = rowView(stock);
+              // 관심 목표가는 기록한 통화(매입 통화) 기준이다.
+              const buyBelowMoney = stock.buyBelow ? displayMoney(stock.buyBelow, getStockCurrency(stock.symbol, stock.currency), currency, listFx) : null;
 
               // Find highest-severity alert for this symbol
               const stockAlert = alerts
                 .filter(a => a.symbol === stock.symbol && !dismissedAlerts.includes(a.id))
                 .sort((a, b) => a.severity - b.severity)[0] || null;
 
-              // P&L calculation (환차익 포함)
-              let plWon = 0;
-              let plUsd = 0;
-              let plWonPct = 0;
-              let plUsdPct = 0;
-              let stockReturnPct = 0;
-              let stockPnLWon = 0;
-              let fxPnLWon = 0;
-              let hasFxData = false;
-              let hasPosition = false;
-              if (stock.avgCost > 0 && stock.shares > 0 && price > 0) {
-                hasPosition = true;
-                const localPL = (price - stock.avgCost) * stock.shares;
-                stockReturnPct = ((price - stock.avgCost) / stock.avgCost) * 100;
+              const priceOther = price > 0 ? displayMoney(price, quoteCurrencyOf(stock.symbol), currency === 'KRW' ? 'USD' : 'KRW', listFx) : null;
+              const priceSecondary = priceOther && view.price && priceOther.unit !== view.price.unit ? priceOther : null;
+              const hasPosition = view.pnl !== null;
+              const plGain = (view.pnl?.value ?? 0) >= 0;
 
-                if (isKR) {
-                  const convertedPL = convertStockAmount(
-                    stock.symbol,
-                    localPL,
-                    usdKrw,
-                    stock.currency,
-                  );
-                  plWon = convertedPL.krw;
-                  plUsd = convertedPL.usd;
-                  plWonPct = stockReturnPct;
-                  plUsdPct = stockReturnPct;
-                } else if (stock.purchaseRate && stock.purchaseRate > 0) {
-                  // 실제 원화 P&L = 현재평가 - 원화매수비용
-                  const purchaseCostKrw = stock.avgCost * stock.shares * stock.purchaseRate;
-                  const currentValueKrw = price * stock.shares * usdKrw;
-                  plWon = currentValueKrw - purchaseCostKrw;
-                  plWonPct = (plWon / purchaseCostKrw) * 100;
-                  plUsd = localPL;
-                  plUsdPct = stockReturnPct;
-                  // 분리: 주식 수익 vs 환율 수익
-                  stockPnLWon = plUsd * usdKrw;
-                  fxPnLWon = stock.avgCost * stock.shares * (usdKrw - stock.purchaseRate);
-                  hasFxData = true;
-                } else {
-                  plUsd = localPL;
-                  plWon = localPL * usdKrw;
-                  plWonPct = stockReturnPct;
-                  plUsdPct = stockReturnPct;
-                }
-              }
-              const displayPL = currency === 'KRW' ? plWon : plUsd;
-              const displayPLPct = currency === 'KRW' ? plWonPct : plUsdPct;
-              const plGain = displayPL >= 0;
-
-              // Goal progress
-              let goalPct = 0;
-              let hasGoal = false;
-              if (stock.targetReturn > 0 && hasPosition) {
-                hasGoal = true;
-                goalPct = stockReturnPct;
-              }
+              // Goal progress — 매입 통화 기준 수익률(상세의 '매수가 대비'와 같은 값)
+              const goalPct = view.goalPct ?? 0;
+              const hasGoal = stock.category === 'investing' && stock.targetReturn > 0 && view.goalPct !== null;
+              const stockReturnPct = goalPct;
 
               return (
                 <div
                   key={`${stock.symbol}-${stock.category}-${i}`}
-                  onClick={() => setAnalysisSymbol(stock.symbol)}
+                  onClick={() => setAnalysisSymbol(stock.symbol, { category: stock.category, index: stock.originalIdx })}
                   className="stock-row stock-table-row grid items-center cursor-pointer transition-all"
                   onKeyDown={e => { if (e.key === 'Escape') setActionRow(null); }}
                   style={{
@@ -903,7 +825,7 @@ export default function PortfolioSection() {
                     <div className="min-w-0 flex-1" style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                       <div className="stock-title-line flex items-center flex-wrap" style={{ fontSize: '16px', fontWeight: 700, gap: '6px', lineHeight: 1.5 }}>
                         <button type="button" className="stock-name" title={kr} aria-label={`${kr} 살펴보기`}
-                          onClick={event => { event.stopPropagation(); setAnalysisSymbol(stock.symbol); }}
+                          onClick={event => { event.stopPropagation(); setAnalysisSymbol(stock.symbol, { category: stock.category, index: stock.originalIdx }); }}
                           style={{ minHeight: 44, padding: 0, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer' }}>{kr}</button>
                         {stockAlert && <span className="stock-alert-dot" role="img" aria-label={getAlertBadgeText(stockAlert)} title={getAlertBadgeText(stockAlert)} style={{ background: ALERT_BADGE_COLORS[stockAlert.type].color }} />}
                         {badge && (
@@ -943,12 +865,12 @@ export default function PortfolioSection() {
                       <div className="stock-desktop-meta" style={{ fontSize: '12px', color: 'var(--text-body)', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
                         {stock.symbol}
                         {stock.shares > 0 && stock.avgCost > 0
-                          ? ` · ${stock.shares}주 · 평단 ${currency === 'KRW' ? formatKrw(avgCostAmounts.krw) : formatUsd(avgCostAmounts.usd)}`
+                          ? ` · ${stock.shares}주 · 평단 ${view.avgCost ? listMoney(view.avgCost) : '-'}`
                           : stock.shares > 0
                             ? ` · ${stock.shares}주`
                             : ''}
                         {!stock.shares && stock.buyBelow
-                          ? ` · 목표 ${currency === 'KRW' ? formatKrw(buyBelowAmounts.krw) : formatUsd(buyBelowAmounts.usd)}`
+                          ? ` · 목표 ${buyBelowMoney ? listMoney(buyBelowMoney) : '-'}`
                           : ''}
                       </div>
                     </div>
@@ -957,31 +879,25 @@ export default function PortfolioSection() {
                   <div className="stock-mobile-meta">
                     {stock.shares <= 0 && <span>{stock.symbol}</span>}
                     {stock.shares > 0 && <span>{stock.shares.toLocaleString('ko-KR', { maximumFractionDigits: 8 })}주</span>}
-                    {stock.shares > 0 && stock.avgCost > 0 && <span>평단 {currency === 'KRW' ? formatKrw(avgCostAmounts.krw) : formatUsd(avgCostAmounts.usd)}</span>}
-                    {!stock.shares && stock.buyBelow ? <span>목표 {currency === 'KRW' ? formatKrw(buyBelowAmounts.krw) : formatUsd(buyBelowAmounts.usd)}</span> : null}
+                    {stock.shares > 0 && view.avgCost && <span>평단 {listMoney(view.avgCost)}</span>}
+                    {!stock.shares && buyBelowMoney ? <span>목표 {listMoney(buyBelowMoney)}</span> : null}
                   </div>
 
                   <div className="stock-quote-group">
                   {/* Price cell */}
                   <div
                     className="stock-price-cell text-right"
-                    title={price > 0
-                      ? `현재가 ${formatKrw(priceAmounts.krw, { short: false })} · ${formatUsd(priceAmounts.usd)}`
+                    title={view.price
+                      ? `현재가 ${listMoney(view.price)}${priceSecondary ? ` · ${listMoney(priceSecondary)}` : ''}`
                       : undefined}
                   >
                     <div className="stock-price-primary text-[16px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
-                      {price
-                        ? currency === 'KRW'
-                          ? formatKrw(priceAmounts.krw)
-                          : formatUsd(priceAmounts.usd)
+                      {view.price
+                        ? listMoney(view.price)
                         : <span className="skeleton-shimmer inline-block" style={{ width: 60, height: 16, borderRadius: 4 }} />}
                     </div>
                     <div className="stock-price-secondary text-[12px] mt-0.5 tabular-nums" style={{ color: 'var(--text-body)' }}>
-                      {price > 0
-                        ? currency === 'KRW'
-                          ? formatUsd(priceAmounts.usd)
-                          : formatKrw(priceAmounts.krw)
-                        : ''}
+                      {priceSecondary ? listMoney(priceSecondary) : ''}
                     </div>
                   </div>
 
@@ -999,11 +915,9 @@ export default function PortfolioSection() {
                             : price ? <span style={{ color: 'var(--text-tertiary, #B0B8C1)', fontWeight: 400 }}>—</span> : '--'}
                         </div>
                         {/* 오늘만 절대값 표시 */}
-                        {periodTab === '1d' && price > 0 && (
+                        {periodTab === '1d' && price > 0 && view.change && (
                           <div className={`text-[11px] font-normal mt-0.5 tabular-nums ${isUp ? 'text-[#EF4452]' : 'text-[#3182F6]'}`}>
-                            {currency === 'KRW'
-                              ? `${change >= 0 ? '+' : ''}${formatKrw(changeAmounts.krw)}`
-                              : `${change >= 0 ? '+' : ''}${formatUsd(changeAmounts.usd)}`}
+                            {`${change >= 0 ? '+' : '-'}${listMoney(view.change)}`}
                           </div>
                         )}
                       </div>
@@ -1014,7 +928,7 @@ export default function PortfolioSection() {
 
                   {/* P&L cell */}
                   <div className="text-right hide-mobile">
-                    {hasPosition ? (
+                    {hasPosition && view.pnl ? (
                       <>
                         <div
                           className="tabular-nums"
@@ -1024,10 +938,7 @@ export default function PortfolioSection() {
                             color: plGain ? '#EF4452' : '#3182F6',
                           }}
                         >
-                          {currency === 'KRW'
-                            ? `${plGain ? '+' : '-'}${formatKrw(Math.abs(displayPL))}`
-                            : `${plGain ? '+' : '-'}${formatUsd(Math.abs(displayPL))}`
-                          }
+                          {`${plGain ? '+' : '-'}${listMoney({ value: Math.abs(view.pnl.value), unit: view.pnl.unit })}`}
                         </div>
                         <div
                           className="tabular-nums"
@@ -1038,14 +949,20 @@ export default function PortfolioSection() {
                             color: plGain ? 'rgba(239,68,82,0.7)' : 'rgba(49,130,246,0.7)',
                           }}
                         >
-                          ({plGain ? '+' : ''}{displayPLPct.toFixed(2)}%)
+                          ({plGain ? '+' : ''}{view.pnl.pct.toFixed(2)}%)
                         </div>
-                        {/* 환차익 분리 표시 */}
-                        {hasFxData && currency === 'KRW' && (
+                        {/* 원화 손익을 못 내는 이유를 밝힌 달러 기준 손익 — 홈의 보류 규칙과 같다. */}
+                        {view.pnl.basis !== 'display' && (
                           <div style={{ marginTop: 4, fontSize: 10, color: 'var(--text-tertiary, #B0B8C1)', lineHeight: 1.5 }}>
-                            <div>주식 {stockPnLWon >= 0 ? '+' : ''}{formatKrw(stockPnLWon)}</div>
-                            <div style={{ color: fxPnLWon >= 0 ? 'rgba(239,68,82,0.6)' : 'rgba(49,130,246,0.6)' }}>
-                              환율 {fxPnLWon >= 0 ? '+' : ''}{formatKrw(fxPnLWon)}
+                            {view.pnl.basis === 'usd-no-purchase-rate' ? '매수 환율 없음 · 달러 기준' : '환율 미확인 · 원래 통화'}
+                          </div>
+                        )}
+                        {/* 환차익 분리 표시 */}
+                        {view.split && (
+                          <div style={{ marginTop: 4, fontSize: 10, color: 'var(--text-tertiary, #B0B8C1)', lineHeight: 1.5 }}>
+                            <div>주식 {view.split.stock >= 0 ? '+' : ''}{formatKrw(view.split.stock)}</div>
+                            <div style={{ color: view.split.fx >= 0 ? 'rgba(239,68,82,0.6)' : 'rgba(49,130,246,0.6)' }}>
+                              환율 {view.split.fx >= 0 ? '+' : ''}{formatKrw(view.split.fx)}
                             </div>
                           </div>
                         )}
@@ -1053,7 +970,7 @@ export default function PortfolioSection() {
                     ) : (
                       <>
                         <div className="text-[13px] font-semibold text-[#B0B8C1]">-</div>
-                        <div className="text-[11px] text-[#B0B8C1] mt-0.5">{stock.shares > 0 ? (stock.avgCost > 0 ? '시세 확인 중' : '매입가 미입력') : '미보유'}</div>
+                        <div className="text-[11px] text-[#B0B8C1] mt-0.5">{view.pnlNote}</div>
                       </>
                     )}
                   </div>
@@ -1103,9 +1020,7 @@ export default function PortfolioSection() {
 
                   {/* 비중% (와이드 전용, descriptive — 보유 비중 거울) */}
                   <div className="text-right show-from-xl text-[12px] text-[#8B95A1] tabular-nums">
-                    {totalValueKrw > 0
-                      ? (priceAmounts.krw * stock.shares / totalValueKrw * 100).toFixed(1)
-                      : '0.0'}%
+                    {view.weightPct !== null ? `${view.weightPct.toFixed(1)}%` : '—'}
                   </div>
 
                   <button className="stock-actions-toggle" aria-label={`${kr} 관리`}
@@ -1223,11 +1138,11 @@ export default function PortfolioSection() {
               return {
                 symbol: s.symbol, avgCost: s.avgCost, shares: s.shares,
                 targetReturn: s.targetReturn, currentPrice: q?.c || 0,
+                // 시세는 상장 통화 기준 — 원화로 매입을 기록한 미국 종목도 달러 시세를 환산한다.
                 value: convertStockAmount(
                   s.symbol,
                   q?.c || 0,
                   usdKrw,
-                  s.currency,
                 ).krw * s.shares,
               };
             });

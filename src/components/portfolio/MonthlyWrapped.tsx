@@ -43,8 +43,10 @@ export default function MonthlyWrapped({ isOpen, onClose }: Props) {
     const prev30Snap = dailySnapshots.filter(isCanonicalKrwSnapshot)
       .find(snapshot => Math.abs(new Date(snapshot.date).getTime() - target) < 2 * 86400 * 1000);
     const previous = prev30Snap ? getSnapshotKrwTotals(prev30Snap) : null;
-    const prev30Pct = previous && previous.totalCostKrw > 0
-      ? ((previous.totalValueKrw - previous.totalCostKrw) / previous.totalCostKrw) * 100
+    // 원금을 모르는 날의 기록(costKnown false)은 손익률을 만들지 않는다.
+    const previousCost = previous?.totalCostKrw ?? null;
+    const prev30Pct = previous && previousCost !== null && previousCost > 0
+      ? ((previous.totalValueKrw - previousCost) / previousCost) * 100
       : null;
     return stats ? { time, stats, prev30Pct } : null;
   }, [stocks, macroData, rawCandles, dailySnapshots, openedAt]);

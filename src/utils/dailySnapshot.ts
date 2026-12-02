@@ -1,3 +1,5 @@
+import { getStockIdentityKey } from './stockCurrency';
+
 /**
  * 일일 포트폴리오 스냅샷
  * - 매일 앱 최초 진입 시 자동 기록
@@ -25,7 +27,47 @@ export interface DailySnapshot {
   totalCostKrw?: number;
   totalValue: number;
   totalCost: number;
+  /**
+   * false = 매수가나 미국 주식의 매수 환율이 비어 원화 원금을 알 수 없던 날. 평가액은 완전하지만
+   * totalCost·totalCostKrw는 0으로 두며(동기화 형식상 숫자 필수) 손익 계산에 쓰지 않는다.
+   * 없으면(이전 기록) 원금을 아는 기록이다.
+   */
+  costKnown?: boolean;
+  /**
+   * 'all-holdings' = 수량이 있는 모든 보유(매수가가 빈 보유 포함)의 평가액. 2026-12-02부터 기록.
+   * 없으면 이전 기록 — 매수가가 있는 보유만 합쳤다. 범위가 다른 기록끼리, 또는 지금 보유와 구성이
+   * 다른 기록과는 평가액을 비교하지 않는다(매수·매도·범위 변화가 수익처럼 보이지 않게).
+   */
+  valueScope?: 'all-holdings';
   stocks: StockSnapshot[];
+}
+
+/** 종목(한국 코드 별칭 통합)별 합산 수량 — 기록과 지금 보유의 구성이 같은지 볼 때 쓴다. */
+export function holdingPositions(rows: ReadonlyArray<{ symbol: string; shares: number }>): Map<string, number> {
+  const totals = new Map<string, number>();
+  for (const row of rows) {
+    if (!(Number.isFinite(row.shares) && row.shares > 0)) continue;
+    const key = getStockIdentityKey(row.symbol);
+    totals.set(key, (totals.get(key) || 0) + row.shares);
+  }
+  return totals;
+}
+
+/** 이 기록의 평가액이 지금 보유(같은 종목·같은 수량)를 그대로 담고 있는지. 아니면 평가액 변화를 수익처럼 비교하지 않는다. */
+export function snapshotMatchesHoldings(snapshot: DailySnapshot, holdings: ReadonlyArray<{ symbol: string; shares: number }>): boolean {
+  const previous = holdingPositions(snapshot.stocks || []);
+  const current = holdingPositions(holdings);
+  return previous.size > 0 && previous.size === current.size
+    && [...current].every(([key, shares]) => Math.abs((previous.get(key) ?? Number.NaN) - shares) < 1e-9);
+}
+
+/**
+ * 두 기록의 평가액을 같은 범위(매수가가 빈 보유 포함 여부)로 합쳤는지. 범위 표시가 같거나,
+ * 다르더라도 두 기록의 종목·수량 구성이 같으면(범위 차이가 실제로 없었으면) 비교할 수 있다.
+ */
+export function sameSnapshotScope(a: DailySnapshot, b: DailySnapshot): boolean {
+  if ((a.valueScope ?? null) === (b.valueScope ?? null)) return true;
+  return snapshotMatchesHoldings(a, b.stocks || []);
 }
 
 export function isCanonicalKrwSnapshot(snapshot: DailySnapshot): boolean {
@@ -35,13 +77,15 @@ export function isCanonicalKrwSnapshot(snapshot: DailySnapshot): boolean {
     && Number.isFinite(snapshot.totalCostKrw);
 }
 
+/** 평가액과 원금. 원금을 모르는 날(costKnown false·0원)은 totalCostKrw가 null — 손익을 만들지 않는다. */
 export function getSnapshotKrwTotals(
   snapshot: DailySnapshot,
-): { totalValueKrw: number; totalCostKrw: number } | null {
+): { totalValueKrw: number; totalCostKrw: number | null } | null {
   if (!isCanonicalKrwSnapshot(snapshot)) return null;
+  const cost = snapshot.totalCostKrw as number;
   return {
     totalValueKrw: snapshot.totalValueKrw as number,
-    totalCostKrw: snapshot.totalCostKrw as number,
+    totalCostKrw: snapshot.costKnown === false || !(cost > 0) ? null : cost,
   };
 }
 

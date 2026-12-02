@@ -1,7 +1,7 @@
 import { unstable_cache } from 'next/cache';
 import snapshot from '@/data/economic-schedule.json';
 import { MARKET_HOLIDAYS_2026 } from '@/config/marketHolidays';
-import { BLS_RELEASE_SCHEDULES, SOURCES, parseBlsReleaseSchedule, parseBokCalendar, parseCalendarIcs, parseFedCalendar, parseFredHistory } from './economicSources';
+import { BLS_RELEASE_SCHEDULES, SOURCES, inspectFedCalendar, isOwnFomcStatement, parseBlsReleaseSchedule, parseBokCalendar, parseCalendarIcs, parseFredHistory } from './economicSources';
 import type { EconomicEvent, EconomicFeed, EconomicResult } from './economicEvents';
 import { boundedFetch } from './boundedFetch';
 import { withDeadline } from './withDeadline';
@@ -23,11 +23,18 @@ export async function readEconomicSchedule(source: keyof typeof SOURCES): Promis
     return parts.flat();
   }
   const raw = await text(SOURCES[source]);
-  const events = source === 'fed' ? parseFedCalendar(raw) : source === 'bok' ? parseBokCalendar(raw) : parseCalendarIcs(raw, source);
+  if (source === 'fed') {
+    // A misread page must not replace the reviewed snapshot; the rejection is logged by the feed and the snapshot is served.
+    const { events, problems } = inspectFedCalendar(raw);
+    if (problems.length) throw new Error(`Fed calendar rejected (${problems.length}): ${problems.slice(0, 6).join('; ')}`);
+    return events;
+  }
+  const events = source === 'bok' ? parseBokCalendar(raw) : parseCalendarIcs(raw, source);
   if (!events.length) throw new Error('empty calendar');
   return events;
 }
-const schedules = unstable_cache(readEconomicSchedule, ['economic-schedules-v2'], { revalidate: 3600 });
+// v3: entries written by the v2 Fed parser (every year read as the first panel's year) must not be served again.
+const schedules = unstable_cache(readEconomicSchedule, ['economic-schedules-v3'], { revalidate: 3600 });
 const history = unstable_cache(async (series: string) => {
   const start = new Date(); start.setUTCFullYear(start.getUTCFullYear() - 2);
   const rows = parseFredHistory(await text(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${series}&cosd=${start.toISOString().slice(0,10)}`), series);
@@ -38,6 +45,8 @@ const shiftMonth = (period: string, delta: number) => { const d = new Date(`${pe
 const pct = (n: number) => `${n.toFixed(1)}%`;
 export function attachEconomicResult(event: EconomicEvent, series: Record<string, Map<string, number>>, now: number): EconomicEvent {
   if (Date.parse(event.at) > now) return { ...event, result: undefined };
+  // A statement dated for another meeting or year never makes this decision a result.
+  if (event.kind === 'fomc' && event.result && !isOwnFomcStatement(event, event.result.sourceUrl)) return { ...event, result: undefined };
   const period = event.period;
   let result: EconomicResult | undefined;
   if (['cpi','pce'].includes(event.kind) && period) {
@@ -78,11 +87,20 @@ export async function getEconomicFeed(): Promise<EconomicFeed> {
     Promise.allSettled(ids.map(id => withDeadline(history(id), 5500))),
   ]);
   calendars.forEach((res, i) => {
-    if (res.status === 'fulfilled') res.value.forEach(e => items.set(e.key,e));
-    else {
-      console.warn('Economic schedule source unavailable:', { source: Object.keys(SOURCES)[i],
-        reason: res.reason instanceof Error ? res.reason.message : 'unknown' });
-      warnings.push(`${['연준','미국 노동통계국','미국 경제분석국','한국은행'][i]} 일정: ${snapshot.checkedAt.slice(0,10)}에 확인한 목록이에요. 변경 여부는 공식 일정을 확인해주세요.`);
+    const source = (Object.keys(SOURCES) as (keyof typeof SOURCES)[])[i];
+    if (res.status === 'fulfilled') {
+      // The official calendar replaces the snapshot for the years it lists, so a moved meeting does not linger twice.
+      if (source === 'fed') {
+        const years = new Set(res.value.map(e => e.key.slice(5, 9)));
+        for (const [key, e] of items) if (e.kind === 'fomc' && years.has(key.slice(5, 9))) items.delete(key);
+      }
+      res.value.forEach(e => items.set(e.key,e));
+    } else {
+      const reason = res.reason instanceof Error ? res.reason.message : 'unknown';
+      // A misread official page needs a parser or snapshot update, unlike a passing outage.
+      (reason.startsWith('Fed calendar rejected') ? console.error : console.warn)('Economic schedule source unavailable:', { source, reason });
+      const checked = (snapshot.sourceCheckedAt as Partial<Record<string, string>>)[source] ?? snapshot.checkedAt;
+      warnings.push(`${['연준','미국 노동통계국','미국 경제분석국','한국은행'][i]} 일정: ${checked.slice(0,10)}에 확인한 목록이에요. 변경 여부는 공식 일정을 확인해주세요.`);
     }
   });
   const data: Record<string, Map<string, number>> = {};

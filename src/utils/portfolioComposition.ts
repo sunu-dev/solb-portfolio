@@ -1,5 +1,7 @@
 import { STOCK_KR, type QuoteData } from '@/config/constants';
-import { convertStockAmount, convertStockCostAmount, type StockCurrency } from './stockCurrency';
+import type { StockItem } from '@/config/constants';
+import { holdingAmounts, type HoldingFx } from './mergedHoldings';
+import type { StockCurrency } from './stockCurrency';
 
 export interface CompositionStock {
   symbol: string;
@@ -10,20 +12,25 @@ export interface CompositionStock {
   purchaseRate?: number;
 }
 
-/** Merge lots before calculating weights; unknown cost/price must not appear as zero return. */
-export function buildComposition(stocks: CompositionStock[], quotes: Record<string, unknown>, rate: number, currency: 'KRW' | 'USD') {
+/**
+ * Merge lots before calculating weights; unknown cost/price must not appear as zero return.
+ * Values and costs follow the home rule (holdingAmounts): quotes in the listing currency, won cost of a
+ * dollar purchase only from its purchase FX. `rate` may be a known number or the app's FX state; a stale
+ * FX never converts, so those holdings count as missing instead of being weighted with a guessed rate.
+ */
+export function buildComposition(stocks: CompositionStock[], quotes: Record<string, unknown>, rate: number | HoldingFx, currency: 'KRW' | 'USD') {
+  const fx: HoldingFx = typeof rate === 'number' ? { rate, stale: !(Number.isFinite(rate) && rate > 0) } : rate;
   const entries = new Map<string, { symbol: string; label: string; value: number; cost: number; shares: number; knownCost: boolean; today: number | null }>();
   const missing = new Set<string>();
   for (const stock of stocks) {
     if (!(stock.shares > 0) || !Number.isFinite(stock.shares)) continue;
     const quote = quotes[stock.symbol] as QuoteData | undefined;
     if (!quote || !Number.isFinite(quote.c) || quote.c <= 0) { missing.add(stock.symbol); continue; }
-    const current = convertStockAmount(stock.symbol, quote.c, rate, stock.currency);
-    const cost = convertStockCostAmount(stock.symbol, stock.avgCost, rate, stock.purchaseRate, stock.currency);
-    const value = (currency === 'KRW' ? current.krw : current.usd) * stock.shares;
-    if (!Number.isFinite(value) || value <= 0) { missing.add(stock.symbol); continue; }
-    const lotCost = (currency === 'KRW' ? cost.krw : cost.usd) * stock.shares;
-    const knownCost = Number.isFinite(lotCost) && lotCost > 0;
+    const amounts = holdingAmounts(stock as StockItem, quote, fx, currency);
+    const value = amounts.value;
+    if (value === null || !Number.isFinite(value) || value <= 0) { missing.add(stock.symbol); continue; }
+    const lotCost = amounts.cost ?? 0;
+    const knownCost = amounts.cost !== null && Number.isFinite(lotCost) && lotCost > 0;
     const existing = entries.get(stock.symbol);
     if (existing) {
       existing.value += value;

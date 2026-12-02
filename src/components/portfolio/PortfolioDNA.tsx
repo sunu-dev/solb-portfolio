@@ -6,7 +6,8 @@ import { ChartNoAxesCombined } from 'lucide-react';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { STOCK_KR, type QuoteData } from '@/config/constants';
 import { resolveUsdKrwState } from '@/utils/koreanNumber';
-import { convertStockAmount, getStockCurrency } from '@/utils/stockCurrency';
+import { getStockCurrency } from '@/utils/stockCurrency';
+import { holdingAmounts } from '@/utils/mergedHoldings';
 
 export default function PortfolioDNA({ variant = 'full' }: { variant?: 'full' | 'compact' }) {
   const { investing, macroData } = usePortfolioStore(useShallow(state => ({ investing: state.stocks.investing, macroData: state.macroData })));
@@ -17,13 +18,15 @@ export default function PortfolioDNA({ variant = 'full' }: { variant?: 'full' | 
     for (const stock of investing || []) {
       const quote = macroData[stock.symbol] as QuoteData | undefined;
       if (!(stock.shares > 0) || !(quote?.c && quote.c > 0)) { missing++; continue; }
-      const value = convertStockAmount(stock.symbol, quote.c, fx.rate, stock.currency).krw * stock.shares;
+      // 홈과 같은 규칙: 시세는 상장 통화, 현재 환율을 모르면 임시 환율로 비중을 만들지 않고 제외한다.
+      const value = holdingAmounts(stock, quote, resolveUsdKrwState(macroData), 'KRW').value;
+      if (value === null) { missing++; continue; }
       const previous = grouped.get(stock.symbol);
       grouped.set(stock.symbol, { symbol: stock.symbol, name: STOCK_KR[stock.symbol] || stock.name || stock.symbol, value: (previous?.value || 0) + value, currency: getStockCurrency(stock.symbol, stock.currency) });
     }
     const rows = [...grouped.values()].sort((a, b) => b.value - a.value);
     return { rows, missing, total: rows.reduce((sum, row) => sum + row.value, 0) };
-  }, [investing, macroData, fx.rate]);
+  }, [investing, macroData]);
   if (!investing?.length) return null;
   if (!total) return <p role="status" style={{ padding: 20, color: 'var(--text-secondary)', lineHeight: 1.7 }}>수량과 시세가 확인되면 종목별 비중을 볼 수 있어요.</p>;
   const leading = rows[0];
@@ -41,7 +44,6 @@ export default function PortfolioDNA({ variant = 'full' }: { variant?: 'full' | 
         <div aria-hidden="true" style={{ height: 6, background: 'var(--bg-subtle)', borderRadius: 8, marginTop: 8 }}><div style={{ width: `${percent}%`, height: '100%', borderRadius: 8, background: 'var(--text-body)' }} /></div>
       </li>;
     })}</ul>
-    <p className="reading-copy" style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.7, marginTop: 20 }}>시세와 수량이 확인된 {rows.length}개 종목의 평가금액 기준이에요. {missing > 0 ? `시세 또는 수량이 없는 ${missing}개 기록은 계산에서 제외했어요. ` : ''}미국 주식은 원화로 환산했으며, ETF 내부 구성까지 나눈 결과는 아니에요.</p>
-    {fx.stale && rows.some(row => row.currency === 'USD') && <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8 }}>현재 환율을 확인하지 못해 임시 환율로 계산했어요.</p>}
+    <p className="reading-copy" style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.7, marginTop: 20 }}>시세와 수량이 확인된 {rows.length}개 종목의 평가금액 기준이에요. {missing > 0 ? `시세${fx.stale ? '·현재 환율' : ''} 또는 수량이 없는 ${missing}개 기록은 계산에서 제외했어요. ` : ''}미국 주식은 원화로 환산했으며, ETF 내부 구성까지 나눈 결과는 아니에요.</p>
   </section>;
 }

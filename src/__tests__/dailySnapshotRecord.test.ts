@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { PortfolioStocks } from '@/config/constants';
 import { usePortfolioStore } from '@/store/portfolioStore';
-import { getTodayKST } from '@/utils/dailySnapshot';
+import { getSnapshotKrwTotals, getTodayKST } from '@/utils/dailySnapshot';
 
 const HOLDINGS: PortfolioStocks = {
   investing: [
@@ -73,6 +73,47 @@ afterEach(() => {
 });
 
 describe('recordDailySnapshot', () => {
+  it('매수 환율이 빈 미국 종목도 평가액은 기록하고, 원금은 현재 환율로 채우지 않고 모름으로 남긴다', () => {
+    usePortfolioStore.setState({
+      stocks: { investing: [{ symbol: 'AAPL', avgCost: 100, shares: 2, targetReturn: 0 }], watching: [], sold: [] },
+      macroData: { AAPL: COMPLETE_QUOTES.AAPL, 'USD/KRW': { value: 1450, change: 0, changePercent: 0 } },
+      dailySnapshots: [],
+    });
+    usePortfolioStore.getState().recordDailySnapshot();
+    const [snap] = usePortfolioStore.getState().dailySnapshots;
+    expect(snap).toMatchObject({ totalValueKrw: 348_000, totalCostKrw: 0, totalCost: 0, costKnown: false });
+    expect(getSnapshotKrwTotals(snap)).toEqual({ totalValueKrw: 348_000, totalCostKrw: null });
+    // 오늘 기록은 한 번만 — 원금을 모른다고 반복해서 다시 찍지 않는다.
+    usePortfolioStore.getState().recordDailySnapshot();
+    expect(usePortfolioStore.getState().dailySnapshots).toHaveLength(1);
+  });
+
+  it('매수가가 빈 보유도 평가액에 포함하고 원금은 모름으로 남긴다', () => {
+    usePortfolioStore.setState({
+      stocks: { investing: [
+        { symbol: '005930.KS', avgCost: 0, shares: 2, targetReturn: 0 },
+        { symbol: '000660.KS', avgCost: 50_000, shares: 1, targetReturn: 0 },
+      ], watching: [], sold: [] },
+      macroData: { '005930.KS': { ...COMPLETE_QUOTES['005930.KS'], c: 70_000 }, '000660.KS': { ...COMPLETE_QUOTES['005930.KS'], c: 55_000 } },
+      dailySnapshots: [],
+    });
+    usePortfolioStore.getState().recordDailySnapshot();
+    expect(usePortfolioStore.getState().dailySnapshots[0]).toMatchObject({ totalValueKrw: 195_000, costKnown: false });
+  });
+
+  it('원화로 매입을 기록한 미국 종목은 달러 시세를 환산해 기록한다', () => {
+    usePortfolioStore.setState({
+      stocks: { investing: [{ symbol: 'AAPL', currency: 'KRW', avgCost: 280_000, shares: 2, targetReturn: 0 }], watching: [], sold: [] },
+      macroData: { AAPL: { ...COMPLETE_QUOTES.AAPL, c: 200 } },
+      dailySnapshots: [],
+    });
+    usePortfolioStore.getState().recordDailySnapshot();
+    expect(usePortfolioStore.getState().dailySnapshots).toEqual([]);
+    usePortfolioStore.setState({ macroData: { AAPL: { ...COMPLETE_QUOTES.AAPL, c: 200 }, 'USD/KRW': { value: 1450, change: 0, changePercent: 0 } } });
+    usePortfolioStore.getState().recordDailySnapshot();
+    expect(usePortfolioStore.getState().dailySnapshots[0]).toMatchObject({ totalValueKrw: 580_000, totalCostKrw: 560_000 });
+  });
+
   it('미국 종목이 있으면 실제 USD/KRW 없이 스냅샷을 기록하지 않는다', () => {
     usePortfolioStore.setState({
       stocks: HOLDINGS,
@@ -122,6 +163,7 @@ describe('recordDailySnapshot', () => {
       totalCost: 790_000,
       totalValueKrw: 962_000,
       totalCostKrw: 790_000,
+      valueScope: 'all-holdings',
       stocks: [
         {
           symbol: '005930.KS',

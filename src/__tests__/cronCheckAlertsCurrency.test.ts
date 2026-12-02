@@ -169,6 +169,39 @@ describe('check-alerts currency reliability', () => {
     expect(payload.body).toBe('현재 수익 ₩650,000');
   });
 
+  it('compares a won-recorded US holding with the dollar quote converted at live FX', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('USDKRW=X')) return quoteResponse(1_450);
+      if (url.includes('/AAPL?')) return quoteResponse(200);
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    // $200 × 1,450 = 290,000원 ≤ 손절가 300,000원 (dollar 200 must not be read as 200원).
+    const { alertLogRows, payload } = await runCron({
+      symbol: 'AAPL',
+      currency: 'KRW',
+      avgCost: 280_000,
+      shares: 2,
+      targetReturn: 0,
+      stopLoss: 300_000,
+    }, fetchMock);
+    expect(alertLogRows.map(row => row.alert_type)).toEqual(['stoploss-price']);
+    expect(payload.body).toBe('현재가 ₩290,000 ≤ 손절가 ₩300,000');
+  });
+
+  it('does not price a KRW profit alert with today’s FX when the purchase FX is missing', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('USDKRW=X')) return quoteResponse(1_500);
+      if (url.includes('/AAPL?')) return quoteResponse(110);
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    const { alertLogRows } = await runCron({
+      symbol: 'AAPL', currency: 'USD', avgCost: 100, shares: 10, targetReturn: 5, targetProfitKRW: 100_000,
+    }, fetchMock);
+    expect(alertLogRows.map(row => row.alert_type)).toEqual(['target-return']);
+  });
+
   it('skips only an FX-dependent profit alert when live FX is unavailable', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {

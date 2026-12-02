@@ -15,6 +15,7 @@ import { sampleAiOutput } from '@/lib/aiOutputAudit';
 import { attachAiResultMeta, type AiResultMeta } from '@/lib/aiResultMeta';
 import { analyzeMarketFlow, type MarketFlowResult } from '@/utils/marketFlow';
 import { hasCurrentAdultAiConsent } from '@/lib/aiAgeGate';
+import { checkInviteAdmission, inviteAdmissionDenied } from '@/lib/inviteAdmission';
 
 // auth.getUser는 anon client로 (token 검증)
 // ai_chok_cache(RLS: service-only) / ai_chok_recommendations(INSERT policy 없음) 등 RLS-보호 테이블은
@@ -193,6 +194,7 @@ export async function POST(req: NextRequest) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
 
   let userId: string | undefined;
+  let userEmail: string | null = null;
   const authHeader = req.headers.get('authorization');
   const supabase = getAuthClient();
   const supabaseAdmin = getServiceClient();
@@ -200,6 +202,7 @@ export async function POST(req: NextRequest) {
     try {
       const { data: { user } } = await supabase.auth.getUser(authHeader.replace('Bearer ', ''));
       userId = user?.id;
+      userEmail = user?.email ?? null;
     } catch { /* not logged in */ }
   }
 
@@ -219,6 +222,9 @@ export async function POST(req: NextRequest) {
       code: 'adult_consent_required',
     }, { status: 403 });
   }
+  // 초대제 베타: 캐시 조회·사용량·모델 호출보다 먼저 서버에서 초대 여부를 확인한다.
+  const inviteDenied = inviteAdmissionDenied(await checkInviteAdmission(supabaseAdmin, { id: userId!, email: userEmail }));
+  if (inviteDenied) return inviteDenied;
 
   // ── 멤버십 티어 + 일일 한도 ─────────────────────────────────────
   const tier = await getUserTier(userId);

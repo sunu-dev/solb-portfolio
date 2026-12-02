@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { formatKrw, formatUsd, resolveUsdKrw } from '@/utils/koreanNumber';
+import { formatKrw, formatUsd, resolveUsdKrwState } from '@/utils/koreanNumber';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { STOCK_KR, getAvatarColor } from '@/config/constants';
 import type { QuoteData } from '@/config/constants';
@@ -10,7 +10,13 @@ import { Plus } from 'lucide-react';
 import UndoToast from '@/components/common/UndoToast';
 import { isAlertSuppressed } from '@/utils/alertLearning';
 import AlertGroup from '@/components/common/AlertGroup';
-import { convertStockAmount } from '@/utils/stockCurrency';
+import { getStockCurrency } from '@/utils/stockCurrency';
+import { quoteCurrencyOf } from '@/utils/mergedHoldings';
+import { displayMoney, type Money } from '@/utils/holdingRowView';
+
+const sidebarMoney = (money: Money) => money.unit === 'KRW'
+  ? formatKrw(money.value, { prefix: false, suffix: '원', short: false })
+  : formatUsd(money.value);
 import { changeColor, roundedChange, signedChange } from '@/utils/stockTrendPresentation';
 
 type AlertFilter = 'all' | 'risk' | 'opportunity' | 'insight';
@@ -33,7 +39,7 @@ function filterAlerts(alerts: Alert[], filter: AlertFilter): Alert[] {
 export default function RightSidebar() {
   const { stocks, macroData, setAnalysisSymbol, recentSymbols, currency, alerts, dismissedAlerts, dismissAlert, dismissAllAlerts, undoDismissAll, bumpSnoozeTick } = usePortfolioStore();
   // 글로벌 통화 토글 연동 — 미국 종목만 환산(한국 종목은 이미 KRW라 이중환산 방지)
-  const usdKrw = resolveUsdKrw(macroData);
+  const fx = resolveUsdKrwState(macroData);
   const [undoToast, setUndoToast] = useState<{ count: number } | null>(null);
   const [alertFilter, setAlertFilter] = useState<AlertFilter>('all');
   const [watchSort, setWatchSort] = useState<'added' | 'movement'>('added'); // 관심 점검 순서
@@ -123,18 +129,9 @@ export default function RightSidebar() {
           const kr = STOCK_KR[stock.symbol] || stock.symbol;
           const avatarColor = getAvatarColor(stock.symbol);
           const hasData = price > 0;
-          const priceAmounts = convertStockAmount(
-            stock.symbol,
-            price,
-            usdKrw,
-            stock.currency,
-          );
-          const targetAmounts = convertStockAmount(
-            stock.symbol,
-            stock.buyBelow || 0,
-            usdKrw,
-            stock.currency,
-          );
+          // 시세는 상장 통화, 관심 목표가는 기록한 통화. 현재 환율을 모르면 원래 통화 그대로 보여준다.
+          const priceMoney = displayMoney(price, quoteCurrencyOf(stock.symbol), currency, fx);
+          const targetMoney = displayMoney(stock.buyBelow || 0, getStockCurrency(stock.symbol, stock.currency), currency, fx);
 
           return (
             <button
@@ -158,9 +155,7 @@ export default function RightSidebar() {
                 <div className="text-[12px] text-[var(--text-secondary)]">
                   {stock.symbol}
                   {stock.buyBelow
-                    ? ` · 목표 ${currency === 'KRW'
-                      ? formatKrw(targetAmounts.krw, { prefix: false, suffix: '원', short: false })
-                      : formatUsd(targetAmounts.usd)}`
+                    ? ` · 목표 ${sidebarMoney(targetMoney)}`
                     : ''}
                 </div>
               </div>
@@ -168,9 +163,7 @@ export default function RightSidebar() {
                 {hasData ? (
                   <>
                     <div className="text-[13px] font-semibold text-[#191F28] dark:text-[var(--text-primary)] tabular-nums">
-                      {currency === 'KRW'
-                        ? formatKrw(priceAmounts.krw, { prefix: false, suffix: '원', short: false })
-                        : formatUsd(priceAmounts.usd)}
+                      {sidebarMoney(priceMoney)}
                     </div>
                     <div className="text-[12px] font-medium tabular-nums" style={{ color: movement !== null ? changeColor(movement, 2) : 'var(--text-secondary)' }}>
                       {movement !== null && dp !== null ? `${movement > 0 ? '▲ ' : movement < 0 ? '▼ ' : ''}${signedChange(dp, 2)}%` : '등락 미확인'}

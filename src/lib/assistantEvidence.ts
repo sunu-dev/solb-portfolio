@@ -4,7 +4,7 @@ import { answerSentences, withoutQuestionHeading } from './answerParagraphs';
 import { outlookComparisonIssue } from './assistantOutlookComparison';
 import { asksOnlySectorPrices, isOutlookDetailQuestion, isSectorOutlookText } from './assistantSectorOutlook';
 /** Public evidence contract. No account information or generated text is evidence. */
-import type { AssistantSessionSelection } from './assistantSession';
+import type { AssistantSessionReference, AssistantSessionSelection } from './assistantSession';
 import { usCalendarDay } from '@/config/usTradingCalendar';
 import { getUsTradingSession } from '@/utils/usTradingSession';
 export const ASSISTANT_PERIODS = ['1d', '5d', '1m'] as const;
@@ -53,7 +53,7 @@ export interface AssistantEvidencePacket {
   otherReportedMove?: ReportedPriceMove;
   companyResearch?: CompanyResearch;
   version: 1; symbol: string; period: AssistantPeriod; checkedAt: string; subjectName?: string;
-  otherWindow?: { period: AssistantPeriod; reference: 'previous' | 'latest'; price: PriceComparison };
+  otherWindow?: { period: AssistantPeriod; reference: AssistantSessionReference; price: PriceComparison };
   price?: PriceComparison; latestPrice?: PriceComparison; comparisons: PriceComparison[];
   evidence: AssistantEvidence[]; gaps: string[];
   session?: AssistantSessionSelection;
@@ -91,7 +91,9 @@ export function comparablePrices(target: PriceComparison, comparison: PriceCompa
 }
 
 /** Unadjusted close-to-close prices; reject split windows instead of misreading splits as crashes. */
-export function parseAssistantPrice(symbol: string, label: string, input: unknown, period: AssistantPeriod, now = Date.now(), throughDay?: string): PriceComparison | null {
+/** With `fromDay`, the window is every session from `fromDay` through `throughDay` (a calendar week or month):
+ * the baseline is the last close before `fromDay`, never a fixed session count. */
+export function parseAssistantPrice(symbol: string, label: string, input: unknown, period: AssistantPeriod, now = Date.now(), throughDay?: string, fromDay?: string): PriceComparison | null {
   const result = (input as { chart?: { result?: Array<{
     meta?: { regularMarketTime?: number; regularMarketPrice?: number; currency?: string; exchangeTimezoneName?: string };
     timestamp?: number[]; indicators?: { quote?: Array<{ close?: (number | null)[]; low?: (number | null)[]; high?: (number | null)[] }> };
@@ -111,12 +113,16 @@ export function parseAssistantPrice(symbol: string, label: string, input: unknow
     // 마지막 체결가(regularMarketPrice)가 있으면 그 값으로 채운다. 다른 날의 가격으로 대신하지 않는다.
     const lastRow = rows.at(-1)!;
     if (lastRow.c == null && typeof meta.regularMarketPrice === 'number' && Number.isFinite(meta.regularMarketPrice) && meta.regularMarketPrice > 0) lastRow.c = meta.regularMarketPrice;
-    if (throughDay !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(throughDay) || !Number.isFinite(Date.parse(throughDay)) || new Date(throughDay).toISOString().slice(0, 10) !== throughDay)) return null;
+    const validDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
+    if (throughDay !== undefined && !validDay(throughDay)) return null;
+    if (fromDay !== undefined && (!throughDay || !validDay(fromDay) || fromDay > throughDay)) return null;
     const selected = throughDay ? rows.filter(row => date(row.t) <= throughDay) : rows;
-    const count = period === '1d' ? 1 : period === '5d' ? 5 : 20;
-    if (selected.length <= count) return null;
+    const count = fromDay ? selected.filter(row => date(row.t) >= fromDay).length : period === '1d' ? 1 : period === '5d' ? 5 : 20;
+    // A calendar window without a single session (a holiday week) has nothing to compare.
+    if (count < 1 || selected.length <= count) return null;
     const window = selected.slice(-count - 1), first = window[0], last = window.at(-1)!;
-    if (now - last.t * 1000 > 7 * 86400_000) return null;
+    // A fixed past window can end more than a week ago; the feed itself must still be current (checked above).
+    if (!fromDay && now - last.t * 1000 > 7 * 86400_000) return null;
     if (window.some(r => typeof r.c !== 'number' || !Number.isFinite(r.c) || r.c <= 0)) return null;
     // Missing sessions/suspended quotes cannot silently stretch a short comparison into months.
     if (window.some((r, i) => i > 0 && r.t - window[i - 1].t > 7 * 86400)) return null;

@@ -13,6 +13,7 @@ import type {
 } from '@/config/constants';
 import { DEFAULT_STOCKS, STOCK_KR, PRESET_EVENTS } from '@/config/constants';
 import { GUEST_DEMO_STOCKS } from '@/lib/guestDemo';
+import type { DetailRecordRequest } from '@/lib/stockDetailRecords';
 import type { Alert } from '@/utils/alertsEngine';
 import { recordDismissal } from '@/utils/alertLearning';
 import type { DailySnapshot } from '@/utils/dailySnapshot';
@@ -29,10 +30,8 @@ import {
   type PortfolioImportCheckpoint,
   type PortfolioVersionEntry,
 } from '@/lib/portfolioReconciliation';
-import {
-  getStockCurrency,
-  summarizePortfolioCurrency,
-} from '@/utils/stockCurrency';
+import { holdingPrice, holdingTotals, isRegisteredHolding } from '@/utils/mergedHoldings';
+import { resolveUsdKrwState } from '@/utils/koreanNumber';
 
 // --- Utility functions ---
 export function tsToDate(ts: number): string {
@@ -93,6 +92,8 @@ interface PortfolioState {
   widgetOrder: string[];
   editMode: boolean;
   analysisSymbol: string | null;
+  /** 목록의 특정 계좌 행에서 상세를 열었을 때 그 기록(transient, persist 제외). 다른 진입은 null. */
+  analysisRecord: DetailRecordRequest | null;
   recentSymbols: string[]; // 최근 본 종목 (setAnalysisSymbol 시 기록, 최대 8)
 
   // Settings
@@ -140,7 +141,7 @@ interface PortfolioState {
   moveWidget: (id: string, dir: 'up' | 'down') => void;
   resetHomeLayout: () => void;
   setHomeEditMode: (open: boolean) => void;
-  setAnalysisSymbol: (symbol: string | null) => void;
+  setAnalysisSymbol: (symbol: string | null, record?: Omit<DetailRecordRequest, 'symbol'>) => void;
   setApiKey: (key: string) => void;
   setAutoRefresh: (val: boolean) => void;
   setRefreshInterval: (ms: number) => void;
@@ -236,6 +237,7 @@ export const usePortfolioStore = create<PortfolioState>()(
       widgetOrder: [],
       editMode: false,
       analysisSymbol: null,
+      analysisRecord: null,
       portfolioProtectionStatus: 'legacy',
       recentSymbols: [],
 
@@ -296,13 +298,14 @@ export const usePortfolioStore = create<PortfolioState>()(
       }),
       resetHomeLayout: () => set({ hiddenWidgets: [], widgetOrder: [] }),
       setHomeEditMode: (open) => set({ editMode: open }),
-      setAnalysisSymbol: (symbol) => set((state) => {
-        if (!symbol) return { analysisSymbol: null };
+      setAnalysisSymbol: (symbol, record) => set((state) => {
+        if (!symbol) return { analysisSymbol: null, analysisRecord: null };
         const sym = symbol.trim().toUpperCase();
-        if (!sym) return { analysisSymbol: null };
+        if (!sym) return { analysisSymbol: null, analysisRecord: null };
         // 최근 본 종목 ring-buffer(중복 제거, 최신 앞, 최대 8) — descriptive 재진입용
         const recentSymbols = [sym, ...state.recentSymbols.filter((s) => s !== sym)].slice(0, 8);
-        return { analysisSymbol: sym, recentSymbols };
+        // 매번 새 객체라 같은 종목의 다른 계좌 행을 눌러도 상세가 그 계좌로 다시 맞춰진다.
+        return { analysisSymbol: sym, recentSymbols, analysisRecord: record ? { symbol: sym, category: record.category, index: record.index } : null };
       }),
       setApiKey: (key) => set({ apiKey: key }),
       setAutoRefresh: (val) => set({ autoRefresh: val }),
@@ -628,49 +631,39 @@ export const usePortfolioStore = create<PortfolioState>()(
 
         // 게스트 데모(demo:true)는 스냅샷에서 원천 제외 — 스냅샷엔 demo 플래그가 없어 사후 식별/정화 불가하므로
         // 생성 시점 차단이 유일한 안전 지점. 이게 빠지면 데모가 dailySnapshots→localStorage persist→로그인 시 서버 누출.
-        const investing = (state.stocks.investing || [])
-          .filter(s => !s.demo && s.avgCost > 0 && s.shares > 0);
+        const investing = (state.stocks.investing || []).filter(isRegisteredHolding);
         if (investing.length === 0) return;
 
-        const liveUsdKrw = (state.macroData['USD/KRW'] as MacroEntry | undefined)?.value;
-        const hasLiveUsdKrw = Number.isFinite(liveUsdKrw) && (liveUsdKrw as number) > 0;
-        const hasUsdHolding = investing.some((stock) =>
-          getStockCurrency(stock.symbol, stock.currency) === 'USD');
+        // 홈과 같은 계산. 평가액은 모든 보유 종목의 시세(필요하면 실제 환율 포함)가 있을 때만 그날의 값으로 잠근다.
+        // 원금은 매수가·미국 주식의 매수 환율이 모두 있을 때만 기록한다. 하나라도 비면 평가액만 남기고
+        // 원금은 '모름'(costKnown false, 0원)으로 둔다 — 현재 환율로 채운 원금을 영구 기록에 남기지 않는다.
+        const fx = resolveUsdKrwState(state.macroData);
+        const totals = holdingTotals(investing, state.macroData, 'KRW', fx);
+        if (totals.value === null) return;
+        const costKnown = totals.cost !== null;
+        const totalCostKrw = totals.cost ?? 0;
 
-        // 미국 종목이 하나라도 있으면 실제 환율 없이는 canonical KRW 스냅샷을 만들 수 없다.
-        if (hasUsdHolding && !hasLiveUsdKrw) return;
-        const usdKrw = hasLiveUsdKrw ? liveUsdKrw as number : 0;
-
-        const stocksSnap = investing
-          .map(s => {
-            const q = state.macroData[s.symbol] as { c?: number } | undefined;
-            const currentPrice = q?.c || 0;
-            return {
-              symbol: s.symbol,
-              currency: s.currency,
-              avgCost: s.avgCost,
-              shares: s.shares,
-              currentPrice,
-              purchaseRate: s.purchaseRate,
-            };
-          })
-          .filter(s => s.currentPrice > 0); // 시세 없으면 제외
-
-        // 일부 종목만 로드된 값을 그날의 확정 스냅샷으로 잠그지 않는다.
-        if (stocksSnap.length !== investing.length) return;
-
-        const summary = summarizePortfolioCurrency(stocksSnap, usdKrw);
+        const stocksSnap = investing.map(s => ({
+          symbol: s.symbol,
+          currency: s.currency,
+          avgCost: s.avgCost,
+          shares: s.shares,
+          currentPrice: holdingPrice(s.symbol, state.macroData) ?? 0,
+          purchaseRate: s.purchaseRate,
+        }));
 
         const snap: DailySnapshot = {
           date: getTodayKST(),
           capturedAt: new Date().toISOString(),
           schemaVersion: 2,
           valuationCurrency: 'KRW',
-          ...(hasLiveUsdKrw ? { usdKrw } : {}),
-          totalValue: summary.totalValueKrw,
-          totalCost: summary.totalCostKrw,
-          totalValueKrw: summary.totalValueKrw,
-          totalCostKrw: summary.totalCostKrw,
+          ...(!fx.stale ? { usdKrw: fx.rate } : {}),
+          totalValue: totals.value,
+          totalCost: totalCostKrw,
+          totalValueKrw: totals.value,
+          totalCostKrw,
+          ...(costKnown ? {} : { costKnown: false }),
+          valueScope: 'all-holdings',
           stocks: stocksSnap,
         };
 
@@ -695,6 +688,7 @@ export const usePortfolioStore = create<PortfolioState>()(
         portfolioProtectionStatus: 'legacy',
         recentSymbols: [],
         analysisSymbol: null,
+        analysisRecord: null,
         currentSection: 'portfolio',
         stocks: { investing: [], watching: [], sold: [] },
         macroData: {},

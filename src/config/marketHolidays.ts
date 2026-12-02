@@ -43,7 +43,6 @@ export const MARKET_HOLIDAYS_2026: MarketHoliday[] = [
   { date: '2026-10-03', label: '개천절', market: 'KR' },
   { date: '2026-10-05', label: '개천절 대체', market: 'KR' },
   { date: '2026-10-09', label: '한글날', market: 'KR' },
-  { date: '2026-12-25', label: '크리스마스', market: 'KR' },
   { date: '2026-12-31', label: '연말 휴장', market: 'KR' },
 ];
 
@@ -124,5 +123,7 @@ export function getUpcomingHolidaysForMarket(
       const isWeekend = h.weekdayKr === '토' || h.weekdayKr === '일';
       return t >= todayMs && t <= endMs && !isWeekend;
     })
+    // A date listed for both markets and again for one market must show once.
+    .filter((h, index, list) => list.findIndex(other => other.date === h.date) === index)
     .sort((a, b) => a.daysAhead - b.daysAhead);
 }

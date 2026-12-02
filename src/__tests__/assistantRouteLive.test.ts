@@ -30,6 +30,8 @@ vi.mock('@/lib/rateLimiter', async original => ({ ...await original<typeof impor
   enforceRateLimit: async () => ({ ok: true, finalize: async () => {} }) }));
 vi.mock('@/lib/circuitBreaker', async original => ({ ...await original<typeof import('@/lib/circuitBreaker')>(), checkCircuit: async () => ({ open: false }) }));
 vi.mock('@/lib/aiAgeGate', () => ({ checkCurrentAdultAiConsent: async () => ({ status: 'granted' }) }));
+// The synthetic reviewer is not a real account; skip the invite lookup like the consent lookup above.
+vi.mock('@/lib/inviteAdmission', async original => ({ ...await original<typeof import('@/lib/inviteAdmission')>(), checkInviteAdmission: async () => ({ status: 'allowed', reason: 'invited' }) }));
 vi.mock('@/lib/userTier', async original => ({ ...await original<typeof import('@/lib/userTier')>(), getUserTier: async () => 'free' }));
 vi.mock('@/lib/analysisUsage', () => ({ getAnalysisUsage: async () => ({ available: true, day: '2026-11-12', userCount: 0, totalCount: 0 }) }));
 vi.mock('@/lib/aiBudgetGuard', () => ({ getAiMonthlyBudgetStatus: async () => ({ allowed: true }) }));

@@ -15,6 +15,7 @@ import type {
 import {
   getSnapshotKrwTotals,
   isCanonicalKrwSnapshot,
+  sameSnapshotScope,
   type DailySnapshot,
 } from '@/utils/dailySnapshot';
 import {
@@ -144,11 +145,11 @@ export function autoArchiveLastMonth(input: {
     }
     if (!startPrice || !endPrice || startPrice <= 0) continue;
     const pctReturn = ((endPrice - startPrice) / startPrice) * 100;
+    // 시세 차이는 상장 통화 — 기록 통화(currency)는 매입가 단위라 붙이지 않는다.
     const absReturn = convertStockAmount(
       s.symbol,
       (endPrice - startPrice) * s.shares,
       usdKrw,
-      s.currency,
     ).krw;
     perfs.push({ symbol: s.symbol, pctReturn, absReturn });
     totalAbsReturn += absReturn;
@@ -176,6 +177,8 @@ export function autoArchiveLastMonth(input: {
       .filter(s => s.date >= lastMonthStartDate && s.date <= lastMonthEndDate)
       .sort((a, b) => a.date.localeCompare(b.date));
     for (let i = 1; i < monthSnaps.length; i++) {
+      // 평가액 집계 범위가 바뀐 날(매수가가 빈 보유 포함 전후)은 수익 변화로 비교하지 않는다.
+      if (!sameSnapshotScope(monthSnaps[i - 1], monthSnaps[i])) continue;
       const prev = getSnapshotKrwTotals(monthSnaps[i - 1])?.totalValueKrw || 0;
       const curr = getSnapshotKrwTotals(monthSnaps[i])?.totalValueKrw || 0;
       if (prev > 0) {

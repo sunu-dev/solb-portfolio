@@ -101,7 +101,8 @@ export default function PriceStrip({ preview, annotations, explainBasis = false,
     <span className={styles.caption} aria-hidden="true">{title}</span>
     <dl className={styles.rows}>
       {rows.map(row => {
-        const periodLabel = row.period === '5d' ? '최근 5거래일' : row.period === '1m' ? '최근 20거래일'
+        const periodLabel = row.calendar === 'lastWeek' ? '지난주' : row.calendar === 'lastMonth' ? '지난달'
+          : row.period === '5d' ? '최근 5거래일' : row.period === '1m' ? '최근 20거래일'
           : shareDay && row.period === '1d' ? '최근 1거래일' : null;
         const relative = calendarLabel(row.day, answerDay);
         const day = dateLabel(row.day, row.day.slice(0, 4) !== answerDay?.slice(0, 4));

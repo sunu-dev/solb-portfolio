@@ -33,7 +33,7 @@ import { isOwnedSidecarCandidate } from '@/lib/sidecarPresentation';
 import StockDetailHolding from './StockDetailHolding';
 import { detailAmountIn } from '@/lib/stockDetailAmount';
 import { holdingPrice } from '@/utils/mergedHoldings';
-import { getDetailRecords, selectDetailRecord } from '@/lib/stockDetailRecords';
+import { getDetailRecords, hasDetailTotal, requestedDetailRecordKey, resolveDetailRecordKey, selectDetailRecord, TOTAL_RECORD_KEY } from '@/lib/stockDetailRecords';
 import type { AIReport, QuoteData, NewsItem } from '@/config/constants';
 import { BarChart3, ChevronLeft, ChevronRight, Maximize2, Minimize2, ShieldAlert, Sparkles, X } from 'lucide-react';
 import { logApiCall } from '@/lib/apiLogger';
@@ -184,13 +184,13 @@ interface InlineReadingEntry {
 
 export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   const {
-    analysisSymbol, setAnalysisSymbol,
+    analysisSymbol, setAnalysisSymbol, analysisRecord,
     macroData, rawCandles,
     stocks,
     currency,
     getAllSymbols,
   } = usePortfolioStore(useShallow(state => ({
-    analysisSymbol: state.analysisSymbol, setAnalysisSymbol: state.setAnalysisSymbol,
+    analysisSymbol: state.analysisSymbol, setAnalysisSymbol: state.setAnalysisSymbol, analysisRecord: state.analysisRecord,
     macroData: state.macroData, rawCandles: state.rawCandles, stocks: state.stocks,
     currency: state.currency, getAllSymbols: state.getAllSymbols,
   })));
@@ -240,11 +240,17 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   }, [needsCatalog]);
   const catalogListing = useMemo(() => symbol && needsCatalog ? findListedStock(catalog.index, symbol) : undefined, [catalog.index, needsCatalog, symbol]);
   const [activeReadingKey, setActiveReadingKey] = useState(readingKey);
-  const [holdingKey, setHoldingKey] = useState('');
+  // '' = default (all accounts when the stock is held in several, otherwise the first record).
+  // A row tapped in the holdings list opens with that account selected.
+  const [holdingKey, setHoldingKey] = useState(() => requestedDetailRecordKey(getDetailRecords(stocks, symbol), analysisRecord));
+  const [appliedRecordRequest, setAppliedRecordRequest] = useState(analysisRecord);
+  if (appliedRecordRequest !== analysisRecord || activeReadingKey !== readingKey) {
+    setAppliedRecordRequest(analysisRecord);
+    setHoldingKey(requestedDetailRecordKey(getDetailRecords(stocks, symbol), analysisRecord));
+  }
   // Reset before a changed company/account is painted, keeping each company's saved reader.
   if (activeReadingKey !== readingKey) {
     setActiveReadingKey(readingKey);
-    setHoldingKey('');
     setLoading(true);
     setShowAIReport(false); setAiReport(null); setAiLoading(false); setAiError('');
     const saved = learningEntries[readingKey]?.answerSnapshot;
@@ -294,9 +300,16 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   }, [symbol, owner, newsRequest]);
 
   const records = useMemo(() => getDetailRecords(stocks, symbol), [stocks, symbol]);
-  const record = selectDetailRecord(records, holdingKey);
+  // Several accounts: lead with the same all-account total as home; each account stays selectable.
+  const showHoldingTotal = hasDetailTotal(records);
+  const selectedHoldingKey = resolveDetailRecordKey(records, holdingKey);
+  const isHoldingTotal = selectedHoldingKey === TOTAL_RECORD_KEY;
+  const investingRecords = records.filter(item => item.category === 'investing');
+  // In the total view, notes stay attached to a named account (the first one).
+  const record = isHoldingTotal ? investingRecords[0] : selectDetailRecord(records, selectedHoldingKey);
   const stockData = record?.stock;
-  const currentHolding = record?.category === 'investing' ? record.stock : undefined;
+  const currentHolding = !isHoldingTotal && record?.category === 'investing' ? record.stock : undefined;
+  const holdingLots = isHoldingTotal ? investingRecords : currentHolding && record ? [record] : [];
 
   // 단일종목 레버리지·인버스: 매수 매력도·매매 방향(차트 신호·기술 지표 '매수' 배지)을 가리고
   // 위험 해설만 — §6 자문업 차단. 영속 종목명(stockData.name) 우선 → 한국 ETF 16종 키워드 탐지.
@@ -1470,24 +1483,33 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
                     {records.length > 1 && record && <label className={panelStyles.recordSelect}>
                       <span>{records.every(item => item.category === 'investing') ? '보유 기록' : '종목 기록'}</span>
-                      <select value={record.key} onChange={event => setHoldingKey(event.currentTarget.value)}>
-                        {records.map((item, index) => <option key={item.key} value={item.key}>
-                          {item.label}{index === 0 ? ' (기본)' : ''}
-                        </option>)}
+                      <select value={selectedHoldingKey} onChange={event => setHoldingKey(event.currentTarget.value)}>
+                        {showHoldingTotal && <option value={TOTAL_RECORD_KEY}>전체 계좌 합계 ({investingRecords.length}개 계좌)</option>}
+                        {records.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
                       </select>
                     </label>}
-                    {currentHolding && <StockDetailHolding stock={currentHolding} price={price} fx={fx} preferred={currency} />}
+                    {holdingLots.length > 0 && <StockDetailHolding lots={holdingLots.map(item => ({ stock: item.stock, label: item.label }))}
+                      price={price} fx={fx} preferred={currency} scope={isHoldingTotal ? 'total' : 'account'} />}
 
                     {!isLev && price > 0 && (() => {
                       const rate = fx.stale ? null : fx.rate;
                       const simulatorCurrency = fx.stale ? quoteCurrency : currency;
-                      const accountHolding = currentHolding ?? records.find(item =>
-                        item.category === 'investing' && item.stock.broker === stockData?.broker)?.stock;
-                      const costCurrency = getStockCurrency(symbol, accountHolding?.currency);
-                      const purchaseRate = accountHolding?.purchaseRate;
-                      const costRate = purchaseRate && Number.isFinite(purchaseRate) && purchaseRate > 0 ? purchaseRate : rate;
-                      const avgCost = accountHolding?.avgCost && accountHolding.shares > 0
-                        ? detailAmountIn(accountHolding.avgCost, costCurrency, quoteCurrency, costRate) : 0;
+                      // Total view: all accounts. Account view: that account (or, for its sold/watch record, the same broker's holding).
+                      const scopeLots = isHoldingTotal ? investingRecords.map(item => item.stock)
+                        : [currentHolding ?? records.find(item =>
+                          item.category === 'investing' && item.stock.broker === stockData?.broker)?.stock].filter((item): item is NonNullable<typeof item> => !!item && item.shares > 0);
+                      const scopeShares = scopeLots.reduce((sum, item) => sum + item.shares, 0);
+                      // A missing purchase price stays unknown — never an average of 0원.
+                      const costUnknown = scopeLots.some(item => !(item.avgCost > 0));
+                      let costTotal: number | null = 0;
+                      for (const item of scopeLots) {
+                        if (costUnknown || costTotal === null) break;
+                        const costCurrency = getStockCurrency(item.symbol, item.currency);
+                        const costRate = item.purchaseRate && Number.isFinite(item.purchaseRate) && item.purchaseRate > 0 ? item.purchaseRate : rate;
+                        const converted = detailAmountIn(item.avgCost, costCurrency, quoteCurrency, costRate);
+                        costTotal = converted === null ? null : costTotal + converted * item.shares;
+                      }
+                      const avgCost = costUnknown ? null : scopeShares > 0 && costTotal !== null ? costTotal / scopeShares : scopeShares > 0 ? undefined : 0;
                       const identity = getStockIdentityKey(symbol);
                       let portfolioValue = 0;
                       let portfolioShares = 0;
@@ -1502,16 +1524,17 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                         if (value === null) { missingValue = true; break; }
                         portfolioValue += value;
                       }
-                      if (avgCost === null || missingValue) {
+                      if (avgCost === undefined || missingValue) {
                         return <p className={panelStyles.sectionIntro}>종목 시세와 환율을 확인하면 추가 매수 시뮬레이션을 볼 수 있어요.</p>;
                       }
                       return <div style={{ marginBottom: 24 }}>
-                        <BuySimulator key={readingKey + ':' + record?.key + ':' + simulatorCurrency} symbol={symbol} market={isKoreanStock ? 'KR' : 'US'}
-                          currentPrice={price} priceCurrency={quoteCurrency} avgCost={avgCost} shares={accountHolding?.shares || 0} portfolioShares={portfolioShares}
+                        <BuySimulator key={readingKey + ':' + selectedHoldingKey + ':' + simulatorCurrency} symbol={symbol} market={isKoreanStock ? 'KR' : 'US'}
+                          currentPrice={price} priceCurrency={quoteCurrency} avgCost={avgCost} shares={scopeShares} portfolioShares={portfolioShares}
                           totalPortfolioValue={portfolioValue} usdKrw={rate ?? 0} currency={simulatorCurrency} />
                       </div>;
                     })()}
 
+                    {isHoldingTotal && record && <p className={panelStyles.sectionIntro}>아래 메모는 {record.label} 기록에 남겨요. 다른 계좌의 메모는 보유 기록에서 계좌를 고르면 볼 수 있어요.</p>}
                     {record && <div id="anchor-notes" style={{ scrollMarginTop: 56 }}>
                       <InvestmentNotes key={readingKey + ':' + record.key} symbol={symbol} category={record.category}
                         stockIdx={record.index} notes={record.stock.notes || []} />
@@ -1521,7 +1544,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                 )}
 
                 {/* Disclaimer */}
-                <div style={{ fontSize: 11, color: '#B0B8C1', textAlign: 'center', padding: '16px 0', borderTop: '1px solid var(--border-light, #F2F4F6)', marginTop: 16 }}>
+                <div style={{ fontSize: 11, color: 'var(--text-tertiary, #707A87)', textAlign: 'center', padding: '16px 0', borderTop: '1px solid var(--border-light, #F2F4F6)', marginTop: 16 }}>
                   AI가 생성한 참고 자료이며, 투자 자문이 아니에요. 투자 판단의 책임은 이용자에게 있어요.
                 </div>
                 </div>

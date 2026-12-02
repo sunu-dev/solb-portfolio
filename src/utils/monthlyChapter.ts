@@ -23,6 +23,7 @@ import { resolveUsdKrw } from '@/utils/koreanNumber';
 import {
   getSnapshotKrwTotals,
   isCanonicalKrwSnapshot,
+  sameSnapshotScope,
   type DailySnapshot,
 } from '@/utils/dailySnapshot';
 import {
@@ -229,11 +230,11 @@ export function buildChapterStats(input: BuildStatsInput): ChapterStats | null {
     }
     if (!monthStartPrice || monthStartPrice <= 0) continue;
     const pctReturn = ((q.c - monthStartPrice) / monthStartPrice) * 100;
+    // 시세 차이는 상장 통화 — 기록 통화(currency)는 매입가 단위라 붙이지 않는다.
     const absReturn = convertStockAmount(
       s.symbol,
       (q.c - monthStartPrice) * s.shares,
       usdKrw,
-      s.currency,
     ).krw;
     perfs.push({ symbol: s.symbol, pctReturn, absReturn, broker: s.broker });
     totalAbsReturn += absReturn;
@@ -280,6 +281,8 @@ export function buildChapterStats(input: BuildStatsInput): ChapterStats | null {
       .filter(s => new Date(s.date).getTime() >= monthStart.getTime())
       .sort((a, b) => a.date.localeCompare(b.date));
     for (let i = 1; i < monthSnaps.length; i++) {
+      // 평가액 집계 범위가 바뀐 날(매수가가 빈 보유 포함 전후)은 수익 변화로 비교하지 않는다.
+      if (!sameSnapshotScope(monthSnaps[i - 1], monthSnaps[i])) continue;
       const prev = getSnapshotKrwTotals(monthSnaps[i - 1])?.totalValueKrw || 0;
       const curr = getSnapshotKrwTotals(monthSnaps[i])?.totalValueKrw || 0;
       if (prev > 0) {
@@ -302,9 +305,11 @@ export function buildChapterStats(input: BuildStatsInput): ChapterStats | null {
       .filter(isCanonicalKrwSnapshot)
       .find(s => s.date === ydateStr || s.date.startsWith(ydateStr.slice(0, 8)));
     const yTotals = ySnap ? getSnapshotKrwTotals(ySnap) : null;
-    if (yTotals && yTotals.totalCostKrw > 0) {
-      prevTotalAbsReturn = yTotals.totalValueKrw - yTotals.totalCostKrw;
-      prevTotalPctReturn = (prevTotalAbsReturn / yTotals.totalCostKrw) * 100;
+    // 원금을 모르는 날의 기록(costKnown false)은 손익 비교에 쓰지 않는다.
+    const yCost = yTotals?.totalCostKrw ?? null;
+    if (yTotals && yCost !== null && yCost > 0) {
+      prevTotalAbsReturn = yTotals.totalValueKrw - yCost;
+      prevTotalPctReturn = (prevTotalAbsReturn / yCost) * 100;
     }
   }
 
@@ -470,10 +475,11 @@ export function buildTodayLine(input: TodayLineInput): TodayLine {
       .filter(isCanonicalKrwSnapshot)
       .find(s => Math.abs(new Date(s.date).getTime() - ts30) < 2 * 86400 * 1000);
     const snap30Totals = snap30 ? getSnapshotKrwTotals(snap30) : null;
-    if (snap30Totals && snap30Totals.totalCostKrw > 0) {
+    const cost30 = snap30Totals?.totalCostKrw ?? null;
+    if (snap30Totals && cost30 !== null && cost30 > 0) {
       const ret30 = (
-        (snap30Totals.totalValueKrw - snap30Totals.totalCostKrw)
-        / snap30Totals.totalCostKrw
+        (snap30Totals.totalValueKrw - cost30)
+        / cost30
       ) * 100;
       const sign30 = ret30 >= 0 ? '+' : '';
       const signNow = totalPctReturn >= 0 ? '+' : '';

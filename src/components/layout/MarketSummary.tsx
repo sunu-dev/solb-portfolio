@@ -115,8 +115,8 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
             background: 'transparent', border: 0, cursor: 'help', font: 'inherit',
           }}
         >
-          <span style={{ fontSize: '11px', fontWeight: 600, color: '#8B95A1' }}>{item.label}</span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#191F28' }}>{item.displayVal}</span>
+          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-tertiary, #707A87)' }}>{item.label}</span>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary, #191F28)' }}>{item.displayVal}</span>
           {item.cp != null && (
             <span style={{
               fontSize: '12px', fontWeight: 700,
@@ -126,7 +126,7 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
             </span>
           )}
           {item.cp == null && <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>전일 대비 미확인</span>}
-          <span style={{ fontSize: '11px', color: '#E5E8EB', margin: '0 4px' }}>|</span>
+          <span style={{ fontSize: '11px', color: 'var(--border, #E5E8EB)', margin: '0 4px' }}>|</span>
         </button>
       ))}
       {activeItem && TICKER_EXPLANATIONS[activeItem.label] && createPortal(
@@ -222,15 +222,15 @@ function MarketPopover({ market, ms, onClose }: { market: MarketKey; ms: ReturnT
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: status.color }} />
-        <span style={{ fontSize: 14, fontWeight: 700, color: '#191F28' }}>
+        <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary, #191F28)' }}>
           {isKR ? '한국 주식시장' : '미국 주식시장'}
         </span>
         <span style={{ fontSize: 12, fontWeight: 600, color: status.color, marginLeft: 4 }}>
           {status.labelSimple}
         </span>
       </div>
-      <div style={{ fontSize: 11, color: '#8B95A1', marginBottom: 10 }}>
-        다음 일정: <span style={{ fontWeight: 600, color: '#191F28' }}>{status.nextEvent}</span>
+      <div style={{ fontSize: 11, color: 'var(--text-tertiary, #707A87)', marginBottom: 10 }}>
+        다음 일정: <span style={{ fontWeight: 600, color: 'var(--text-primary, #191F28)' }}>{status.nextEvent}</span>
       </div>
 
       {/* 휴장 일정 섹션 — 9인 패널 회의 결과 (D-30 시야, market별 자동 필터) */}
@@ -244,7 +244,7 @@ function MarketPopover({ market, ms, onClose }: { market: MarketKey; ms: ReturnT
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
               <span style={{ fontSize: 12 }}>📅</span>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#8B95A1', letterSpacing: 0.3 }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tertiary, #707A87)', letterSpacing: 0.3 }}>
                 휴장 일정
               </span>
             </div>
@@ -269,15 +269,15 @@ function MarketPopover({ market, ms, onClose }: { market: MarketKey; ms: ReturnT
                   >
                     <span style={{
                       fontWeight: 700, minWidth: 32,
-                      color: isUrgent ? '#EF4452' : '#191F28',
+                      color: isUrgent ? 'var(--color-danger, #EF4452)' : 'var(--text-primary, #191F28)',
                       fontFamily: "'SF Mono', monospace",
                     }}>
                       {dn}
                     </span>
-                    <span style={{ color: '#8B95A1', minWidth: 50 }}>
+                    <span style={{ color: 'var(--text-tertiary, #707A87)', minWidth: 50 }}>
                       {h.weekdayKr} {md}
                     </span>
-                    <span style={{ color: isUrgent ? '#EF4452' : '#191F28', fontWeight: isUrgent ? 600 : 500 }}>
+                    <span style={{ color: isUrgent ? 'var(--color-danger, #EF4452)' : 'var(--text-primary, #191F28)', fontWeight: isUrgent ? 600 : 500 }}>
                       {h.label}
                     </span>
                   </div>
@@ -292,15 +292,15 @@ function MarketPopover({ market, ms, onClose }: { market: MarketKey; ms: ReturnT
         {sessions.map((s, i) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, gap: 12 }}>
             <div>
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#191F28' }}>{s.label}</div>
-              <div style={{ fontSize: 10, color: '#B0B8C1' }}>{s.note}</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary, #191F28)' }}>{s.label}</div>
+              <div style={{ fontSize: 10, color: 'var(--text-tertiary, #707A87)' }}>{s.note}</div>
             </div>
-            <div style={{ fontSize: 12, fontWeight: 500, color: '#8B95A1', whiteSpace: 'nowrap' }}>{s.time}</div>
+            <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-tertiary, #707A87)', whiteSpace: 'nowrap' }}>{s.time}</div>
           </div>
         ))}
       </div>
       {!isKR && (
-        <div style={{ fontSize: 10, color: '#B0B8C1', borderTop: '1px solid var(--border-light, #F2F4F6)', paddingTop: 8, marginTop: 4 }}>
+        <div style={{ fontSize: 10, color: 'var(--text-tertiary, #707A87)', borderTop: '1px solid var(--border-light, #F2F4F6)', paddingTop: 8, marginTop: 4 }}>
           상태 배지는 정규장 기준이며, 휴장·조기 종료일에는 일정이 달라요.
         </div>
       )}

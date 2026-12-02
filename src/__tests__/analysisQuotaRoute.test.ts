@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({
   rows: [] as UsageRow[], serviceAvailable: true, queryFailure: false, queryPending: false, receiptPending: false,
   getUser: vi.fn(), getTier: vi.fn(), from: vi.fn(), insert: vi.fn(),
   generate: vi.fn(), fallback: vi.fn(), gate: vi.fn(), finalize: vi.fn(),
-  cost: vi.fn(), audit: vi.fn(), budget: vi.fn(), consent: vi.fn(),
+  cost: vi.fn(), audit: vi.fn(), budget: vi.fn(), consent: vi.fn(), invite: vi.fn(),
   evidence: vi.fn(), articles: vi.fn(), claude: vi.fn(), business: vi.fn(), intraday: vi.fn(),
   signals: [] as AbortSignal[],
   qualityAfter: [] as (() => Promise<void>)[], qualityWrite: vi.fn(),
@@ -45,6 +45,9 @@ vi.mock('@/lib/aiCostLedger', () => ({ recordAiCost: state.cost }));
 vi.mock('@/lib/aiOutputAudit', () => ({ sampleAiOutput: state.audit }));
 vi.mock('@/lib/aiBudgetGuard', () => ({ getAiMonthlyBudgetStatus: state.budget }));
 vi.mock('@/lib/aiAgeGate', () => ({ checkCurrentAdultAiConsent: state.consent }));
+vi.mock('@/lib/inviteAdmission', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/inviteAdmission')>(), checkInviteAdmission: state.invite,
+}));
 vi.mock('@/lib/claudeAnalysis', () => ({ callClaudeAnalysis: state.claude }));
 vi.mock('@/lib/companyAnalysisContext', () => ({ companyAnalysisContext: state.business }));
 vi.mock('@/lib/assistantEvidenceSource', () => ({ collectAssistantQuestionEvidence: (q: {symbol?:string;market?:string;period?:string;sessionReference?:string;industryFocus?:string[]}, fund:boolean) => state.evidence(q.symbol ?? (q.market === 'us' ? '^GSPC' : '^KS11'), q.period ?? '1d', fund, q.sessionReference, q.industryFocus) }));
@@ -92,6 +95,7 @@ beforeEach(() => {
   state.audit.mockResolvedValue(undefined);
   state.budget.mockResolvedValue({ allowed: true });
   state.consent.mockResolvedValue({ status: 'granted' });
+  state.invite.mockResolvedValue({ status: 'allowed', reason: 'invited' });
   vi.stubEnv('AI_ANALYSIS_PROVIDER', 'gemini');
   state.business.mockResolvedValue({ prompt: '회사 사업 자료는 제공되지 않았어요.', sources: [] });
   state.intraday.mockResolvedValue({ status: 'none' });
@@ -1294,3 +1298,47 @@ it.runIf(process.env.JOOBI_RELEASE_DIALOG === '1')('reviews three connected sect
   expect(state.rows).toHaveLength(3);
   expect(state.articles).toHaveBeenCalledTimes(2);
 }, 240_000);
+
+describe('invite-only beta admission on the server', () => {
+  const ask = () => POST(request('POST', { questionId: 'ask-joobi', questionConsent: true, questionText: 'ETF가 뭐예요?', symbol: 'GENERAL' }));
+
+  it('refuses an uninvited signed-in user before rate limits, quota reads, generation or writes', async () => {
+    state.invite.mockResolvedValue({ status: 'required' });
+    const response = await ask();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: 'invite_required', inviteRequired: true });
+    expect(state.invite).toHaveBeenCalledWith(expect.anything(), { id: 'alice', email: null });
+    expect(state.gate).not.toHaveBeenCalled();
+    expect(state.getTier).not.toHaveBeenCalled();
+    expect(state.budget).not.toHaveBeenCalled();
+    expect(state.from).not.toHaveBeenCalledWith('ai_usage');
+    expectNoGenerationOrWrites();
+  });
+
+  it('fails closed with 503 when the invitation cannot be confirmed, without spending quota', async () => {
+    state.invite.mockResolvedValue({ status: 'unavailable', reason: 'config' });
+    const response = await ask();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: 'invite_check_unavailable' });
+    expect(state.gate).not.toHaveBeenCalled();
+    expectNoGenerationOrWrites();
+  });
+
+  it('keeps the consent answer first when both gates would refuse', async () => {
+    state.invite.mockResolvedValue({ status: 'required' });
+    state.consent.mockResolvedValue({ status: 'required' });
+    const response = await ask();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: 'adult_consent_required' });
+    expectNoGenerationOrWrites();
+  });
+
+  it('passes the Auth-verified email so allow-listed administrators stay exempt, and lets invited users through', async () => {
+    vi.useRealTimers();
+    state.getUser.mockResolvedValue({ data: { user: { id: 'alice', email: 'alice@example.test' } } });
+    const response = await ask();
+    expect(state.invite).toHaveBeenCalledWith(expect.anything(), { id: 'alice', email: 'alice@example.test' });
+    expect(response.status).toBe(200);
+    expect(state.gate).toHaveBeenCalledOnce();
+  });
+});

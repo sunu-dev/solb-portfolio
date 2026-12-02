@@ -14,12 +14,8 @@ import { validateAlertMessage } from '@/utils/alertCompliance';
 import { iGa } from '@/utils/koreanJosa';
 import { isSingleStockLeverage } from '@/utils/leverageGuard';
 import { ALERT_POLICY, DEFAULT_ALERT_POLICY, type AlertChannel, type AlertCategory } from '@/config/alertPolicy';
-import {
-  convertStockAmount,
-  convertStockCostAmount,
-  getStockCurrency,
-  summarizePortfolioCurrency,
-} from '@/utils/stockCurrency';
+import { getStockCurrency } from '@/utils/stockCurrency';
+import { fxFromRate, holdingAmounts, holdingTotals, priceInRecordCurrency } from '@/utils/mergedHoldings';
 import { formatKrw } from '@/utils/koreanNumber';
 
 export type { AlertChannel, AlertCategory };
@@ -98,6 +94,10 @@ export function checkAllAlerts(
   const allStocks = [...investingStocks, ...watchingStocks];
   // leverage 분류용 종목명 — 영속 name 우선, 없으면 STOCK_KR (한국 ETF 16종 키워드 탐지)
   const stockNameOf = new Map(allStocks.map(s => [s.symbol, s.name]));
+  // 환율 미수신 시 혼합 통화 비교를 추정하지 않는다(임시 1,400원 금지). 실제 환율만 쓴다.
+  const usdKrwRaw = (macroData['USD/KRW'] as { value?: number } | undefined)?.value;
+  const usdKrw: number | null = usdKrwRaw && usdKrwRaw > 0 ? Number(usdKrwRaw) : null;
+  const fx = fxFromRate(usdKrw);
   const leverageNameOf = (sym: string) => stockNameOf.get(sym) || STOCK_KR[sym];
 
   // --- Price-based checks ---
@@ -105,15 +105,21 @@ export function checkAllAlerts(
     const q = macroData[stock.symbol] as QuoteData | undefined;
     if (!q || !q.c) continue;
 
-    const price = q.c;
+    // 손절가·목표가·평단·관심 가격은 기록한 통화다. 시세를 그 통화로 맞춘 뒤 비교한다
+    // (원화로 기록한 미국 종목은 실제 환율이 있을 때만). 맞출 수 없으면 가격 비교 알림은 건너뛴다.
+    const recordPrice = priceInRecordCurrency(stock, q.c, fx);
+    const price = recordPrice ?? 0;
     const dp = q.dp || 0;
     const name = kr(stock.symbol);
     const isInvesting = investingStocks.some(s => s.symbol === stock.symbol);
     const fmtPrice = (value: number) =>
       formatNativePrice(stock.symbol, value, stock.currency);
+    const priceComparable = recordPrice !== null;
+    // 52주 고가·저가는 시세와 같은 상장 통화라 시세 그대로 비교·표시한다.
+    const fmtQuote = (value: number) => formatNativePrice(stock.symbol, value);
 
     // 1. Stop-loss reached
-    if (stock.stopLoss && stock.stopLoss > 0 && price <= stock.stopLoss) {
+    if (priceComparable && stock.stopLoss && stock.stopLoss > 0 && price <= stock.stopLoss) {
       alerts.push(makeAlert(
         stock.symbol, 'stoploss-hit', 'urgent', 1,
         `${name} 손절가 도달!`,
@@ -121,7 +127,7 @@ export function checkAllAlerts(
       ));
     }
     // 2. Stop-loss approaching
-    else if (stock.stopLoss && stock.stopLoss > 0 && price <= stock.stopLoss * 1.05) {
+    else if (priceComparable && stock.stopLoss && stock.stopLoss > 0 && price <= stock.stopLoss * 1.05) {
       alerts.push(makeAlert(
         stock.symbol, 'stoploss-near', 'risk', 2,
         `${name} 손절가 근접`,
@@ -130,7 +136,7 @@ export function checkAllAlerts(
     }
 
     // 3. Target price reached
-    if (stock.targetSell && stock.targetSell > 0 && price >= stock.targetSell) {
+    if (priceComparable && stock.targetSell && stock.targetSell > 0 && price >= stock.targetSell) {
       alerts.push(makeAlert(
         stock.symbol, 'target-hit', 'celebrate', 1,
         `${name} 목표가 달성!`,
@@ -138,7 +144,7 @@ export function checkAllAlerts(
       ));
     }
     // 4. Target price approaching
-    else if (stock.targetSell && stock.targetSell > 0 && price >= stock.targetSell * 0.95) {
+    else if (priceComparable && stock.targetSell && stock.targetSell > 0 && price >= stock.targetSell * 0.95) {
       alerts.push(makeAlert(
         stock.symbol, 'target-near', 'opportunity', 3,
         `${name} 목표가 근접`,
@@ -147,7 +153,7 @@ export function checkAllAlerts(
     }
 
     // 5. Below avg cost (investing only)
-    if (isInvesting && stock.avgCost > 0 && stock.shares > 0 && price < stock.avgCost) {
+    if (priceComparable && isInvesting && stock.avgCost > 0 && stock.shares > 0 && price < stock.avgCost) {
       const lossPct = ((price - stock.avgCost) / stock.avgCost * 100).toFixed(1);
       alerts.push(makeAlert(
         stock.symbol, 'below-avgcost', 'risk', 3,
@@ -157,7 +163,7 @@ export function checkAllAlerts(
     }
 
     // 6. Buy zone entered (watching only)
-    if (!isInvesting && stock.buyBelow && stock.buyBelow > 0 && price <= stock.buyBelow) {
+    if (priceComparable && !isInvesting && stock.buyBelow && stock.buyBelow > 0 && price <= stock.buyBelow) {
       alerts.push(makeAlert(
         stock.symbol, 'buy-zone', 'opportunity', 2,
         `${name} 관심 가격 도달`,
@@ -188,11 +194,11 @@ export function checkAllAlerts(
     const candle = rawCandles[stock.symbol];
     if (candle && candle.l && candle.l.length > 0) {
       const low52 = Math.min(...candle.l);
-      if (low52 > 0 && price <= low52 * 1.02) {
+      if (low52 > 0 && q.c <= low52 * 1.02) {
         alerts.push(makeAlert(
           stock.symbol, 'near-52w-low', 'risk', 3,
           `${name} 52주 최저가 근접`,
-          `현재가 ${fmtPrice(price)}이 52주 최저가 ${fmtPrice(low52)}에 가까워요.`
+          `현재가 ${fmtQuote(q.c)}이 52주 최저가 ${fmtQuote(low52)}에 가까워요.`
         ));
       }
     }
@@ -200,11 +206,11 @@ export function checkAllAlerts(
     // 10. Near 52-week high
     if (candle && candle.h && candle.h.length > 0) {
       const high52 = Math.max(...candle.h);
-      if (high52 > 0 && price >= high52 * 0.98) {
+      if (high52 > 0 && q.c >= high52 * 0.98) {
         alerts.push(makeAlert(
           stock.symbol, 'near-52w-high', 'insight', 4,
           `${name} 52주 최고가 근접`,
-          `현재가 ${fmtPrice(price)}이 52주 최고가 ${fmtPrice(high52)}에 가까워요.`
+          `현재가 ${fmtQuote(q.c)}이 52주 최고가 ${fmtQuote(high52)}에 가까워요.`
         ));
       }
     }
@@ -251,8 +257,9 @@ export function checkAllAlerts(
     const name = kr(stock.symbol);
     const q = macroData[stock.symbol] as QuoteData | undefined;
     const price = q?.c || closes[closes.length - 1];
+    // 기술 지표(이동평균·밴드)는 시세와 같은 상장 통화다.
     const fmtPrice = (value: number) =>
-      formatNativePrice(stock.symbol, value, stock.currency);
+      formatNativePrice(stock.symbol, value);
 
     // SMA cross checks
     const sma5 = calcSMA(closes, 5);
@@ -365,26 +372,13 @@ export function checkAllAlerts(
 
   // 19. Portfolio down >10%
   // 환율 미수신 시 혼합 통화 비중을 추정하지 않고 포트폴리오 전체 알림은 보류한다.
-  const usdKrwRaw = (macroData['USD/KRW'] as { value?: number } | undefined)?.value;
-  const usdKrw: number | null = usdKrwRaw && usdKrwRaw > 0 ? Number(usdKrwRaw) : null;
+  // 대상은 예전과 같이 매수가·시세가 있는 보유. 원화 원금은 홈과 같은 규칙(매수 환율이 빈 미국 주식이
+  // 있으면 원화 손익률을 만들지 않음)이라, 그런 날에는 이 알림도 보류한다.
   if (usdKrw !== null) {
-    const summary = summarizePortfolioCurrency(
-      investingStocks.map((stock) => {
-        const quote = macroData[stock.symbol] as QuoteData | undefined;
-        return {
-          symbol: stock.symbol,
-          currency: stock.currency,
-          avgCost: stock.avgCost,
-          shares: stock.shares,
-          currentPrice: quote?.c || 0,
-          dayChange: quote?.d || 0,
-          purchaseRate: stock.purchaseRate,
-        };
-      }),
-      usdKrw,
-    );
-    const totalPLPct = summary.totalPnlPctKrw;
-    if (totalPLPct < -10) {
+    const priced = investingStocks.filter(stock => stock.avgCost > 0 && stock.shares > 0
+      && ((macroData[stock.symbol] as QuoteData | undefined)?.c ?? 0) > 0);
+    const totalPLPct = priced.length ? holdingTotals(priced, macroData, 'KRW', fx).pnlPct : null;
+    if (totalPLPct !== null && totalPLPct < -10) {
       alerts.push(makeAlert(
         'PORTFOLIO', 'portfolio-down', 'risk', 1,
         `포트폴리오 ${totalPLPct.toFixed(1)}% 하락`,
@@ -398,8 +392,11 @@ export function checkAllAlerts(
   // null 사용 후 KRW 검사에서 skip 처리
   for (const stock of investingStocks) {
     const q = macroData[stock.symbol] as QuoteData | undefined;
-    const price = q?.c || 0;
-    if (stock.avgCost <= 0 || stock.shares <= 0 || price <= 0) continue;
+    const quotePrice = q?.c || 0;
+    if (stock.avgCost <= 0 || stock.shares <= 0 || quotePrice <= 0) continue;
+    // 수익률은 매입가와 같은 통화의 시세로 — 원화로 기록한 미국 종목은 실제 환율이 있을 때만 계산한다.
+    const price = priceInRecordCurrency(stock, quotePrice, fx);
+    if (price === null) continue;
 
     const plPct = ((price - stock.avgCost) / stock.avgCost) * 100;
     const plUSD = (price - stock.avgCost) * stock.shares;
@@ -424,24 +421,11 @@ export function checkAllAlerts(
       ));
     }
 
-    // 20c. Target profit KRW — 환율 미수신(usdKrw=null) 시 미국 종목 KRW 평가 보류
-    if ((stock.targetProfitKRW ?? 0) > 0 && (isKR || usdKrw !== null)) {
-      const rate = usdKrw ?? 0;
-      const currentKrw = convertStockAmount(
-        stock.symbol,
-        price,
-        rate,
-        stock.currency,
-      ).krw * stock.shares;
-      const costKrw = convertStockCostAmount(
-        stock.symbol,
-        stock.avgCost,
-        rate,
-        stock.purchaseRate,
-        stock.currency,
-      ).krw * stock.shares;
-      const plKRW = currentKrw - costKrw;
-      if (plKRW >= (stock.targetProfitKRW ?? 0)) {
+    // 20c. Target profit KRW — 홈과 같은 원화 손익(holdingAmounts). 환율 미수신이거나
+    // 미국 주식의 매수 환율이 비어 원화 원금을 모르면 보류한다(현재 환율로 원금을 채우지 않음).
+    if ((stock.targetProfitKRW ?? 0) > 0) {
+      const plKRW = holdingAmounts(stock, { c: quotePrice }, fx, 'KRW').pnl;
+      if (plKRW !== null && plKRW >= (stock.targetProfitKRW ?? 0)) {
         alerts.push(makeAlert(
           stock.symbol, 'target-profit-krw', 'celebrate', 2,
           `${name} 목표 수익금 달성!`,

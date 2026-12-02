@@ -24,6 +24,8 @@ import { STOCK_KR } from '@/config/constants';
 import { assistantAsksBack, assistantSmallTalk, assistantSmallTalkReply } from '@/lib/assistantSmallTalk';
 import { assistantChoiceClarification, assistantShortReply } from '@/lib/assistantIntent';
 import { savePendingQuestion, takePendingQuestion } from '@/lib/joobiPendingQuestion';
+import { assistantUnsupportedPeriodReply } from '@/lib/assistantPeriod';
+import { isAssistantSessionReference } from '@/lib/assistantSession';
 import ConversationHistory, { ConversationSaveStatus } from './ConversationHistory';
 
 function ConversationOptions({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -41,7 +43,7 @@ function ConversationOptions({ title, onClose, children }: { title: string; onCl
 
 
 const samePricePreview = (a?: JoobiPricePreview | null, b?: JoobiPricePreview | null) => !!a && !!b && a.day === b.day && a.baselineDay === b.baselineDay
-  && a.sessionState === b.sessionState && a.quoteAt === b.quoteAt && a.period === b.period && a.answerDay === b.answerDay && a.marketZone === b.marketZone
+  && a.sessionState === b.sessionState && a.quoteAt === b.quoteAt && a.period === b.period && a.calendar === b.calendar && a.answerDay === b.answerDay && a.marketZone === b.marketZone
   && a.otherWindow?.period === b.otherWindow?.period && a.otherWindow?.quoteAt === b.otherWindow?.quoteAt
   && a.otherWindow?.day === b.otherWindow?.day && a.otherWindow?.baselineDay === b.otherWindow?.baselineDay
   && a.otherWindow?.sessionState === b.otherWindow?.sessionState && a.otherWindow?.changePercent === b.otherWindow?.changePercent
@@ -238,7 +240,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
         preview = pricePreviewFromEvidence(evidence) ?? preview;
       }
       setAnswers(previous => [...previous, { ...data.report, ...(preview ? { pricePreview: preview } : {}), turnId: (previous.at(-1)?.turnId ?? -1) + 1, question: submittedQuestion, symbol: data.subject?.symbol ?? symbol, market: data.subject?.market ?? market, period: data.subject?.period ?? period,
-        sessionReference: data.subject?.sessionReference === 'previous' || data.subject?.sessionReference === 'latest' ? data.subject.sessionReference : undefined,
+        sessionReference: isAssistantSessionReference(data.subject?.sessionReference) ? data.subject.sessionReference : undefined,
         industryFocus: Array.isArray(data.subject?.industryFocus) ? ASSISTANT_INDUSTRIES.filter(industry => data.subject.industryFocus.includes(industry)) : undefined }]);
       answered = true;
       requestAnimationFrame(() => {
@@ -258,16 +260,19 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     } }
   };
   // 인사·감사·맞장구는 AI에 보내지 않고 바로 답해요. 횟수·로그인·전송 동의가 필요 없어요.
+  // 그저께·11월 27일·3개월처럼 주비가 정확히 볼 수 없는 기간도 다른 날로 답하지 않고 화면에서 바로 알려줘요.
   const replyLocally = (text: string) => {
     const clarification = assistantChoiceClarification(text, answer?.currentStatus);
     const kind = assistantSmallTalk(text);
-    if ((!kind && !clarification) || request.current) return false;
+    const unsupportedPeriod = clarification || kind ? null : assistantUnsupportedPeriodReply(text);
+    if ((!kind && !clarification && !unsupportedPeriod) || request.current) return false;
     // 주비의 물음에 답한 "네"나 되묻는 "네?"는 다음 질문이에요. "알겠어요" 같은 맞장구는 그대로 화면에서 답해요.
     // 로그인 전이거나 오늘 질문을 다 썼으면 보낼 수 없으니 이때도 화면에서 답해요.
     if (!clarification && kind === 'acknowledge' && owner !== 'guest' && quota.remaining !== 0 && (repliesToJoobi(text) || /[?？]/.test(text))) return false;
-    const reply = clarification ?? assistantSmallTalkReply(kind!, { subject: symbol === GENERAL_SUBJECT ? undefined : subject, hasConversation: !!lastAnswered });
+    const reply = clarification ?? unsupportedPeriod?.reply ?? assistantSmallTalkReply(kind!, { subject: symbol === GENERAL_SUBJECT ? undefined : subject, hasConversation: !!lastAnswered });
     setAnswers(previous => [...previous, { local: true, turnId: (previous.at(-1)?.turnId ?? -1) + 1, question: text, symbol, market, period,
-      currentStatus: reply, keyAdvice: [], conclusion: { desc: '' }, followUps: kind === 'farewell' ? [] : lastAnswered?.followUps?.length ? lastAnswered.followUps : starters }]);
+      currentStatus: reply, keyAdvice: [], conclusion: { desc: '' }, followUps: unsupportedPeriod ? unsupportedPeriod.followUps
+        : kind === 'farewell' ? [] : lastAnswered?.followUps?.length ? lastAnswered.followUps : starters }]);
     setQuestion(''); resetTransient();
     requestAnimationFrame(() => scrollConversationTo(latestMessage.current));
     return true;
@@ -299,7 +304,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     disabled={!!question.trim()} aria-describedby={`${id}-followup-hint`} onClick={() => chooseFollowUp(text)}>
     <span>{text}</span><ChevronRight size={16} aria-hidden="true" />
   </button>;
-  const localDraft = !!assistantSmallTalk(question.trim()) || clarifiesChoice(question.trim());
+  const localDraft = !!assistantSmallTalk(question.trim()) || clarifiesChoice(question.trim()) || !!assistantUnsupportedPeriodReply(question.trim());
   const quotaLabel = quota.status === 'signed-out' ? '로그인 필요'
     : typeof quota.remaining === 'number' ? `오늘 ${quota.remaining}회 남음`
     : quota.status === 'checking' ? '횟수 확인 중' : '질문당 1회';
