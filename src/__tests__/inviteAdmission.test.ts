@@ -194,10 +194,12 @@ describe('비용 API 공통 거절 응답', () => {
 });
 
 // The behaviour itself is proven on a throwaway PostgreSQL with supabase/tests/invite_code_write_guard.sql.
-// This keeps the declaration from silently drifting. SQL sources are not shipped with the Vercel app.
+// This keeps the declaration from silently drifting. SQL sources are not shipped with the Vercel app
+// (.vercelignore), and a skipped describe body still runs while tests are collected, so read the file inside each test.
+const migrationSql = () => readFileSync('supabase/migrations/20261202000100_invite_code_write_guard.sql', 'utf8');
 describe.skipIf(process.env.VERCEL === '1')('초대 기록 쓰기 보호 migration', () => {
-  const sql = readFileSync('supabase/migrations/20261202000100_invite_code_write_guard.sql', 'utf8');
   it('브라우저 역할의 초대 기록 쓰기를 트리거로 거절하고 서버 역할만 통과시킨다', () => {
+    const sql = migrationSql();
     expect(sql).toContain('before insert or update on public.user_portfolios');
     expect(sql).toContain("current_user = 'service_role'");
     expect(sql).toContain('new.invited_by_code is distinct from old.invited_by_code');
@@ -205,6 +207,7 @@ describe.skipIf(process.env.VERCEL === '1')('초대 기록 쓰기 보호 migrati
     expect(sql).toContain('security invoker');
   });
   it('반복 적용 가능하고 거절을 조용한 값 복원으로 바꾸지 않는다', () => {
+    const sql = migrationSql();
     expect(sql).toContain('drop trigger if exists user_portfolios_invitation_guard');
     expect(sql).toContain('create or replace function public.guard_user_portfolio_invitation()');
     expect(sql).toContain('add column if not exists invited_by_code');
