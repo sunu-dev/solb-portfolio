@@ -188,7 +188,8 @@ export function checkAllAlerts(
       alerts.push(makeAlert(
         stock.symbol, 'daily-plunge', 'risk', 2,
         `${name} ${dp.toFixed(1)}% 급락`,
-        `오늘 ${name}${iGa(name)} 큰 폭으로 하락했어요. 손절 라인을 점검하세요.`
+        // 사실과 이유 확인까지만 말한다. 손절·매도 같은 행동은 지시하지 않는다(§6, 2026-12-02 수정).
+        `오늘 ${name}${iGa(name)} 큰 폭으로 하락했어요. 이유를 확인해보세요.`
       ));
     }
 
