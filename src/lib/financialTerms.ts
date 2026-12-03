@@ -2,6 +2,7 @@ import { STOCK_LESSONS } from '@/config/stockLearning';
 import { LEARNING_TERMS } from '@/config/stockLearningGraph';
 import { FUNDS } from './fundExploration';
 import { benchmarkLesson, FUND_FOUNDATIONS } from './fundLearning';
+import { CIRCUIT_RULE_URL } from '@/config/marketWatch';
 
 export interface FinancialTerm {
   id:string; title:string; aliases:readonly string[]; meaning:string; example?:string;
@@ -32,6 +33,11 @@ const CONCEPT_DEFINITIONS:Record<string,string>={
   '차입금':'회사가 다른 곳에서 빌린 돈이에요. 언제 갚아야 하는지, 이자를 얼마나 내는지, 갚을 현금이 충분한지를 함께 확인해요.',
   '물가':'여러 상품과 서비스의 가격 수준을 함께 보는 말이에요. 한 물건의 가격 변화와 전체 물가의 변화는 다를 수 있어요.',
   '분산':'여러 기업이나 자산에 나누어 투자하는 방식이에요. 특정 한 곳의 손실이 전체에 미치는 영향을 줄이려는 것이며, 전체 손실을 없애는 보장은 아니에요.',
+  // 단어 단위 연결(2026-12-02) 뒤 끊긴 합성어 중, 그 자체로 뜻이 분명하고 저장소에 근거가 있는 말만 따로 둔다.
+  '분산투자':'여러 기업이나 자산에 나누어 투자하는 방식이에요. 특정 한 곳의 손실이 전체에 미치는 영향을 줄이려는 것이며, 전체 손실을 없애는 보장은 아니에요.',
+  '소비자물가':'가계가 사는 여러 상품과 서비스의 가격 수준이에요. 나라마다 소비자물가지수로 발표하며, 한 물건의 가격 변화와 전체 소비자물가의 변화는 다를 수 있어요.',
+  '기준금리':'중앙은행이 정책으로 정하는 금리예요. 시중의 대출·예금 금리에 영향을 주는 출발점이에요.',
+  '정책금리':'중앙은행이 정책으로 정하는 금리로, 기준금리라고도 해요. 시중의 대출·예금 금리에 영향을 주는 출발점이에요.',
 };
 export const FINANCIAL_TERMS:FinancialTerm[]=[
   {id:'stock',title:'주식 · 회사의 일부를 소유하는 권리',aliases:['주식'],meaning:'회사의 일부를 소유하는 권리를 나눈 것이에요. 회사에 대한 기대와 시장 상황 등에 따라 사고파는 가격이 바뀌며, 투자한 돈을 잃을 수도 있어요.',source:stocksSource,related:['stock-price','revenue']},
@@ -64,6 +70,15 @@ export const FINANCIAL_TERMS:FinancialTerm[]=[
   {id:'nyse',title:'NYSE · 뉴욕증권거래소',aliases:['NYSE'],meaning:'미국의 주식 거래소인 뉴욕증권거래소의 영어 약자예요. 거래소는 주식 같은 증권을 사고파는 시장이에요. NYSE 반도체지수는 이 이름이 붙은 특정 지수이며, 거래소 전체 주식의 움직임을 뜻하지 않아요.',source:'https://www.nyse.com/markets/nyse',related:['nyse-semiconductor','index']},
   {id:'leverage',title:'레버리지 · 가격 변화를 배수로 확대하는 방식',aliases:['레버리지'],meaning:'기준이 되는 가격 움직임을 정해진 배수로 확대하려는 방식이에요. 주비에 설명한 일일 레버리지 상품은 하루를 기준으로 목표를 다시 맞추므로 여러 날의 수익률은 단순 배수와 달라질 수 있어요.',source:dailySource,related:['benchmark','inverse','etf']},
   {id:'inverse',title:'인버스 · 기준과 반대 방향을 목표로 하는 방식',aliases:['인버스'],meaning:'기준 가격이 내려갈 때 이익, 올라갈 때 손실이 나는 방향을 목표로 하는 방식이에요. 일일 목표 상품은 여러 날의 누적 결과가 단순히 반대가 되지는 않아요.',source:dailySource,related:['leverage','benchmark']},
+  // Same rule text and official source as the market-watch sidecar notice (marketWatchAnalysis.ts), in plainer words.
+  {id:'sidecar',title:'사이드카 · 프로그램 대량 주문을 5분 멈추는 장치',aliases:['사이드카'],
+    meaning:'주식시장과 연결된 선물시장(정해진 미래 시점의 거래를 약속하는 시장)의 가격이 크게 움직일 때, 컴퓨터 프로그램으로 한꺼번에 내는 주문의 효력을 5분 동안 멈추는 장치예요. 개인이 내는 일반 주식 주문은 계속할 수 있어요.',
+    example:'시장 전체의 거래를 멈추는 서킷브레이커와는 달라요. 사이드카가 발동됐다는 사실만으로 주가가 어느 방향으로 갈지는 알 수 없어요.',
+    source:CIRCUIT_RULE_URL,related:['index','stock']},
+  {id:'stop-loss',title:'손절 · 손실이 더 커지지 않게 파는 것',aliases:['손절','손절가','손절매'],
+    meaning:'주가가 내려 손실이 난 상태에서, 손실이 더 커지지 않게 미리 정한 가격이나 비율에서 파는 것을 말해요. 정한 가격에 닿으면 팔리도록 주문해 두는 방법도 있지만, 가격이 빠르게 움직이면 정한 가격과 다른 가격에 거래될 수 있어요.',
+    example:'가상으로 10만원에 산 주식의 손절가를 9만원으로 적어 두면, 가격이 9만원에 닿았을 때 주비가 알려줘요. 주비가 대신 팔지는 않고, 팔지 말지는 직접 정해요.',
+    source:'https://www.investor.gov/introduction-investing/investing-basics/glossary/stop-order',related:['stock-price','return']},
   ...[...new Map(FUNDS.flatMap(fund=>{const lesson=benchmarkLesson(fund);return lesson?[[lesson.name,lesson] as const]:[];})).values()]
     .filter(lesson=>lesson.name!=='NYSE 반도체지수')
     .map(lesson=>({id:`benchmark:${lesson.name}`,title:lesson.name,aliases:[lesson.name],meaning:lesson.meaning,example:lesson.detail,source:lesson.source,related:['index','etf']})),
@@ -92,13 +107,50 @@ const aliasOwners=new Map<string,{word:string;id:string}>();
 for(const term of FINANCIAL_TERMS)for(const word of term.aliases)if(!aliasOwners.has(word.toLowerCase()))aliasOwners.set(word.toLowerCase(),{word,id:term.id});
 export const financialTerm=(id:string)=>byId.get(id);
 
-/** Longest phrase wins: NYSE 반도체지수 opens its own definition, not three nested links. */
+/**
+ * What may follow a term inside the same written word: particles and copula endings (주가가, 채권이라는, ETF예요),
+ * the plural 들, and two suffixes that keep the term's own meaning (매출액, 배당금). Anything else means the term is
+ * only part of a different word (매출채권 is receivables, 주식사전 is the dictionary, 금리인하 is a policy move).
+ */
+const TERM_ENDINGS=[
+  '이었어요','였어요','이에요','예요','입니다','이었던','이지만','이라서','이라고','이라는','이라며','이라면','이니까','이었다','인가요','인데요','일까요',
+  '에서는','에서도','에서의','에게는','에게도','으로는','으로도','으로써','으로서','까지는','까지도','부터는',
+  '이다','였다','였던','이죠','인데','인지','인가','라서','라고','라는','라며','라면','이란','이며','이고','이면','이자','이나','이든','이라','이야','이지','일까',
+  '에서','에게','에는','에도','에의','으로','로는','로도','로써','로서','와의','과의','와는','과는','와도','과도','처럼','보다','까지','부터','마다','조차','마저',
+  '만큼','대로','이랑','하고','한테','만을','만이','만의','밖에',
+  '이','가','은','는','을','를','의','와','과','도','만','로','에','께','란','라','며','고','면','나','랑','인','일','뿐','요',
+];
+/** 하다·되다 forms after a noun keep the noun's meaning (분산해, 분산된, 희석돼요). */
+const TERM_VERBS='하(?:다|고|는|면|며|지|게|기|여|자)?|해(?:요|서|도|야)?|했(?:어요|다|던|지만|고)?|한|할|함|되(?:다|고|는|면|며|지|어|었)?|돼(?:요|서|도)?|됐(?:어요|다|던|지만|고)?|된|될|됨';
+const TERM_ENDING=`(?:${TERM_ENDINGS.join('|')})`;
+// Up to two stacked particles (주가로만, 금리에서도) or one verb form.
+const TERM_SUFFIX=new RegExp(`^(?:액|금)?(?:들)?(?:${TERM_VERBS}|${TERM_ENDING}${TERM_ENDING}?)?$`);
+const HANGUL=/[가-힣]/, LATIN=/[A-Za-z]/, DIGIT=/[0-9]/;
+/**
+ * A term links only as a whole written word. A Korean term needs nothing word-like right before it (선물가격, 125주가)
+ * and only an ending right after it (매출채권, 주식사전). A Latin or numeric term only needs neighbours of a different
+ * script, since 채권ETF or 나스닥100ETF already show where the word ends.
+ */
+function wholeTerm(text:string,word:string,index:number) {
+  const before=text[index-1]??'', after=text.slice(index+word.length), next=after[0]??'';
+  const first=word[0], last=word[word.length-1];
+  if(HANGUL.test(first)?HANGUL.test(before)||LATIN.test(before)||DIGIT.test(before):LATIN.test(first)?LATIN.test(before):DIGIT.test(before)||LATIN.test(before))return false;
+  if(LATIN.test(last))return !LATIN.test(next);
+  if(DIGIT.test(last))return !DIGIT.test(next);
+  return TERM_SUFFIX.test(after.match(/^[가-힣]+/)?.[0]??'');
+}
+
+/**
+ * Longest phrase wins: NYSE 반도체지수 opens its own definition, not three nested links.
+ * A term never links when it is only a fragment of a longer word (2026-12-02 re-check: 선물가격 linked 물가,
+ * 매출채권 linked 매출·채권, 외국채권 linked 국채, 반도체주가 linked 주가).
+ */
 export function financialTermMatches(text:string,current?:string) {
   const lower=text.toLowerCase();
   const candidates=[...aliasOwners.values()].flatMap(({word,id})=>{
     const found=[];
     for(let index=lower.indexOf(word.toLowerCase());index>=0;index=lower.indexOf(word.toLowerCase(),index+word.length)) {
-      if(/^[A-Za-z]+$/.test(word)&&(/[A-Za-z]/.test(text[index-1]??'')||/[A-Za-z]/.test(text[index+word.length]??'')))continue;
+      if(!wholeTerm(text,word,index))continue;
       found.push({id,word:text.slice(index,index+word.length),index});
     }
     return found;

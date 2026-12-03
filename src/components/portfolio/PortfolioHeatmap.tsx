@@ -11,7 +11,10 @@ type Item = ReturnType<typeof buildComposition>['items'][number] & { sector: str
 type Layout = ReturnType<typeof layoutPortfolioHeatmap<Item>>;
 type Cell = Item & { x: number; y: number; w: number; h: number };
 
-const PALETTE = ['#f63538', '#bf4045', '#8b444e', '#414554', '#35764f', '#2f9e4f', '#30c85a'];
+// 한국 손익 색 규칙: 상승은 빨강, 하락은 파랑(앱의 다른 화면과 같다 — globals.css --color-gain / --color-loss).
+// 맵은 밝은·어두운 화면 모두 어두운 바탕에 흰 글자를 올리므로, 가장 진한 칸을 밝은 테마 토큰 값
+// (#2266C5 하락, #C52B40 상승, 흰 글자 대비 5.5:1)으로 두고 보합 회색(#414554)까지 3단계로 섞는다.
+const PALETTE = ['#2266c5', '#2c5b9f', '#37507a', '#414554', '#6d3c4d', '#993447', '#c52b40'];
 export function heatmapColor(value: number | null, mode: Mode): string {
   if (value === null || !Number.isFinite(value)) return '#303440';
   const normalized = value / (mode === 'today' ? 1 : 10);
@@ -20,11 +23,18 @@ export function heatmapColor(value: number | null, mode: Mode): string {
 const textUnits = (value: string) => [...value].reduce((width, character) => width + (/[^\x00-\x7F]/.test(character) ? 1.03 : /[MW]/.test(character) ? .94 : /[A-Z]/.test(character) ? .76 : .6), 0);
 
 export function heatmapLabel(cell: Pick<Cell, 'symbol' | 'label' | 'w' | 'h' | 'pnl' | 'today'>, mode: Mode) {
-  let name = isKoreanStockSymbol(cell.symbol) ? cell.label : cell.symbol;
+  // 다른 화면과 같은 이름(한국어 이름)을 쓴다. 해외 종목은 칸이 좁아 이름이 안 들어갈 때만 짧은 티커로 바꾼다.
+  let name = cell.label;
   const value = mode === 'today' ? cell.today : cell.pnl;
   const text = value === null ? '미확인' : `${value > 0 ? '+' : ''}${Math.abs(value) >= 100000 ? value.toExponential(1) : value.toFixed(2)}%`;
   const width = Math.max(0, cell.w - 8), height = Math.max(0, cell.h - 6);
-  let nameSize = Math.floor(Math.min(56, width * .88 / Math.max(textUnits(name), 1), height * .3));
+  const fit = (label: string) => Math.floor(Math.min(56, width * .88 / Math.max(textUnits(label), 1), height * .3));
+  let nameSize = fit(name);
+  if (nameSize < 10 && height >= 20 && textUnits(name) * 10 > width && !isKoreanStockSymbol(cell.symbol) && cell.symbol !== name
+    && (fit(cell.symbol) >= 10 || textUnits(cell.symbol) * 10 <= width)) {
+    name = cell.symbol;
+    nameSize = fit(name);
+  }
   if (nameSize < 10 && height >= 20) {
     if (textUnits(name) * 10 <= width) nameSize = 10;
     else if (width >= 42) {

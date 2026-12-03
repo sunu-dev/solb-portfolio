@@ -26,6 +26,8 @@
 .metrics dd small { font-size: 12px; margin-left: 4px; font-weight: 400; color: var(--text-body); }
 .returnMetric { flex-basis: 100%; }
 .returnMetric dd { font-size: clamp(28px, 5cqi, 40px); font-weight: 650; letter-spacing: -1px; }
+.basis { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-body); word-break: keep-all; }
+.legacyNote { margin: 12px 0 20px; font-size: 13px; line-height: 1.7; color: var(--text-body); word-break: keep-all; }
 .panel dd[data-tone='gain'], .highlights span[data-tone='gain'] { color: var(--color-gain); }
 .panel dd[data-tone='loss'], .highlights span[data-tone='loss'] { color: var(--color-loss); }
 .panel dd[data-tone='unknown'] { color: var(--text-body); font-size: 22px; }

@@ -3,15 +3,23 @@
 import { useMemo, useState } from 'react';
 import FxStaleNotice from '@/components/common/FxStaleNotice';
 import { usePortfolioStore } from '@/store/portfolioStore';
-import type { QuoteData } from '@/config/constants';
 import { formatDisplayAmount, resolveUsdKrw, resolveUsdKrwState } from '@/utils/koreanNumber';
-import { quoteCurrencyOf } from '@/utils/mergedHoldings';
+import { amountIn, quoteCurrencyOf } from '@/utils/mergedHoldings';
 import { useNow } from '@/hooks/useNow';
-import { convertStockAmount } from '@/utils/stockCurrency';
+import {
+  MIN_PRICE_CHANGE_COVERAGE,
+  candleTradingDay,
+  candlesFor,
+  chapterHoldings,
+  closeAtOrBefore,
+  coverageNote,
+  periodPriceChange,
+} from '@/utils/monthlyChapter';
 
 type RangeKey = '1m' | '3m' | '6m' | '1y';
+// 1개월은 홈 '최근 31일'과 같은 기간·같은 계산(periodPriceChange)이라 두 숫자가 같다.
 const RANGES: { key: RangeKey; label: string; days: number }[] = [
-  { key: '1m', label: '1개월', days: 30 },
+  { key: '1m', label: '1개월', days: 31 },
   { key: '3m', label: '3개월', days: 90 },
   { key: '6m', label: '6개월', days: 180 },
   { key: '1y', label: '1년',   days: 365 },
@@ -19,8 +27,10 @@ const RANGES: { key: RangeKey; label: string; days: number }[] = [
 
 /**
  * 포트폴리오 총 가치 시계열 차트 (retrospective)
- * - 현재 보유 수량 × 과거 일별 종가 = 가설적 포트폴리오 가치
- * - 실제 과거 매매 이력 반영 안 함 (근사치)
+ * - 지금 보유 수량 × 과거 일별 종가 = 가설적 포트폴리오 가치. 과거 매매 이력은 반영하지 않는다.
+ * - 기간 숫자는 홈 '최근 7일·31일'과 같은 규칙(N일 전 시각까지의 마지막 종가 → 지금 시세, 현재 환율).
+ * - 선은 기간 숫자에 들어간 같은 종목들만으로 그린다. 휴장일·자료 빈 날은 직전 종가를 쓴다.
+ *   (예전에는 날마다 자료가 있는 종목만 더해 종목 수가 바뀌는 날 값이 튀었다.)
  */
 export default function PortfolioValueChart() {
   const { stocks, macroData, rawCandles, currency } = usePortfolioStore();
@@ -30,84 +40,59 @@ export default function PortfolioValueChart() {
 
   const chartData = useMemo(() => {
     if (currentTime === 0) return null;
-    // 평가액 흐름이라 매수가는 필요 없다(홈의 평가금액과 같은 보유 범위).
-    const investing = (stocks.investing || []).filter(s => s.shares > 0);
-    if (investing.length === 0) return null;
+    // 홈과 같은 보유 범위 — 등록한 보유가 있으면 그것만, 없을 때만 체험용 샘플.
+    const { holdings } = chapterHoldings(stocks.investing);
+    if (holdings.length === 0) return null;
     // 현재 환율을 모르면(임시값) 표시 통화와 다른 시세를 환산하지 않는다 — 홈과 같은 보류 규칙.
     const fx = resolveUsdKrwState(macroData);
-    if (fx.stale && investing.some(s => quoteCurrencyOf(s.symbol) !== currency)) return null;
+    if (fx.stale && holdings.some(s => quoteCurrencyOf(s.symbol) !== currency)) return null;
 
     const rangeDays = RANGES.find(r => r.key === range)!.days;
-    const cutoffTs = currentTime / 1000 - rangeDays * 86400;
+    const change = periodPriceChange({ holdings, rawCandles, quotes: macroData, fx, nowMs: currentTime, days: rangeDays });
+    if (!change || change.covered / change.total < MIN_PRICE_CHANGE_COVERAGE) return null;
+    const cutoff = currentTime / 1000 - rangeDays * 86400;
 
-    // 공통 timestamp 세트 구성 (첫 종목의 timestamps 기준, 이후 교집합 체크)
-    const firstSymbol = investing.find(s => rawCandles[s.symbol]?.t?.length);
-    if (!firstSymbol) return null;
-    const firstCandles = rawCandles[firstSymbol.symbol];
-
-    // 거래소별 캔들 timestamp 시각이 달라도 같은 거래일끼리 합칠 수 있게 날짜 키를 쓴다.
-    const points: Array<{ date: string; ts: number }> = [];
-    const seenDates = new Set<string>();
-    for (const ts of firstCandles.t) {
-      if (ts < cutoffTs) continue;
-      const date = new Date(ts * 1000).toISOString().slice(0, 10);
-      if (!seenDates.has(date)) {
-        seenDates.add(date);
-        points.push({ date, ts });
+    // 같은 종목들의 기준 시각 이후 일봉(거래소 현지 거래일로 묶음)
+    const series: Array<{ symbol: string; shares: number; start: number; points: Array<{ day: string; ts: number; close: number }> }> = [];
+    for (const row of change.rows) {
+      const candles = candlesFor(rawCandles, row.holding.symbol);
+      const points: Array<{ day: string; ts: number; close: number }> = [];
+      const times = candles?.t ?? [];
+      for (let index = 0; index < times.length; index += 1) {
+        const ts = times[index];
+        const close = candles!.c[index];
+        if (ts > cutoff && Number.isFinite(close) && close > 0) points.push({ day: candleTradingDay(row.holding.symbol, ts), ts, close });
+      }
+      series.push({ symbol: row.holding.symbol, shares: row.holding.shares, start: closeAtOrBefore(candles, cutoff) ?? 0, points });
+    }
+    const dayTs = new Map<string, number>();
+    for (const item of series) {
+      for (const point of item.points) {
+        const known = dayTs.get(point.day);
+        if (known === undefined || point.ts < known) dayTs.set(point.day, point.ts);
       }
     }
-    if (points.length < 2) return null;
 
-    const closeBySymbol = new Map<string, Map<string, number>>();
-    investing.forEach((stock) => {
-      const candles = rawCandles[stock.symbol];
-      const closes = new Map<string, number>();
-      candles?.t?.forEach((ts, index) => {
-        const close = candles.c[index];
-        if (close) closes.set(new Date(ts * 1000).toISOString().slice(0, 10), close);
-      });
-      closeBySymbol.set(stock.symbol, closes);
-    });
-
-    // 각 거래일에 대해 KRW 기준 총 포트폴리오 가치 계산
-    const values: Array<{ ts: number; value: number }> = [];
-    for (const point of points) {
-      let totalKrw = 0;
-      let coverage = 0;
-      for (const s of investing) {
-        const close = closeBySymbol.get(s.symbol)?.get(point.date);
-        if (close) {
-          // 시세는 상장 시장 통화 — 기록 통화(currency)는 매입가 단위라 붙이지 않는다.
-          totalKrw += convertStockAmount(s.symbol, close, usdKrw).krw * s.shares;
-          coverage++;
-        }
+    const values: Array<{ ts: number; value: number }> = [{ ts: cutoff, value: change.baseKrw }];
+    const cursor: number[] = series.map(() => -1);
+    for (const day of [...dayTs.keys()].sort()) {
+      let total = 0;
+      for (let i = 0; i < series.length; i += 1) {
+        const item = series[i];
+        while (cursor[i] + 1 < item.points.length && item.points[cursor[i] + 1].day <= day) cursor[i] += 1;
+        const price = cursor[i] >= 0 ? item.points[cursor[i]].close : item.start;
+        total += amountIn(price * item.shares, quoteCurrencyOf(item.symbol), 'KRW', fx) ?? 0;
       }
-      if (coverage > investing.length * 0.5) {
-        values.push({ ts: point.ts, value: totalKrw });
-      }
+      values.push({ ts: dayTs.get(day)!, value: total });
     }
+    // 지금 시세 — 기간 숫자의 끝 값과 같다.
+    values.push({ ts: currentTime / 1000, value: change.baseKrw + change.amountKrw });
     if (values.length < 2) return null;
 
-    // 현재가 포인트 추가
-    let nowValueKrw = 0;
-    let nowCoverage = 0;
-    for (const s of investing) {
-      const q = macroData[s.symbol] as QuoteData | undefined;
-      if (q?.c) {
-        nowValueKrw += convertStockAmount(s.symbol, q.c, usdKrw).krw * s.shares;
-        nowCoverage++;
-      }
-    }
-    if (nowCoverage > investing.length * 0.5) {
-      values.push({ ts: currentTime / 1000, value: nowValueKrw });
-    }
-
-    const startValue = values[0].value;
-    const endValue = values[values.length - 1].value;
+    const startValue = change.baseKrw;
+    const endValue = change.baseKrw + change.amountKrw;
     const minValue = Math.min(...values.map(v => v.value));
     const maxValue = Math.max(...values.map(v => v.value));
-    const totalReturn = startValue > 0 ? ((endValue - startValue) / startValue) * 100 : 0;
-    const totalDelta = endValue - startValue;
 
     return {
       values,
@@ -115,11 +100,12 @@ export default function PortfolioValueChart() {
       endValue,
       minValue,
       maxValue,
-      totalReturn,
-      totalDelta,
-      coverage: nowCoverage / investing.length,
+      totalReturn: change.pct,
+      totalDelta: change.amountKrw,
+      coverage: change.covered / change.total,
+      coverageText: coverageNote(change.covered, change.total),
     };
-  }, [stocks.investing, macroData, rawCandles, range, currentTime, usdKrw, currency]);
+  }, [stocks.investing, macroData, rawCandles, range, currentTime, currency]);
 
   if (!chartData) return null;
 
@@ -168,7 +154,7 @@ export default function PortfolioValueChart() {
             📈 포트폴리오 가치 흐름
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-tertiary, #B0B8C1)' }}>
-            현재 보유 수량 기준 회고 (과거 매매 반영 X)
+            지금 보유 수량 기준 · 과거에 사고판 내역은 반영하지 않아요{chartData.coverageText ? ` · ${chartData.coverageText}` : ''}
           </div>
         </div>
         {/* 기간 선택 */}
@@ -284,8 +270,8 @@ export default function PortfolioValueChart() {
         </div>
         {chartData.coverage < 1 && (
           <div>
-            <div style={{ color: 'var(--text-tertiary, #B0B8C1)', marginBottom: 2 }}>커버리지</div>
-            <div style={{ fontWeight: 700, color: 'var(--color-warning, #FF9500)' }}>{Math.round(chartData.coverage * 100)}%</div>
+            <div style={{ color: 'var(--text-tertiary, #B0B8C1)', marginBottom: 2 }}>계산한 종목</div>
+            <div style={{ fontWeight: 700, color: 'var(--color-warning, #FF9500)' }}>{chartData.coverageText}</div>
           </div>
         )}
       </div>

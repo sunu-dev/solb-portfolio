@@ -1,8 +1,33 @@
 import { CIRCUIT_RULE_URL, type WatchTarget } from '@/config/marketWatch';
 import { sidecarDirection, sidecarPhase, type SidecarNotice, type WatchCandidate, type WatchEvent, type WatchSource } from './marketWatch';
 import { buildYahooQuote } from '@/utils/yahooQuote';
+import { euroRo, withEulReul } from '@/utils/koreanJosa';
 
 const DAY = 86400000;
+
+/**
+ * 예전 버전이 저장한 시장 조치 문구의 조사 오류를 읽을 때 바로잡는다(저장된 행은 고치지 않는다).
+ * 2026-11-27·11-30 사이드카 요약에 '일시 제한를'이, 서킷브레이커 요약에 '거래 일시 중단를'이 남아 있었다.
+ * 이 모듈이 만드는 명사 뒤의 을/를만 고친다. 다른 문장은 건드리지 않는다.
+ */
+const STORED_PARTICLE_FIXES: ReadonlyArray<[RegExp, string]> = [
+  [/(제한|중단)를/g, '$1을'],
+  [/(해제|재개|종료)을/g, '$1를'],
+];
+export function repairWatchCopy(text: string): string {
+  return STORED_PARTICLE_FIXES.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), text);
+}
+/** 저장된 시장 관찰 기록을 내보내기 전에 화면 문구만 고친다. 식별자·수치·출처는 그대로다. */
+export function repairStoredWatchEvent(event: WatchEvent): WatchEvent {
+  const fix = (value: string | undefined) => typeof value === 'string' ? repairWatchCopy(value) : value;
+  return {
+    ...event,
+    title: fix(event.title)!, summary: fix(event.summary)!, meaning: fix(event.meaning)!, watch: fix(event.watch)!, limits: fix(event.limits)!,
+    history: Array.isArray(event.history)
+      ? event.history.map(revision => ({ ...revision, title: fix(revision.title)!, summary: fix(revision.summary)! }))
+      : event.history,
+  };
+}
 export interface RssItem { title: string; url: string; at: string; publisher: string; category: string }
 function decodeXml(value: string): string {
   return value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]*>/g, '')
@@ -76,7 +101,7 @@ export function krxWatchEvents(items: RssItem[], now: number): WatchCandidate[] 
       ...(sidecar ? { sidecar } : {}),
       summary: sidecar ? phase === 'withdrawn' ? '한국거래소가 사이드카 관련 공시를 정정하거나 취소했어요.'
         : `한국거래소가 프로그램 ${directionLabel}주문의 효력 제한${phase === 'released' ? '을 해제했다고' : '을 시작했다고'} 공시했어요. 공시 시각과 실제 조치 시각은 다를 수 있어요.`
-        : `한국거래소가 ${resumed ? '조치 해제와 거래 재개' : closed ? '당일 거래 종료' : '해당 시장의 거래 일시 중단'}를 공시했어요. 표시한 시각은 공시 시각이며 실제 조치 시각과 다를 수 있어요.`,
+        : `한국거래소가 ${withEulReul(resumed ? '조치 해제와 거래 재개' : closed ? '당일 거래 종료' : '해당 시장의 거래 일시 중단')} 공시했어요. 표시한 시각은 공시 시각이며 실제 조치 시각과 다를 수 있어요.`,
       meaning: circuit ? '시장이 급격히 하락할 때 해당 시장의 거래를 멈추는 장치예요. 국내 1단계는 지수가 전일 종가보다 8% 이상 하락한 상태가 1분간 이어지면 발동하며, 20분간 거래를 중단해요. 실제 적용 단계와 후속 조치는 공시에서 확인해야 해요.'
         : '선물시장이 크게 움직일 때 프로그램매매 주문의 효력을 5분간 제한하는 장치예요. 시장 전체의 거래 중단과는 달라요.',
       path: circuit ? ['거래소의 시장 전체 거래 중단 조치', '단계에 따른 거래 중단 또는 종료', '거래소의 후속 재개 공시 확인']
@@ -146,7 +171,7 @@ export function sectorRotationEvent(candidates: WatchCandidate[]): WatchCandidat
   if (spread < 2) return null;
   return {
     id: 'rotation:us', kind: 'move', market: 'us', title: '미국 업종별 움직임에 차이가 있어요',
-    summary: `${latest}의 같은 거래일 자료 ${comparable.length}개 중 ${first.title}, ${last.title}로 등락률 차이가 ${spread.toFixed(2)}%포인트예요.`,
+    summary: `${latest}의 같은 거래일 자료 ${comparable.length}개 중 ${first.title}, ${last.title}${euroRo(last.title)} 등락률 차이가 ${spread.toFixed(2)}%포인트예요.`,
     meaning: '같은 시장에서도 업종마다 움직임이 다를 수 있어요. 시장 지수 한 개로는 보이지 않는 차이를 비교한 결과예요.',
     path: ['같은 거래일의 미국 업종 ETF 비교', '상대적으로 강한 업종과 약한 업종 확인', '기업별 실적·비용·수요 자료 비교'],
     watch: '덜 하락한 업종도 강한 쪽으로 표시될 수 있어요. 업종 간 자금이 실제로 이동했는지는 거래·자금 자료가 더 필요해요.',

@@ -23,12 +23,19 @@ export type ReconciliationReason =
   | 'category_change'
   | 'sold_position_match';
 
+/** CSV가 함께 실어 올 수 있는 나머지 저장 항목. OCR 등 다른 가져오기는 비워 둔다. */
+export type ImportHoldingExtra = Partial<Pick<StockItem,
+  'purchaseRate' | 'targetReturn' | 'purchaseDate' | 'targetSell' | 'targetProfitUSD' | 'targetProfitKRW'
+  | 'stopLoss' | 'stopLossPct' | 'buyZones' | 'weight' | 'buyBelow' | 'notes'>>;
+
 export interface ImportHoldingDraft {
   symbol: string;
   name?: string;
   avgCost: number | null;
   shares: number | null;
   currency: 'KRW' | 'USD';
+  /** 새 종목으로 추가할 때만 쓴다. 이미 있는 종목은 수량·평단만 바꾸고 이 값으로 덮어쓰지 않는다. */
+  extra?: ImportHoldingExtra;
 }
 
 export interface ExistingHoldingMatch {
@@ -275,7 +282,7 @@ function normalizedSymbol(symbol: string): string {
   return symbol.trim().toUpperCase();
 }
 
-function isPositive(value: number | null): value is number {
+function isPositive(value: number | null | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 
@@ -416,15 +423,18 @@ export function applyPortfolioReconciliation(
       const hasPosition = isPositive(row.draft.avgCost) && isPositive(row.draft.shares);
       const category = hasPosition ? targetCategory : 'watching';
       const currency = getStockCurrency(row.draft.symbol, row.draft.currency);
+      // CSV가 함께 가져온 값(매수 환율·목표·메모 등)은 그대로 살린다. 없으면 예전 기본값.
+      const { purchaseRate, targetReturn, buyBelow, ...extra } = row.draft.extra ?? {};
       next[category].push({
+        ...extra,
         symbol: normalizedSymbol(row.draft.symbol),
         name: row.draft.name?.trim() || undefined,
         currency,
         avgCost: row.draft.avgCost || 0,
         shares: row.draft.shares || 0,
-        targetReturn: hasPosition ? 10 : 0,
-        purchaseRate: currency === 'USD' ? undefined : 0,
-        buyBelow: category === 'watching' ? 0 : undefined,
+        targetReturn: typeof targetReturn === 'number' ? targetReturn : hasPosition ? 10 : 0,
+        purchaseRate: currency === 'USD' ? (isPositive(purchaseRate) ? purchaseRate : undefined) : 0,
+        buyBelow: category === 'watching' ? (isPositive(buyBelow) ? buyBelow : 0) : undefined,
         broker: broker || undefined,
       });
       summary.added += 1;

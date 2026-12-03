@@ -2,7 +2,7 @@ import { createCoalescedRead } from './coalescedRead';
 import { randomUUID } from 'node:crypto';
 import { requireServiceClient } from './supabaseServer';
 import { collectMarketWatch } from './marketWatchCollector';
-import { noticeHistory } from './marketWatchAnalysis';
+import { noticeHistory, repairStoredWatchEvent } from './marketWatchAnalysis';
 import { trackWatchSources } from './watchSourceHealth';
 import { sendCronAlert } from './cronAlert';
 import { buildMarketFlowBriefs } from './marketFlowEngine';
@@ -20,7 +20,8 @@ async function loadMarketWatch(now: number): Promise<WatchFeed> {
     db.from('market_watch_runs').select('scope,last_run,last_error'),
   ]);
   if (events.error || runs.error) throw new Error('Market watch storage unavailable');
-  const observed = (events.data ?? []).map(row => row.payload as WatchEvent);
+  // Earlier collector versions stored copy with particle errors ('일시 제한를'); fix what is served, not the rows.
+  const observed = (events.data ?? []).map(row => repairStoredWatchEvent(row.payload as WatchEvent));
   const observedRuns = (runs.data ?? []).flatMap(row => row.last_run ? [{ ...(row.last_run as WatchRun),
       ...(row.last_error ? { failed: true } : {}),
       warnings: [...((row.last_run as WatchRun).warnings ?? []), ...(row.last_error ? ['최근 갱신을 완료하지 못해 마지막 확인 기록을 보여드려요.'] : [])],

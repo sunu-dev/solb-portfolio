@@ -24,14 +24,17 @@ const EMOJI_LABELS: Record<string, string> = {
   '💡': '인사이트',
 };
 
+// 수량은 소수일 수 있다(소수점 매수: '[0.5주 추가 매수]'). 2026-12-02 재점검 P-10b: 정수만 받아 '기타'로 빠졌다.
+const SHARES = String.raw`\d+(?:\.\d+)?`;
 const ACTION_RE = {
-  buy:  /^\[\+?\d+\s*주\s*(추가\s*)?매수\]/,
-  sell: /^\[\d+\s*주\s*매도\]/,
+  buy:  new RegExp(String.raw`^\[\+?${SHARES}\s*주\s*(추가\s*)?매수\]`),
+  sell: new RegExp(String.raw`^\[${SHARES}\s*주\s*매도\]`),
   edit: /^\[평단\s*수정\]/,
   first: /^\[첫\s*매수\]/,
 };
 
-function parseAction(text: string): 'buy' | 'sell' | 'edit' | 'other' {
+/** 메모 머리말([0.5주 추가 매수] 등)로 결정 종류를 가른다. */
+export function parseTradeAction(text: string): 'buy' | 'sell' | 'edit' | 'other' {
   if (ACTION_RE.first.test(text) || ACTION_RE.buy.test(text)) return 'buy';
   if (ACTION_RE.sell.test(text)) return 'sell';
   if (ACTION_RE.edit.test(text)) return 'edit';
@@ -74,7 +77,7 @@ export default function TradePatternMirror() {
         const isoPart = note.date.split('_')[0];
         const date = new Date(isoPart);
         if (isNaN(date.getTime())) continue;
-        const action = parseAction(note.text);
+        const action = parseTradeAction(note.text);
         const priceThen = findPriceAtDate(candles, date.getTime() / 1000);
         const outcomePct = priceThen && priceThen > 0 && currentPrice > 0
           ? ((currentPrice - priceThen) / priceThen) * 100

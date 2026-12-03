@@ -47,6 +47,7 @@ import { selectReadingAnchor, restoredAnchorTop, type ReadingAnchor } from '@/li
 import { newsKey } from '@/lib/stockDiscovery';
 import StockReturnBrief from './StockReturnBrief';
 import StockDailyBrief from './StockDailyBrief';
+import StockMarketComparison from './StockMarketComparison';
 import StockCompanyOverview from './StockCompanyOverview';
 import { companyDisplayName, isDetailEtp, type DetailCompanyProfile } from '@/lib/companyBusinessProfile';
 import { fetchDetailCompanyProfile } from '@/lib/fetchDetailCompanyProfile';
@@ -1359,6 +1360,9 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
 
                 <div id="anchor-news" className={panelStyles.news}>
+                  {/* 시장 전체 때문인지 이 회사만의 일인지 — AI 없이 하루 등락률 두 개로 먼저 보여준다(2026-12-02). */}
+                  {!isFund && <StockMarketComparison key={`market:${listingSymbol}`} symbol={listingSymbol} name={displayName}
+                    percent={tradeQuote?.percent} at={tradeQuote?.at} />}
                   <StockDailyBrief key={`daily:${symbol}`} symbol={symbol} />
                   {filing && <button type="button" className={panelStyles.filingJump} onClick={() => openSection('stock-filing')}>회사 공시 원문 보기 <ChevronRight size={15} aria-hidden="true" /></button>}
                   <StockReturnBrief key={`brief:${owner}:${symbol}`} owner={owner} symbol={symbol} name={displayName} items={tickerNews}

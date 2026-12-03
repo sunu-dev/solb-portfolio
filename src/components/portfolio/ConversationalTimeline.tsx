@@ -7,7 +7,7 @@ import type { QuoteData, CandleRaw } from '@/config/constants';
 import { formatDisplayAmount, formatKrw, formatUsd, resolveUsdKrwState } from '@/utils/koreanNumber';
 import { computeVolBaseline, computeZScore } from '@/utils/volatility';
 import { isSingleStockLeverage } from '@/utils/leverageGuard';
-import { withIGa } from '@/utils/koreanJosa';
+import { eunNeun, iGa, withIGa } from '@/utils/koreanJosa';
 import { MessageCircle } from 'lucide-react';
 import { getStockCurrency } from '@/utils/stockCurrency';
 import { amountIn, holdingTotals, priceInRecordCurrency, quoteCurrencyOf } from '@/utils/mergedHoldings';
@@ -115,8 +115,8 @@ export default function ConversationalTimeline() {
         text: (() => {
           const amount = fmtKrw(bestMover.changeKrw);
           return amount
-            ? `오늘 ${kr}가 +${bestMover.dp.toFixed(2)}%${sigmaPhrase(bestMover.z)} 올라서 ${withIGa(amount)} 더해졌어요 ✨`
-            : `오늘 ${kr}가 +${bestMover.dp.toFixed(2)}%${sigmaPhrase(bestMover.z)} 올랐어요 ✨`;
+            ? `오늘 ${kr}${iGa(kr)} +${bestMover.dp.toFixed(2)}%${sigmaPhrase(bestMover.z)} 올라서 ${withIGa(amount)} 더해졌어요 ✨`
+            : `오늘 ${kr}${iGa(kr)} +${bestMover.dp.toFixed(2)}%${sigmaPhrase(bestMover.z)} 올랐어요 ✨`;
         })(),
         symbol: bestMover.symbol,
         emphasis: 'positive',
@@ -134,8 +134,8 @@ export default function ConversationalTimeline() {
         text: (() => {
           const amount = fmtKrw(worstMover.changeKrw);
           return amount
-            ? `${kr}는 ${worstMover.dp.toFixed(2)}%${sigmaPhrase(worstMover.z)} 내려서 ${amount} 줄었어요. 긴 호흡으로 보세요`
-            : `${kr}는 ${worstMover.dp.toFixed(2)}%${sigmaPhrase(worstMover.z)} 내렸어요. 긴 호흡으로 보세요`;
+            ? `${kr}${eunNeun(kr)} ${worstMover.dp.toFixed(2)}%${sigmaPhrase(worstMover.z)} 내려서 ${amount} 줄었어요. 긴 호흡으로 보세요`
+            : `${kr}${eunNeun(kr)} ${worstMover.dp.toFixed(2)}%${sigmaPhrase(worstMover.z)} 내렸어요. 긴 호흡으로 보세요`;
         })(),
         symbol: worstMover.symbol,
         emphasis: 'negative',
@@ -171,7 +171,7 @@ export default function ConversationalTimeline() {
             type: 'alert',
             // §6 — 본인이 설정한 목표 도달 '사실'만 알린다.
             // '수익 실현을 고민해볼 시점'은 개별 보유 종목에 대한 매도 유인이라 금지.
-            text: `🎉 ${kr}가 직접 정한 목표 수익률에 도달했어요. (현재 ${currentPct.toFixed(1)}% / 목표 ${s.targetReturn}%)`,
+            text: `🎉 ${kr}${iGa(kr)} 직접 정한 목표 수익률에 도달했어요. (현재 ${currentPct.toFixed(1)}% / 목표 ${s.targetReturn}%)`,
             symbol: s.symbol,
             emphasis: 'positive',
           });
@@ -189,7 +189,7 @@ export default function ConversationalTimeline() {
           out.push({
             id: `stop-${s.symbol}`,
             type: 'alert',
-            text: `${kr}가 손절가(${stopLossText})까지 ${distance.toFixed(1)}% 남았어요. 변화를 확인해보세요.`,
+            text: `${kr}${iGa(kr)} 손절가(${stopLossText})까지 ${distance.toFixed(1)}% 남았어요. 변화를 확인해보세요.`,
             symbol: s.symbol,
             emphasis: 'warning',
           });
@@ -198,7 +198,7 @@ export default function ConversationalTimeline() {
             id: `stop-hit-${s.symbol}`,
             type: 'alert',
             // §6 — 본인이 설정한 기준선 하회 '사실'만. 행동 지시는 붙이지 않는다.
-            text: `🔴 ${kr}가 직접 정한 손절가(${stopLossText}) 아래로 내려왔어요.`,
+            text: `🔴 ${kr}${iGa(kr)} 직접 정한 손절가(${stopLossText}) 아래로 내려왔어요.`,
             symbol: s.symbol,
             emphasis: 'negative',
           });
@@ -226,7 +226,7 @@ export default function ConversationalTimeline() {
         out.push({
           id: `52h-${s.symbol}`,
           type: 'insight',
-          text: `${kr}는 최근 1년 최고가 근처에 있어요.`,
+          text: `${kr}${eunNeun(kr)} 최근 1년 최고가 근처에 있어요.`,
           symbol: s.symbol,
           emphasis: 'neutral',
         });
@@ -234,7 +234,7 @@ export default function ConversationalTimeline() {
         out.push({
           id: `52l-${s.symbol}`,
           type: 'insight',
-          text: `${kr}는 최근 1년 최저가 근처에 있어요.`,
+          text: `${kr}${eunNeun(kr)} 최근 1년 최저가 근처에 있어요.`,
           symbol: s.symbol,
           emphasis: 'neutral',
         });

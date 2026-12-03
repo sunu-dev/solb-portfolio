@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { type ReviewQuestion } from '@/lib/personalDictionary';
-import { hasJongseong } from '@/utils/koreanJosa';
+import { ieyoYeyo } from '@/utils/koreanJosa';
 import { usePersonalDictionary } from './PersonalLearningProvider';
 import styles from './StockDictionary.module.css';
 import theme from './DictionaryTheme.module.css';
@@ -14,7 +14,8 @@ export default function DictionaryReview({ questions, onClose }: { questions: Re
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [index, choice]);
   const correctLabel = current?.options.find(option => option.id === current.answerId)?.label ?? '';
-  const correctEnding = hasJongseong(correctLabel) ? '이에요' : '예요';
+  // "S&P 500", "러셀2000"처럼 숫자·영문으로 끝나는 이름도 읽는 소리대로 끝맺는다.
+  const correctEnding = ieyoYeyo(correctLabel);
   if (!current) return <div className={styles.review}><h3 ref={heading} tabIndex={-1}>오늘 고른 용어를 모두 살펴봤어요</h3><p>헷갈린 용어는 사전에서 다시 읽을 수 있어요.</p><button type="button" className={theme.primary} onClick={onClose}>내 주식사전으로</button></div>;
   return <section className={styles.review} aria-label="저장한 용어 복습"><div className={styles.submitRow}><span>{index + 1} / {questions.length}</span><button type="button" className={theme.linkButton} onClick={onClose}>복습 그만하기</button></div><h3 ref={!choice ? heading : undefined} tabIndex={-1}>어떤 용어의 뜻일까요?</h3><p>{current.prompt}</p>
     <div className={styles.options}>{current.options.map(option => <button type="button" key={option.id} className={theme.button} disabled={choice !== null} onClick={async () => {

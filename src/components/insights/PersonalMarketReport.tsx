@@ -14,6 +14,7 @@ import CompanyConnections from './CompanyConnections';
 import styles from './PersonalMarketReport.module.css';
 import ContextExploration from '@/components/explore/ContextExploration';
 import { eventExploration } from '@/lib/contextExploration';
+import { withSampleFallback } from '@/lib/sampleHoldings';
 
 const dateLabel = (at: string) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' }).format(new Date(at));
 function checkedLabel(at: string) {
@@ -23,7 +24,9 @@ function checkedLabel(at: string) {
 
 export default function PersonalMarketReport() {
   const stocks = usePortfolioStore(state => state.stocks);
-  const holdings = uniqueGuideStocks([...stocks.investing, ...stocks.watching]);
+  // 실제 종목이 없고 체험 샘플만 있으면 샘플로 연결을 보여주되 '샘플 기준'이라고 밝힌다.
+  const { stocks: connectable, sample } = withSampleFallback([...stocks.investing, ...stocks.watching]);
+  const holdings = uniqueGuideStocks(connectable);
   const { data, error, retry } = useEconomicEvents();
   const now = useNow();
   const recent = recentPersonalResults(data?.events ?? [], holdings, now);
@@ -37,9 +40,9 @@ export default function PersonalMarketReport() {
     <div className={styles.heading}><h2 id="personal-report-title">발표에서 달라진 점</h2><button type="button" className={styles.textButton} onClick={() => openEconomicCalendar()}>일정 보기<ChevronRight size={16} aria-hidden="true" /></button></div>
     {!data && !error && <p className={styles.empty} role="status">확인된 발표와 내 종목의 연결을 살펴보고 있어요…</p>}
     {error && <p className={styles.empty} role="status">{error}<button type="button" className={styles.textButton} onClick={retry}>다시 불러오기</button></p>}
-    {featured && data && <EventReport event={featured} stocks={holdings} events={data.events} now={now} />}
+    {featured && data && <EventReport event={featured} stocks={holdings} events={data.events} now={now} sample={sample} />}
     {data && now > 0 && !featured && <p className={`${styles.empty} reading-copy`}>최근 7일간 확인된 새 발표 결과가 없어요. 다음 발표에서 확인할 내용을 먼저 살펴보세요.</p>}
-    {!featured && next && data && holdings.length > 0 && <UpcomingConnections event={next} stocks={holdings} events={data.events} now={now} />}
+    {!featured && next && data && holdings.length > 0 && <UpcomingConnections event={next} stocks={holdings} events={data.events} now={now} sample={sample} />}
     {next && <button type="button" className={styles.next} onClick={() => openEconomicCalendar(next.key)}><span><small>{featured ? '같은 발표, 다음 확인' : '다음에 확인할 발표'}</small><strong>{next.title}</strong><span>{dateLabel(next.at)} · {eventTime(next)} (한국시간)</span></span><ChevronRight size={19} aria-hidden="true" /></button>}
     {(featured || next) && <ContextExploration key={(featured || next)!.key} topics={eventExploration((featured || next)!.kind)} context={(featured || next)!.title} />}
     {recent.length > 1 && <details className={styles.moreResults}><summary className={readingUI.disclosure}>최근 확인된 다른 발표 {recent.length - 1}개</summary>{recent.slice(1).map(event => <button type="button" key={event.key} className={styles.resultLink} onClick={() => openEconomicCalendar(event.key)}><span><small>{dateLabel(event.at)} · {event.title}</small><strong className="reading-copy">{event.result?.headline}</strong></span><ChevronRight size={17} aria-hidden="true" /></button>)}</details>}
@@ -47,17 +50,19 @@ export default function PersonalMarketReport() {
   </section>;
 }
 
-function UpcomingConnections({ event, stocks, events, now }: { event: EconomicEvent; stocks: ReturnType<typeof uniqueGuideStocks>; events: EconomicEvent[]; now: number }) {
+const SAMPLE_NOTE = '체험용 샘플 종목으로 연결해 본 예시예요. 내 종목을 등록하면 내 기록으로 보여드려요.';
+
+function UpcomingConnections({ event, stocks, events, now, sample = false }: { event: EconomicEvent; stocks: ReturnType<typeof uniqueGuideStocks>; events: EconomicEvent[]; now: number; sample?: boolean }) {
   const topic = guideForEconomicEvent(event);
   const connections = topic ? stockGuideConnections(topic, stocks, event) : [];
   if (!connections.length) return null;
   return <div>
-    <div className={styles.personalHeading}><h4>발표 전에 내 종목에서 볼 것</h4><p>{event.title}의 결과가 나오면 이 경로와 조건을 함께 확인해요.</p></div>
+    <div className={styles.personalHeading}><h4>발표 전에 {sample ? '샘플 종목에서' : '내 종목에서'} 볼 것</h4><p>{event.title}의 결과가 나오면 이 경로와 조건을 함께 확인해요.</p>{sample && <p className="reading-copy">{SAMPLE_NOTE}</p>}</div>
     <CompanyConnections connections={connections} events={events} now={now} />
   </div>;
 }
 
-function EventReport({ event, stocks, events, now }: { event: EconomicEvent; stocks: ReturnType<typeof uniqueGuideStocks>; events: EconomicEvent[]; now: number }) {
+function EventReport({ event, stocks, events, now, sample = false }: { event: EconomicEvent; stocks: ReturnType<typeof uniqueGuideStocks>; events: EconomicEvent[]; now: number; sample?: boolean }) {
   const topic = guideForEconomicEvent(event);
   const connections = topic ? stockGuideConnections(topic, stocks, event) : [];
   const result = event.result!;
@@ -71,7 +76,7 @@ function EventReport({ event, stocks, events, now }: { event: EconomicEvent; sto
     </dl>}
     {result.note && <p className={`${styles.resultNote} reading-copy`}><ReadingText>{result.note}</ReadingText></p>}
     <p className={`${styles.meaning} reading-copy`}><ReadingText>{result.meaning || ECON_EXPLAIN[event.kind].why}</ReadingText></p>
-    <div className={styles.personalHeading}><h4>내 종목에서 확인할 것</h4><p>발표가 전달될 수 있는 경로와 조건을 함께 봐요.</p></div>
+    <div className={styles.personalHeading}><h4>{sample ? '샘플 종목에서' : '내 종목에서'} 확인할 것</h4><p>발표가 전달될 수 있는 경로와 조건을 함께 봐요.</p>{sample && connections.length > 0 && <p className="reading-copy">{SAMPLE_NOTE}</p>}</div>
     {connections.length > 0 ? <CompanyConnections connections={connections} events={events} now={now} />
       : <p className={`${styles.empty} reading-copy`}>{stocks.length === 0 ? '보유·관심 종목을 추가하면 확인된 사업 근거와 연결해 볼 수 있어요. 샘플 종목은 실제 보유로 연결하지 않아요.' : '현재 등록한 종목과 이 발표의 사업 연결은 확인하지 못했어요. 회사의 수요·비용 설명을 함께 확인해주세요.'}</p>}
     <div className={styles.eventActions}>

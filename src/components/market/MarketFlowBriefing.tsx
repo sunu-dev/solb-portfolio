@@ -4,6 +4,7 @@ import { useId } from 'react';
 import type { MarketFlowBrief } from '@/lib/marketFlowEngine';
 import type { StockItem } from '@/config/constants';
 import { getStockIdentityKey } from '@/utils/stockCurrency';
+import { iGa } from '@/utils/koreanJosa';
 import styles from './MarketFlowBriefing.module.css';
 import readingUI from '../ui/ReadingUI.module.css';
 
@@ -25,8 +26,10 @@ const amount = (value: string) => {
 /** Public report + browser-only connection to holdings. No holdings are sent
  * to the market endpoint or placed in notification text/analytics here.
  */
-export default function MarketFlowBriefing({ brief, holdings, compact = false }: {
+export default function MarketFlowBriefing({ brief, holdings, compact = false, sample = false }: {
   brief: MarketFlowBrief; holdings: StockItem[]; compact?: boolean;
+  /** holdings가 실제 종목이 아니라 체험용 샘플이면 true — 문구에서 샘플 기준이라고 밝힌다. */
+  sample?: boolean;
 }) {
   const id = useId();
   const related = new Set([...brief.companies.map(item => item.symbol), ...brief.evidence.flatMap(item => item.symbols)].map(getStockIdentityKey));
@@ -75,9 +78,13 @@ export default function MarketFlowBriefing({ brief, holdings, compact = false }:
         </details>)}
         {brief.recentReleases.map(item => <p key={item.url}><a href={item.url} target="_blank" rel="noopener noreferrer">{item.title} ↗<span className="sr-only"> (새 창)</span></a> · {item.summary}</p>)}
       </section>
-      <section><h4>내 투자와 연결해서 보면</h4><p>{mine.length
-        ? `${mine.join(' · ')} 기록이 이 브리핑과 연결돼요. 시장 공통 요인과 회사별 전망을 나눠 살펴보세요. 모든 보유 종목의 하락 원인을 확인했다는 뜻은 아니에요.`
-        : '이 브리핑에 직접 연결된 보유 종목은 확인되지 않았어요. 시장 지수의 등락률을 내 종목의 수익률로 해석하지 마세요.'}</p></section>
+      <section><h4>내 투자와 연결해서 보면</h4><p>{sample
+        ? mine.length
+          ? `체험용 샘플 종목 중 ${mine.join(' · ')}${iGa(mine[mine.length - 1])} 이 브리핑과 연결돼요. 내 종목을 등록하면 내 기록으로 같은 연결을 보여드려요. 모든 보유 종목의 하락 원인을 확인했다는 뜻은 아니에요.`
+          : '체험용 샘플 종목 중에는 이 브리핑과 직접 연결된 종목이 없어요. 내 종목을 등록하면 내 기록으로 연결해 보여드려요.'
+        : mine.length
+          ? `${mine.join(' · ')} 기록이 이 브리핑과 연결돼요. 시장 공통 요인과 회사별 전망을 나눠 살펴보세요. 모든 보유 종목의 하락 원인을 확인했다는 뜻은 아니에요.`
+          : '이 브리핑에 직접 연결된 보유 종목은 확인되지 않았어요. 시장 지수의 등락률을 내 종목의 수익률로 해석하지 마세요.'}</p></section>
       <section><h4>다음에 주비와 확인할 것</h4><ul>{brief.nextChecks.map(item => <li key={item}>{item}</li>)}</ul></section>
       {brief.relatedNews.length > 0 && <section><h4>함께 확인할 보도</h4><p className={styles.note}>관련 기사예요. 본문 검증을 마친 원인 분석과는 구분해요.</p><ul>{brief.relatedNews.map(item => <li key={item.url}>
         <a href={item.url} target="_blank" rel="noopener noreferrer">{item.title} ↗<span className="sr-only"> (새 창)</span></a><small>{at(item.at)} (한국시간)</small>

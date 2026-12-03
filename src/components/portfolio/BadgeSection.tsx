@@ -5,30 +5,14 @@ import readingUI from '../ui/ReadingUI.module.css';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { AVAILABLE_BADGE_TIERS, AVAILABLE_BADGES } from '@/config/badges';
 import { checkUnlockedBadges } from '@/utils/badgeChecker';
-import type { QuoteData } from '@/config/constants';
+import { badgeHoldingProgress } from '@/utils/badgeProgress';
 
 export default function BadgeSection({ compact = false }: { compact?: boolean }) {
   const { stocks, macroData } = usePortfolioStore();
 
   const unlocked = useMemo(() => {
-    const allStocks = [...(stocks.investing || []), ...(stocks.watching || []), ...(stocks.sold || [])];
-    let profitCount = 0;
-    let allProfit = allStocks.length > 0;
-    let targetHit = false;
-
-    (stocks.investing || []).forEach(s => {
-      const q = macroData[s.symbol] as QuoteData | undefined;
-      if (q?.c && s.avgCost > 0) {
-        if (q.c > s.avgCost) profitCount++;
-        else allProfit = false;
-        if (s.targetReturn > 0) {
-          const pct = ((q.c - s.avgCost) / s.avgCost) * 100;
-          if (pct >= s.targetReturn) targetHit = true;
-        }
-      } else {
-        allProfit = false;
-      }
-    });
+    // 샘플은 빼고, 손익은 홈과 같은 규칙으로 계산한다(badgeProgress.ts).
+    const { totalStocks, profitCount, allProfit, targetHit } = badgeHoldingProgress(stocks, macroData);
 
     // streak + AI 사용횟수 localStorage에서 읽기
     let streak = 0;
@@ -42,12 +26,12 @@ export default function BadgeSection({ compact = false }: { compact?: boolean })
     } catch { /* ignore */ }
 
     return checkUnlockedBadges({
-      totalStocks: allStocks.length,
+      totalStocks,
       streak,
       aiUsageCount,
       mentorUsed: new Set(),
       profitCount,
-      allProfit: allProfit && (stocks.investing || []).length > 0,
+      allProfit,
       targetHit,
       rainLight: false,
     }).filter(badge => AVAILABLE_BADGES.some(available => available.id === badge.id));

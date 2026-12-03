@@ -3,8 +3,15 @@
 import { useMemo, useState } from 'react';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { formatDisplayAmount, resolveUsdKrw } from '@/utils/koreanNumber';
-import { STOCK_KR } from '@/config/constants';
-import { computeChapterTime, buildChapterStats, buildTodayLine, buildChapterRecap } from '@/utils/monthlyChapter';
+import {
+  computeChapterTime,
+  buildChapterStats,
+  buildTodayLine,
+  buildChapterRecap,
+  coverageNote,
+  moverLabel,
+  stockDisplayName,
+} from '@/utils/monthlyChapter';
 
 /**
  * Monthly Chapter — 30일 시즌으로 작동하는 투자 일지 척추 카드.
@@ -12,7 +19,8 @@ import { computeChapterTime, buildChapterStats, buildTodayLine, buildChapterReca
  * 전문가 회의 결론:
  * - 매일 노출되어도 hedonic adaptation 안 일어나도록 P1~P4 신선도 엔진
  * - D-카운트다운 + 진행 바 (목표 근접 효과)
- * - 누적 + 어제 대비 델타 (매일 갱신 명시)
+ * - 이번 달 가격 변화 + 어제 마감 대비 델타 (같은 계산, 매일 갱신)
+ *   숫자는 '지금 보유 수량 기준 주가 변화' 하나다. 평가손익(매수가 대비)과 섞지 않는다.
  * - 챔피언 + Streak + 주별 씬 (Phase 2)
  * - 클릭 시 풀스크린 회고 (Phase 3)
  *
@@ -35,7 +43,7 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
       stocks, macroData, rawCandles, snapshots: dailySnapshots,
     });
     if (!stats) return null;
-    const todayLine = buildTodayLine({ time, stats, snapshots: dailySnapshots });
+    const todayLine = buildTodayLine({ time, stats });
     // P1-3 — D-7 카운트다운 시점부터 회고 미리보기 자동 생성
     const recap = time.isFinalWeek ? buildChapterRecap(stats, time) : null;
     return { time, stats, todayLine, recap };
@@ -46,9 +54,10 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
 
   const usdKrw = resolveUsdKrw(macroData);
   const isGain = stats.totalAbsReturn >= 0;
+  const coverageText = coverageNote(stats.coveredCount, stats.holdingCount);
   const fmt = (krw: number) => formatDisplayAmount(krw, currency, usdKrw);
 
-  // 어제 대비 델타 (있을 때만)
+  // 어제 장 마감 대비 델타 (같은 계산·같은 종목일 때만)
   const deltaPct = stats.prevTotalPctReturn !== null
     ? stats.totalPctReturn - stats.prevTotalPctReturn
     : null;
@@ -140,12 +149,13 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
           marginBottom: 14,
           padding: '12px 14px',
           borderRadius: 12,
+          // 한국 손익 색 관례: 오르면 빨강, 내리면 파랑(테마 토큰).
           background: recap.tone === 'gain'
-            ? 'linear-gradient(135deg, rgba(22,163,74,0.06), rgba(49,130,246,0.04))'
+            ? 'var(--color-gain-bg, rgba(239,68,82,0.06))'
             : recap.tone === 'loss'
-              ? 'linear-gradient(135deg, rgba(239,68,82,0.04), rgba(255,149,0,0.06))'
+              ? 'var(--color-loss-bg, rgba(49,130,246,0.06))'
               : 'var(--bg-subtle, #F8F9FA)',
-          border: '1px solid rgba(49,130,246,0.12)',
+          border: '1px solid var(--border-light, #F2F4F6)',
           display: 'flex', flexDirection: 'column', gap: 8,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -161,14 +171,17 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
               </li>
             ))}
           </ul>
-          <div style={{ fontSize: 10, color: '#B0B8C1', marginTop: 2 }}>
+          <div style={{ fontSize: 10, color: 'var(--text-tertiary, #B0B8C1)', marginTop: 2 }}>
             {time.daysRemaining === 0 ? '오늘이 챕터 마지막 날 — 회고를 마무리해보세요' : `${time.daysRemaining}일 후 챕터가 마감돼요`}
           </div>
         </div>
       )}
 
-      {/* 누적 손익 큰 숫자 + 어제 대비 델타 */}
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+      {/* 이번 달 가격 변화 — 무엇을 잰 숫자인지 먼저 밝힌다 */}
+      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary, #4E5968)', marginBottom: 4, wordBreak: 'keep-all' }}>
+        {time.monthLabel} 주가 변화 · {stats.sample ? '샘플 종목 수량 기준' : '지금 보유 수량 기준'}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: coverageText ? 4 : 12 }}>
         <span className="tabular-nums" style={{
           fontSize: 32, fontWeight: 800,
           color: isGain ? 'var(--color-gain, #EF4452)' : 'var(--color-loss, #3182F6)',
@@ -190,10 +203,15 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
             color: 'var(--text-tertiary, #B0B8C1)',
             fontFamily: "'SF Mono', monospace",
           }}>
-            {deltaPct >= 0 ? '↑' : '↓'} 어제 {deltaPct >= 0 ? '+' : ''}{deltaPct.toFixed(2)}%p
+            {deltaPct >= 0 ? '↑' : '↓'} 어제 마감보다 {deltaPct >= 0 ? '+' : ''}{deltaPct.toFixed(2)}%p
           </span>
         )}
       </div>
+      {coverageText && (
+        <div style={{ fontSize: 11, color: 'var(--text-tertiary, #B0B8C1)', marginBottom: 12 }}>
+          {coverageText} · 시세 기록이 있는 종목만 계산했어요
+        </div>
+      )}
 
       {/* 오늘의 한 줄 — P1~P4 신선도 엔진 */}
       <div style={{
@@ -241,16 +259,16 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
             <span style={{ fontSize: 16 }}>🏆</span>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ fontSize: 10, color: 'var(--text-tertiary, #B0B8C1)', fontWeight: 600 }}>
-                보유 수익률이 가장 높은 종목
+                이번 달 {moverLabel(stats.champion.pctReturn)}
               </div>
-              <div style={{
-                fontSize: 12, fontWeight: 700, fontFamily: "'SF Mono', monospace",
+              <div className="tabular-nums" style={{
+                fontSize: 12, fontWeight: 700,
                 color: stats.champion.pctReturn >= 0
                   ? 'var(--color-gain, #EF4452)'
                   : 'var(--color-loss, #3182F6)',
                 whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
               }}>
-                {STOCK_KR[stats.champion.symbol] || stats.champion.symbol} {stats.champion.pctReturn >= 0 ? '+' : ''}{stats.champion.pctReturn.toFixed(1)}%
+                {stockDisplayName(stats.champion.symbol)} {stats.champion.pctReturn >= 0 ? '+' : ''}{stats.champion.pctReturn.toFixed(1)}%
               </div>
             </div>
           </div>

@@ -206,7 +206,7 @@ export default function PortfolioTreemap({ stocks, macroData, currency, variant 
           <div className={styles.guideStep}>
             <div className={styles.colorExample} aria-hidden="true"><span>−</span><span>0</span><span>+</span><span>?</span></div>
             <h3>색은 방향, 숫자는 수익률</h3>
-            <p>빨강은 하락, 초록은 상승, 회색은 보합이에요. 빗금은 수익률 미확인이에요.</p>
+            <p>빨강은 상승, 파랑은 하락, 회색은 보합이에요. 빗금은 수익률 미확인이에요.</p>
           </div>
           <div className={styles.guideStep}>
             <div className={styles.tapExample} aria-hidden="true"><span>종목<small>+2.5%</small></span><ArrowUpRight size={20} /><div>투자 비중<strong>평가금액</strong></div></div>

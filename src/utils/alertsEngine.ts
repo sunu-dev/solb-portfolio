@@ -11,7 +11,7 @@ import { STOCK_KR } from '@/config/constants';
 import { calcSMA, calcRSI, detectCross, calcBollingerBands, calcMACD } from '@/utils/technical';
 import { computeVolBaseline, computeZScore } from '@/utils/volatility';
 import { validateAlertMessage } from '@/utils/alertCompliance';
-import { iGa } from '@/utils/koreanJosa';
+import { euroRo, iGa, withIGa } from '@/utils/koreanJosa';
 import { isSingleStockLeverage } from '@/utils/leverageGuard';
 import { ALERT_POLICY, DEFAULT_ALERT_POLICY, type AlertChannel, type AlertCategory } from '@/config/alertPolicy';
 import { getStockCurrency } from '@/utils/stockCurrency';
@@ -126,7 +126,8 @@ export function checkAllAlerts(
       alerts.push(makeAlert(
         stock.symbol, 'stoploss-hit', 'urgent', 1,
         `${name} 손절가 도달!`,
-        `현재가 ${fmtPrice(price)}이 손절가 ${fmtPrice(stock.stopLoss)}에 도달했어요. 즉시 확인해주세요.`
+        // 직접 정한 기준에 닿았다는 사실만 알린다. 서두르게 하거나 팔라고 하지 않는다.
+        `현재가 ${withIGa(fmtPrice(price))} 직접 정한 손절가 ${fmtPrice(stock.stopLoss)}에 닿았어요.`
       ));
     }
     // 2. Stop-loss approaching
@@ -134,7 +135,7 @@ export function checkAllAlerts(
       alerts.push(makeAlert(
         stock.symbol, 'stoploss-near', 'risk', 2,
         `${name} 손절가 근접`,
-        `현재가 ${fmtPrice(price)}이 손절가 ${fmtPrice(stock.stopLoss)}에 가까워지고 있어요.`
+        `현재가 ${withIGa(fmtPrice(price))} 손절가 ${fmtPrice(stock.stopLoss)}에 가까워지고 있어요.`
       ));
     }
 
@@ -143,7 +144,7 @@ export function checkAllAlerts(
       alerts.push(makeAlert(
         stock.symbol, 'target-hit', 'celebrate', 1,
         `${name} 목표가 달성!`,
-        `현재가 ${fmtPrice(price)}이 목표 매도가 ${fmtPrice(stock.targetSell)}에 도달했어요!`
+        `현재가 ${withIGa(fmtPrice(price))} 목표 매도가 ${fmtPrice(stock.targetSell)}에 도달했어요!`
       ));
     }
     // 4. Target price approaching
@@ -151,7 +152,7 @@ export function checkAllAlerts(
       alerts.push(makeAlert(
         stock.symbol, 'target-near', 'opportunity', 3,
         `${name} 목표가 근접`,
-        `현재가 ${fmtPrice(price)}이 목표 매도가 ${fmtPrice(stock.targetSell)}의 95%에 도달했어요.`
+        `현재가 ${withIGa(fmtPrice(price))} 목표 매도가 ${fmtPrice(stock.targetSell)}의 95%에 도달했어요.`
       ));
     }
 
@@ -161,7 +162,7 @@ export function checkAllAlerts(
       alerts.push(makeAlert(
         stock.symbol, 'below-avgcost', 'risk', 3,
         `${name} 평단가 하회`,
-        `현재가 ${fmtPrice(price)}가 평단가 ${fmtPrice(stock.avgCost)}보다 낮아요 (${lossPct}%).`
+        `현재가 ${withIGa(fmtPrice(price))} 평단가 ${fmtPrice(stock.avgCost)}보다 낮아요 (${lossPct}%).`
       ));
     }
 
@@ -170,7 +171,7 @@ export function checkAllAlerts(
       alerts.push(makeAlert(
         stock.symbol, 'buy-zone', 'opportunity', 2,
         `${name} 관심 가격 도달`,
-        `현재가 ${fmtPrice(price)}이 설정 가격 ${fmtPrice(stock.buyBelow)} 이하예요.`
+        `현재가 ${withIGa(fmtPrice(price))} 설정 가격 ${fmtPrice(stock.buyBelow)} 이하예요.`
       ));
     }
 
@@ -202,7 +203,7 @@ export function checkAllAlerts(
         alerts.push(makeAlert(
           stock.symbol, 'near-52w-low', 'risk', 3,
           `${name} 52주 최저가 근접`,
-          `현재가 ${fmtQuote(q.c)}이 52주 최저가 ${fmtQuote(low52)}에 가까워요.`
+          `현재가 ${withIGa(fmtQuote(q.c))} 52주 최저가 ${fmtQuote(low52)}에 가까워요. 이후 방향은 알 수 없어요.`
         ));
       }
     }
@@ -214,7 +215,7 @@ export function checkAllAlerts(
         alerts.push(makeAlert(
           stock.symbol, 'near-52w-high', 'insight', 4,
           `${name} 52주 최고가 근접`,
-          `현재가 ${fmtQuote(q.c)}이 52주 최고가 ${fmtQuote(high52)}에 가까워요.`
+          `현재가 ${withIGa(fmtQuote(q.c))} 52주 최고가 ${fmtQuote(high52)}에 가까워요. 이후 방향은 알 수 없어요.`
         ));
       }
     }
@@ -274,8 +275,8 @@ export function checkAllAlerts(
     if (cross === 'golden') {
       alerts.push(makeAlert(
         stock.symbol, 'golden-cross', 'insight', 3,
-        `${name} 평균 가격이 위로 교차했어요`,
-        `단기 평균(5일)이 장기 평균(20일)을 넘었어요. 상승 방향으로 바뀌는 신호일 수 있어요.`
+        `${name} 최근 5일 평균 가격이 20일 평균보다 높아졌어요`,
+        `짧은 기간 평균이 긴 기간 평균을 넘어섰어요(골든크로스). 지나간 가격으로 그린 모양이라 이후에 오를지 내릴지는 알 수 없어요.`
       ));
     }
 
@@ -283,8 +284,8 @@ export function checkAllAlerts(
     if (cross === 'death') {
       alerts.push(makeAlert(
         stock.symbol, 'death-cross', 'risk', 3,
-        `${name} 평균 가격이 아래로 교차했어요`,
-        `단기 평균(5일)이 장기 평균(20일)을 내려갔어요. 하락 방향으로 바뀌는 신호일 수 있어요.`
+        `${name} 최근 5일 평균 가격이 20일 평균보다 낮아졌어요`,
+        `짧은 기간 평균이 긴 기간 평균 아래로 내려갔어요(데드크로스). 지나간 가격으로 그린 모양이라 이후에 오를지 내릴지는 알 수 없어요.`
       ));
     }
 
@@ -297,8 +298,8 @@ export function checkAllAlerts(
       if (rsiVal < 30) {
         alerts.push(makeAlert(
           stock.symbol, 'rsi-oversold', 'insight', 3,
-          `${name} RSI ${rsiVal.toFixed(0)} — 많이 떨어진 상태`,
-          `RSI가 30 이하로 많이 떨어진 구간이에요. 과매도 구간에 해당해요.`
+          `${name} 최근 내린 폭이 오른 폭보다 훨씬 커요 (RSI ${rsiVal.toFixed(0)})`,
+          `최근 14거래일의 오른 폭과 내린 폭을 비교한 RSI가 30보다 낮아요. 이 숫자만으로 이후 방향은 알 수 없고, 낮은 채로 더 내려가기도 해요.`
         ));
       }
 
@@ -306,8 +307,8 @@ export function checkAllAlerts(
       if (rsiVal > 70) {
         alerts.push(makeAlert(
           stock.symbol, 'rsi-overbought', 'risk', 4,
-          `${name} RSI ${rsiVal.toFixed(0)} — 많이 오른 상태`,
-          `RSI가 70 이상으로 많이 오른 구간이에요. 단기 조정 가능성이 있어요.`
+          `${name} 최근 오른 폭이 내린 폭보다 훨씬 커요 (RSI ${rsiVal.toFixed(0)})`,
+          `최근 14거래일의 오른 폭과 내린 폭을 비교한 RSI가 70보다 높아요. 이 숫자만으로 이후 방향은 알 수 없고, 높은 채로 더 오르기도 해요.`
         ));
       }
     }
@@ -321,8 +322,8 @@ export function checkAllAlerts(
       if (price <= lastBB.lower) {
         alerts.push(makeAlert(
           stock.symbol, 'bb-lower', 'insight', 4,
-          `${name} 가격이 평소 범위 아래로 내려갔어요`,
-          `가격이 평소 움직이는 범위(하단 ${fmtPrice(lastBB.lower)})를 벗어났어요.`
+          `${name} 가격이 최근 20일의 평소 범위 아래로 내려갔어요`,
+          `최근 20일 평균에서 평소 흔들림의 2배만큼 내려 그은 선(볼린저밴드 하단 ${fmtPrice(lastBB.lower)})보다 낮아요. 범위를 벗어났다는 사실만으로 이후 방향은 알 수 없어요.`
         ));
       }
 
@@ -330,8 +331,8 @@ export function checkAllAlerts(
       if (price >= lastBB.upper) {
         alerts.push(makeAlert(
           stock.symbol, 'bb-upper', 'risk', 4,
-          `${name} 가격이 평소 범위 위로 올라갔어요`,
-          `가격이 평소 움직이는 범위(상단 ${fmtPrice(lastBB.upper)})를 벗어났어요. 과열 구간일 수 있어요.`
+          `${name} 가격이 최근 20일의 평소 범위 위로 올라갔어요`,
+          `최근 20일 평균에서 평소 흔들림의 2배만큼 올려 그은 선(볼린저밴드 상단 ${fmtPrice(lastBB.upper)})보다 높아요. 범위를 벗어났다는 사실만으로 이후 방향은 알 수 없어요.`
         ));
       }
     }
@@ -348,8 +349,8 @@ export function checkAllAlerts(
         if (prevHist < 0 && lastHist >= 0) {
           alerts.push(makeAlert(
             stock.symbol, 'macd-bull', 'insight', 3,
-            `${name} 상승 힘이 세지는 신호 (MACD 상향 교차)`,
-            `MACD가 시그널선을 상향 돌파했어요. 상승 모멘텀이 강해지고 있어요.`
+            `${name} 두 가격 평균의 차이가 위쪽으로 돌아섰어요 (MACD)`,
+            `짧은 평균과 긴 평균의 차이(MACD)가 그 차이를 다시 평균 낸 선을 위로 넘었어요. 지나간 가격으로 계산한 변화라 이후에 오를지 내릴지는 알 수 없어요.`
           ));
         }
 
@@ -357,8 +358,8 @@ export function checkAllAlerts(
         if (prevHist > 0 && lastHist <= 0) {
           alerts.push(makeAlert(
             stock.symbol, 'macd-bear', 'risk', 3,
-            `${name} 하락 힘이 세지는 신호 (MACD 하향 교차)`,
-            `MACD가 시그널선을 하향 돌파했어요. 하락 모멘텀이 강해지고 있어요.`
+            `${name} 두 가격 평균의 차이가 아래쪽으로 돌아섰어요 (MACD)`,
+            `짧은 평균과 긴 평균의 차이(MACD)가 그 차이를 다시 평균 낸 선 아래로 내려갔어요. 지나간 가격으로 계산한 변화라 이후에 오를지 내릴지는 알 수 없어요.`
           ));
         }
       }
@@ -386,7 +387,7 @@ export function checkAllAlerts(
       alerts.push(makeAlert(
         'PORTFOLIO', 'portfolio-down', 'risk', 1,
         `포트폴리오 ${totalPLPct.toFixed(1)}% 하락`,
-        `전체 포트폴리오가 10% 이상 손실 중이에요. 리밸런싱을 검토하세요.`
+        `전체 평가금액이 투자 원금보다 10% 넘게 낮아요. 시장 전체가 함께 내렸는지, 일부 종목에서 손실이 컸는지 나눠 볼 수 있어요.`
       ));
     }
   }
@@ -421,7 +422,7 @@ export function checkAllAlerts(
       alerts.push(makeAlert(
         stock.symbol, 'target-profit-usd', 'celebrate', 2,
         `${name} 목표 수익금 달성!`,
-        `현재 수익 $${plUSD.toFixed(0)}로 목표($${stock.targetProfitUSD})를 달성했어요!`
+        `현재 수익 $${plUSD.toFixed(0)}${euroRo(plUSD.toFixed(0))} 목표($${stock.targetProfitUSD})를 달성했어요!`
       ));
     }
 
@@ -433,7 +434,7 @@ export function checkAllAlerts(
         alerts.push(makeAlert(
           stock.symbol, 'target-profit-krw', 'celebrate', 2,
           `${name} 목표 수익금 달성!`,
-          `현재 수익 ${formatKrw(plKRW)}으로 목표(${formatKrw(stock.targetProfitKRW ?? 0)})를 달성했어요!`
+          `현재 수익 ${formatKrw(plKRW)}${euroRo(formatKrw(plKRW))} 목표(${formatKrw(stock.targetProfitKRW ?? 0)})를 달성했어요!`
         ));
       }
     }
@@ -493,43 +494,43 @@ function checkCompositeAlerts(symbol: string, quote: QuoteData, candle: CandleRa
   const cross = detectCross(calcSMA(closes, 5), sma20);
   const name = kr(symbol);
 
-  // 1. RSI 과매도 + 볼린저 하단 + 거래량 증가 = 강한 반등 신호
+  // 1. RSI 30 미만 + 볼린저 하단 근처 + 거래량 증가 (관찰만 알린다. 같은 가격에서 나온 지표라 겹쳐도 예측력이 늘지 않는다)
   if (rsiVal < 30 && lastBB && price <= lastBB.lower * 1.02 && volRatio > 1.3) {
     alerts.push(makeAlert(symbol, 'composite-strong-bounce', 'insight', 2,
-      `${name} 여러 지표가 동시에 변하고 있어요`,
-      `RSI ${rsiVal.toFixed(0)}(과매도 구간) + 볼린저 하단 근접 + 거래량 ${(volRatio * 100).toFixed(0)}% — 주요 지표를 함께 확인해보세요.`));
+      `${name} 많이 내린 뒤 거래량이 늘었어요`,
+      `최근 내린 폭이 큰 상태(RSI ${rsiVal.toFixed(0)})에서 볼린저밴드 하단 근처에 있고, 거래량은 평소의 ${(volRatio * 100).toFixed(0)}%예요. 모두 같은 가격 기록에서 나온 지표라 여러 개가 겹쳐도 이후 방향을 더 알려주지는 않아요.`));
   }
 
-  // 2. 골든크로스 + MACD 상향 + 거래량 증가 = 강한 상승 전환
+  // 2. 골든크로스 + MACD 위로 교차 + 거래량 증가
   if (cross === 'golden' && macdLast > sigLast && volRatio > 1.3) {
     alerts.push(makeAlert(symbol, 'composite-strong-uptrend', 'insight', 2,
-      `${name} 상승 방향 지표 동시 변화`,
-      `골든크로스 + MACD 상향 교차 + 거래량 증가 — 여러 지표가 상승 방향으로 전환되고 있어요.`));
+      `${name} 평균 가격 지표 두 개가 함께 위로 바뀌고 거래량이 늘었어요`,
+      `5일 평균이 20일 평균을 넘었고(골든크로스) MACD도 위로 교차했어요. 거래량은 평소보다 많아요. 모두 지나간 가격으로 계산해서, 겹쳐도 이후 방향은 알 수 없어요.`));
   }
 
-  // 3. RSI 과매수 + 볼린저 상단 + 거래량 감소 = 조정 가능성
+  // 3. RSI 70 초과 + 볼린저 상단 근처 + 거래량 감소
   if (rsiVal > 70 && lastBB && price >= lastBB.upper * 0.98 && volRatio < 0.7) {
     alerts.push(makeAlert(symbol, 'composite-overheated', 'risk', 2,
-      `${name} 과열 + 관심 감소 주의`,
-      `RSI ${rsiVal.toFixed(0)}(과매수) + 볼린저 상단 + 거래량 감소 — 조정이 올 수 있어요.`));
+      `${name} 많이 오른 뒤 거래량이 줄었어요`,
+      `최근 오른 폭이 큰 상태(RSI ${rsiVal.toFixed(0)})에서 볼린저밴드 상단 근처에 있고, 거래량은 평소보다 적어요. 이 조합만으로 이후 방향은 알 수 없어요.`));
   }
 
-  // 4. 데드크로스 + MACD 하향 + 거래량 증가 = 강한 하락 전환
+  // 4. 데드크로스 + MACD 아래로 교차 + 거래량 증가
   if (cross === 'death' && macdLast < sigLast && volRatio > 1.3) {
     alerts.push(makeAlert(symbol, 'composite-strong-downtrend', 'risk', 2,
-      `${name} 하락 방향 지표 동시 변화`,
-      `데드크로스 + MACD 하향 교차 + 거래량 증가 — 여러 지표가 하락 방향으로 전환되고 있어요.`));
+      `${name} 평균 가격 지표 두 개가 함께 아래로 바뀌고 거래량이 늘었어요`,
+      `5일 평균이 20일 평균 아래로 내려갔고(데드크로스) MACD도 아래로 교차했어요. 거래량은 평소보다 많아요. 모두 지나간 가격으로 계산해서, 겹쳐도 이후 방향은 알 수 없어요.`));
   }
 
-  // 5. 횡보 + 볼린저 밴드 수축 = 큰 움직임 예고
+  // 5. 볼린저밴드 폭 축소 + RSI 중간 (흔들림이 줄었다는 관찰. 앞으로의 움직임을 예고하지 않는다)
   if (lastBB) {
     const bbWidth = (lastBB.upper - lastBB.lower) / lastBB.middle;
     const prevBB = bb.length > 20 ? bb[bb.length - 20] : null;
     const prevWidth = prevBB ? (prevBB.upper - prevBB.lower) / prevBB.middle : bbWidth;
     if (bbWidth < prevWidth * 0.6 && rsiVal > 40 && rsiVal < 60) {
       alerts.push(makeAlert(symbol, 'composite-squeeze', 'insight', 3,
-        `${name} 변동성이 줄어들고 있어요`,
-        `볼린저 밴드가 좁아지고 RSI가 중립이에요. 향후 변동폭이 커질 수 있어요.`));
+        `${name} 최근 가격의 흔들림이 줄었어요`,
+        `볼린저밴드 폭이 20거래일 전보다 좁아졌고 RSI는 중간(40~60)이에요. 흔들림이 줄었다는 관찰일 뿐, 앞으로 크게 움직일지와 그 방향은 알 수 없어요.`));
     }
   }
 }

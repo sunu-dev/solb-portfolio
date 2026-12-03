@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useMemo, memo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import type { MacroEntry } from '@/config/constants';
-import { getMarketStatus } from '@/utils/marketStatus';
+import { getMarketStatus, usSessionRows } from '@/utils/marketStatus';
 import { useNow } from '@/hooks/useNow';
 import { isTodayHoliday, getUpcomingHolidaysForMarket } from '@/config/marketHolidays';
 import type { MacroIndicatorsResponse } from '@/app/api/macro-indicators/route';
@@ -189,7 +189,7 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
   );
 });
 
-function MarketPopover({ market, ms, onClose }: { market: MarketKey; ms: ReturnType<typeof getMarketStatus>; onClose: () => void }) {
+function MarketPopover({ market, ms, now, onClose }: { market: MarketKey; ms: ReturnType<typeof getMarketStatus>; now: number; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -201,6 +201,8 @@ function MarketPopover({ market, ms, onClose }: { market: MarketKey; ms: ReturnT
 
   const isKR = market === 'KR';
   const status = isKR ? ms.kr : ms.us;
+  // 미국 장 시간은 한국 시간을 먼저 보여준다(서머타임에 따라 한 시간 달라진다).
+  const us = usSessionRows(new Date(now));
 
   const sessions = isKR ? [
     { label: '동시호가', time: '08:30 – 09:00', note: '매수·매도 주문 접수' },
@@ -208,11 +210,7 @@ function MarketPopover({ market, ms, onClose }: { market: MarketKey; ms: ReturnT
     { label: '종가단일가', time: '15:20 – 15:30', note: '종가 결정' },
     { label: '시간외 종가', time: '15:40 – 16:00', note: '당일 종가로 거래' },
     { label: '시간외 단일가', time: '16:00 – 18:00', note: '10분 단위 단일가 거래' },
-  ] : [
-    { label: '프리마켓', time: '04:00 – 09:30 ET', note: '미국 동부시간 · 증권사별 지원 상이' },
-    { label: '정규장', time: '09:30 – 16:00 ET', note: '미국 동부시간 · 조기 종료일 제외' },
-    { label: '애프터마켓', time: '16:00 – 20:00 ET', note: '미국 동부시간 · 조기 종료일 제외' },
-  ];
+  ] : us.rows;
 
   return (
     <div ref={ref} style={{
@@ -300,8 +298,9 @@ function MarketPopover({ market, ms, onClose }: { market: MarketKey; ms: ReturnT
         ))}
       </div>
       {!isKR && (
-        <div style={{ fontSize: 10, color: 'var(--text-tertiary, #707A87)', borderTop: '1px solid var(--border-light, #F2F4F6)', paddingTop: 8, marginTop: 4 }}>
-          상태 배지는 정규장 기준이며, 휴장·조기 종료일에는 일정이 달라요.
+        <div style={{ fontSize: 10, lineHeight: 1.6, color: 'var(--text-tertiary, #707A87)', borderTop: '1px solid var(--border-light, #F2F4F6)', paddingTop: 8, marginTop: 4, maxWidth: 280, wordBreak: 'keep-all' }}>
+          {us.earlyClose && <div style={{ marginBottom: 4, fontWeight: 600, color: 'var(--text-primary, #191F28)' }}>{us.earlyClose}</div>}
+          시간은 한국 시간이에요. 현지는 미국 동부 시간이고, 서머타임에는 한 시간 빨라져요. 상태 배지는 정규장 기준이며 휴장·조기 종료일에는 일정이 달라요.
         </div>
       )}
     </div>
@@ -440,7 +439,7 @@ export default function MarketSummary() {
             <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: krHoliday ? '#8B95A1' : ms.kr.color }} />
             <span style={{ color: 'var(--text-primary, #191F28)', fontWeight: 600 }}>국내장</span>
             <span className="market-status-next" style={{ color: 'var(--text-tertiary, #B0B8C1)' }}>
-              {krHoliday ? '휴장' : ms.kr.nextEvent}
+              {krHoliday ? '휴장' : ms.kr.statusText}
             </span>
           </button>
           <div style={{ width: '1px', height: '10px', background: 'var(--border-light, #F2F4F6)' }} />
@@ -452,14 +451,14 @@ export default function MarketSummary() {
             <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: usHoliday ? '#8B95A1' : ms.us.color }} />
             <span style={{ color: 'var(--text-primary, #191F28)', fontWeight: 600 }}>미장</span>
             <span className="market-status-next" style={{ color: 'var(--text-tertiary, #B0B8C1)' }}>
-              {usHoliday ? '휴장' : isUSPreMarket ? `프리장 · ${ms.us.nextEvent}` : ms.us.nextEvent}
+              {usHoliday ? '휴장' : isUSPreMarket ? `프리장 · ${ms.us.statusText}` : ms.us.statusText}
             </span>
           </button>
           <div className="hidden lg:flex items-center gap-1.5" style={{ color: 'var(--text-tertiary, #B0B8C1)', fontSize: '10px' }}>
             <span>15분 지연</span>
           </div>
           {activeMarket && (
-            <MarketPopover market={activeMarket} ms={ms} onClose={() => setActiveMarket(null)} />
+            <MarketPopover market={activeMarket} ms={ms} now={now} onClose={() => setActiveMarket(null)} />
           )}
         </div>
       </div>

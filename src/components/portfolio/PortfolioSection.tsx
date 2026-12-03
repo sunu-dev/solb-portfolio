@@ -47,7 +47,7 @@ import { displayMoney, holdingRowView, type Money } from '@/utils/holdingRowView
 import { SAMPLE_PORTFOLIO_STOCKS } from '@/lib/guestDemo';
 // 시장 발견(MarketMovers)·회고 6종(ShareCard·InvestmentJournal·StockPulse·PortfolioDNA·
 // ThrowbackCard·TradePatternMirror)은 AI 인사이트 탭으로 이관(IA P1-b/P2). ChapterShelf만 잔류.
-import { autoArchiveLastMonth } from '@/utils/chapterArchive';
+import { archiveChapters } from '@/utils/chapterArchive';
 const OcrImportModal = dynamic(() => import('./OcrImportModal'));
 const MonthlyWrapped = dynamic(() => import('./MonthlyWrapped'));
 const HomeEditSheet = dynamic(() => import('./HomeEditSheet'));
@@ -222,6 +222,8 @@ export default function PortfolioSection() {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [subTab, setSubTab] = useState<'stocks' | 'analysis'>('stocks');
   const [wrappedOpen, setWrappedOpen] = useState(false);
+  /** 회고 화면에 띄울 달 — null이면 이번 달, 책장에서 고르면 그 달(YYYY-MM). */
+  const [wrappedChapterId, setWrappedChapterId] = useState<string | null>(null);
   const [undoData, setUndoData] = useState<{ cat: 'investing' | 'watching' | 'sold'; stock: StockItem; timer: NodeJS.Timeout } | null>(null);
   const [showOcr, setShowOcr] = useState(false);
   const openOcr = useCallback(() => setShowOcr(true), []);
@@ -268,12 +270,13 @@ export default function PortfolioSection() {
     tryScroll(0);
   }, []);
 
-  // 챕터 자동 아카이브 — 비동기 캔들/스냅샷이 준비된 뒤 지난달 책장에 저장한다.
-  // 데이터가 추가될 때마다 재평가하되 chapterId 멱등성으로 중복 저장을 막는다.
+  // 챕터 책장 정리 — 일봉·기록이 도착할 때마다 다시 평가한다. 끝난 달은 모든 보유의 자료가 모였거나
+  // 달이 끝나고 3일이 지났을 때 저장하고, 예전 방식·일부 종목만 계산한 기록은 더 나은 자료로 다시 계산한다.
+  // 체험용 샘플은 넣지 않는다(archiveChapters가 등록한 보유·기록만 쓴다).
   useEffect(() => {
-    if (!stocks.investing?.length) return;
+    if (!stocks.investing?.length && !dailySnapshots.length) return;
     const timer = window.setTimeout(() => {
-      autoArchiveLastMonth({
+      archiveChapters({
         stocks,
         macroData,
         rawCandles,
@@ -288,6 +291,7 @@ export default function PortfolioSection() {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('openWrapped') === '1') {
+      setWrappedChapterId(null);
       setWrappedOpen(true);
       // URL 정리 — 모달 닫고 새로고침해도 다시 안 열리게
       params.delete('openWrapped');
@@ -1090,7 +1094,7 @@ export default function PortfolioSection() {
               'monthly-chapter': () => investingStocks.length > 0 ? (
                 <div>
                   <MonthlyChapter
-                    onOpenWrapped={() => setWrappedOpen(true)}
+                    onOpenWrapped={() => { setWrappedChapterId(null); setWrappedOpen(true); }}
                     onOpenPreviousChapter={() => window.dispatchEvent(new CustomEvent('solb-goto-chapter-shelf'))}
                   />
                 </div>
@@ -1180,7 +1184,7 @@ export default function PortfolioSection() {
                 {/* 챕터 책장 — 지난 달 회고 누적. 홈편집 analysis존(chapter-shelf). */}
                 {!isHidden('chapter-shelf') && (
                 <div data-slot="chapter-shelf" style={{ marginTop: 24 }}>
-                  <ChapterShelf onSelect={() => setWrappedOpen(true)} />
+                  <ChapterShelf onSelect={(chapterId) => { setWrappedChapterId(chapterId); setWrappedOpen(true); }} />
                 </div>
                 )}
               </>
@@ -1215,7 +1219,7 @@ export default function PortfolioSection() {
 
       {/* 월간 Wrapped 풀스크린 모달 — 오버레이군. 홈 편집 시 .home-stack JSX 재정렬 전제로
           비위젯 자식(모달)을 .home-stack 밖으로 분리(홈편집 설계 Phase 0). */}
-      {wrappedOpen && <MonthlyWrapped isOpen onClose={() => setWrappedOpen(false)} />}
+      {wrappedOpen && <MonthlyWrapped key={wrappedChapterId ?? 'live'} isOpen chapterId={wrappedChapterId ?? undefined} onClose={() => setWrappedOpen(false)} />}
 
       {/* 홈 화면 편집 시트 — Dashboard 히어로 '편집' 버튼으로 진입(solb-open-home-edit). */}
       {editMode && <HomeEditSheet isOpen onClose={() => setHomeEditMode(false)} onToggleWidget={handleToggleWidget} />}

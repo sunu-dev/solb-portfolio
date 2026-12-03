@@ -13,6 +13,7 @@ import { sidecarMarketNames, type MarketHolding } from '@/lib/sidecarPresentatio
 import styles from './MarketWatch.module.css';
 import readingUI from '../ui/ReadingUI.module.css';
 import MarketFlowBriefing from './MarketFlowBriefing';
+import { withSampleFallback } from '@/lib/sampleHoldings';
 import OfficialPolicyBriefing from './OfficialPolicyBriefing';
 
 const date = (at: string) => Number.isFinite(Date.parse(at)) ? new Intl.DateTimeFormat('ko-KR', {
@@ -37,7 +38,8 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
   const setSection = usePortfolioStore(state => state.setCurrentSection);
   const setAnalysisSymbol = usePortfolioStore(state => state.setAnalysisSymbol);
   // News relevance does not require knowing the purchase price, in any broker.
-  const holdings = stocks.filter(stock => !stock.demo && Number.isFinite(stock.shares) && stock.shares > 0);
+  // 실제 종목이 없고 체험 샘플만 있으면 샘플로 연결을 보여주되 '샘플 기준'이라고 밝힌다.
+  const { stocks: holdings, sample } = withSampleFallback(stocks.filter(stock => Number.isFinite(stock.shares) && stock.shares > 0));
   // The service timestamp anchors the first render until the client's minute clock starts.
   const now = Math.max(clock, data ? Date.parse(data.servedAt) : 0);
   const state = data ? watchFeedState(data, now) : 'pending';
@@ -50,7 +52,7 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
 
   return <section className={`${styles.root} ${compact ? styles.compact : ''}`} aria-labelledby={titleId} data-market-watch>
     <header className={styles.header}>
-      <div><p className={styles.eyebrow}>보유 종목이 없어도 챙겨보세요</p><h2 id={titleId}>지금 시장에서 알아둘 일</h2></div>
+      <div><p className={styles.eyebrow}>{holdings.length === 0 ? '보유 종목이 없어도 챙겨보세요' : sample ? '체험용 샘플 종목과 함께 봐요' : '내 종목과 함께 봐요'}</p><h2 id={titleId}>지금 시장에서 알아둘 일</h2></div>
       {!compact && <button type="button" className={styles.iconButton} aria-label="시장 소식 다시 불러오기" onClick={retry} disabled={loading}><RefreshCw size={17} aria-hidden="true" /></button>}
     </header>
     {!data && loading && <p className={styles.message} role="status">시장 소식과 확인된 공시를 불러오고 있어요…</p>}
@@ -61,7 +63,7 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
           : '첫 정기 관찰 결과를 준비하고 있어요.'
     }</p>}
     {(data?.briefs ?? []).filter(brief => filter === 'all' || filter === brief.market).slice(0, compact ? 1 : 2)
-      .map(brief => <MarketFlowBriefing key={brief.id} brief={brief} holdings={holdings} compact={compact} />)}
+      .map(brief => <MarketFlowBriefing key={brief.id} brief={brief} holdings={holdings} sample={sample} compact={compact} />)}
     {data?.briefs && data.briefs.length === 0 && <p className={styles.message} role="status">같은 거래일의 주요 지수 자료가 충분하지 않아 시장 전체 흐름은 아직 묶어 설명하지 못했어요. 확인된 개별 소식부터 보여드려요.</p>}
     {data && !compact && <div className={styles.filters} role="group" aria-label="시장 소식 범위">
       {filters.map(item => <button type="button" key={item.id} aria-pressed={filter === item.id}

@@ -90,7 +90,7 @@ export default function IntradayStockChart({ symbol, currency, level, analysisQu
       <summary className={readingUI.disclosure}>차트 해설과 지표 보기</summary>
       {context && <section className={styles.studyControls} aria-label="다른 관점으로 차트 보기">
         <h4>다른 관점으로 차트 보기</h4>
-        {previousClose !== undefined && <p className={styles.note}>가로 점선은 전 거래일 종가예요. 차트는 정규장에서 받은 가격만 이었어요.</p>}
+        {previousClose !== undefined && <p className={styles.note}>가로 점선은 전 거래일 종가예요. 차트에는 정규장에서 받은 가격만 그렸어요.</p>}
         <div className={styles.studyButtons}>{CHART_VIEWS.map(view => <button key={view} type="button" className={appUI.secondaryButton}
           aria-pressed={activeViews.includes(view)} disabled={!context.availableViews.includes(view)}
           onClick={() => setViews(current => current.includes(view) ? current.filter(v => v !== view) : [...current, view])}>{CHART_VIEW_LABEL[view]}</button>)}</div>

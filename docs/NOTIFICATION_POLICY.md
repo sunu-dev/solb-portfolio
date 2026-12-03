@@ -224,7 +224,7 @@
 
 - [x] 이메일 unsubscribe 링크 — RFC 8058 1-click compliant
   - `utils/unsubscribeToken.ts` — HMAC-SHA256 stateless 토큰 (DB 조회 없음)
-  - `/api/email/unsubscribe` GET (브라우저)/POST (메일 클라이언트 자동)
+  - `/api/email/unsubscribe` GET은 확인 화면만(해지 안 함) → 버튼 POST로 해지, 메일 클라이언트 1-click은 POST로 바로 해지 (2026-12-02: 미리보기·자동 열람으로 해지되던 문제 수정, 실패는 4xx/5xx)
   - sendEmail()이 `List-Unsubscribe` + `List-Unsubscribe-Post` 헤더 자동 첨부
   - 본문 푸터에 unsubscribe 링크 자동 첨부
 - [x] 월말 D-3 리마인더 이메일 백업

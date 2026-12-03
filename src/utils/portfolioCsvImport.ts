@@ -2,12 +2,14 @@ import {
   BROKER_LABELS,
   type Broker,
   type PortfolioStocks,
+  type StockNote,
 } from '@/config/constants';
 import {
   applyPortfolioReconciliation,
   clonePortfolioStocks,
   reconcilePortfolioImport,
   type ImportHoldingDraft,
+  type ImportHoldingExtra,
   type ReconciliationRow,
   type ReconciliationSummary,
 } from '@/lib/portfolioReconciliation';
@@ -31,6 +33,8 @@ export interface PortfolioCsvParseResult {
   rows: PortfolioCsvRow[];
   issues: PortfolioCsvIssue[];
   skippedSold: number;
+  /** 가져오기 전에 알려줄 점: 이 파일로 옮겨지지 않는 내용 */
+  notCarried: string[];
 }
 
 export interface PortfolioCsvReconciliationRow extends ReconciliationRow {
@@ -53,6 +57,11 @@ const HEADER_ALIASES = {
   broker: ['증권사', '계좌', 'broker'],
   shares: ['수량', '보유수량', '주식수', 'shares', 'quantity', 'qty'],
   avgCost: ['평균단가', '평균매수가', '평단가', '평단', 'avgcost', 'averagecost'],
+  currency: ['평균단가통화', '통화', 'currency'],
+  purchaseRate: ['매수시환율', '매수환율', 'purchaserate', 'fxrate'],
+  targetReturn: ['사용자설정목표수익률', '목표수익률', 'targetreturn'],
+  notes: ['메모', 'memo', 'notes'],
+  extra: ['주비데이터', 'joobidata'],
 } as const;
 
 type HeaderKey = keyof typeof HEADER_ALIASES;
@@ -173,6 +182,65 @@ function parseBroker(value: string): Broker | '' | 'invalid' {
   return BROKER_BY_NAME.get(normalized) || 'invalid';
 }
 
+function parseCurrencyCell(value: string): 'KRW' | 'USD' | null {
+  const normalized = normalizeHeader(value);
+  if (['krw', '원', '원화'].includes(normalized)) return 'KRW';
+  if (['usd', '달러', '$', '미국달러'].includes(normalized)) return 'USD';
+  return null;
+}
+
+const MAX_NOTES = 200;
+const MAX_NOTE_TEXT = 2000;
+
+function validNote(value: unknown): StockNote | null {
+  if (!value || typeof value !== 'object') return null;
+  const note = value as Partial<StockNote>;
+  if (typeof note.date !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(note.date) || note.date.length > 64) return null;
+  if (typeof note.text !== 'string' || !note.text.trim()) return null;
+  const emoji = typeof note.emoji === 'string' && note.emoji.length <= 16 ? note.emoji : '';
+  return { date: note.date, emoji, text: note.text.slice(0, MAX_NOTE_TEXT) };
+}
+
+/** 예전 CSV의 읽는 메모 열('날짜 이모지 내용 | …')을 되살린다. 형식이 다르면 내용만 오늘 날짜로 남긴다. */
+function parseReadableNotes(value: string, importedAt: string): StockNote[] {
+  if (!value.trim()) return [];
+  return value.split(' | ').flatMap((segment, index) => {
+    const trimmed = segment.trim();
+    if (!trimmed) return [];
+    const match = trimmed.match(/^(\d{4}-\d{2}-\d{2}\S*)\s+(\S*)\s+([\s\S]+)$/);
+    if (match) return [{ date: match[1], emoji: match[2].length <= 16 ? match[2] : '', text: match[3].slice(0, MAX_NOTE_TEXT) }];
+    return [{ date: `${importedAt}_csv${index}`, emoji: '', text: trimmed.slice(0, MAX_NOTE_TEXT) }];
+  }).slice(0, MAX_NOTES);
+}
+
+const positiveNumber = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+
+/** '주비데이터' 열(JSON). 알 수 없는 항목·이상한 값은 버린다. */
+function parseExtraData(value: string): { extra: ImportHoldingExtra; currency?: 'KRW' | 'USD' } | 'invalid' | null {
+  if (!value.trim()) return null;
+  let parsed: unknown;
+  try { parsed = JSON.parse(value.trim().replace(/^'/, '')); } catch { return 'invalid'; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 'invalid';
+  const raw = parsed as Record<string, unknown>;
+  const extra: ImportHoldingExtra = {};
+  for (const field of ['targetSell', 'targetProfitUSD', 'targetProfitKRW', 'stopLoss', 'stopLossPct', 'weight', 'buyBelow'] as const) {
+    const number = positiveNumber(raw[field]);
+    if (number !== undefined) extra[field] = number;
+  }
+  if (typeof raw.purchaseDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.purchaseDate)) extra.purchaseDate = raw.purchaseDate;
+  if (Array.isArray(raw.buyZones)) {
+    const zones = raw.buyZones.map(positiveNumber).filter((zone): zone is number => zone !== undefined).slice(0, 20);
+    if (zones.length) extra.buyZones = zones;
+  }
+  if (Array.isArray(raw.notes)) {
+    const notes = raw.notes.map(validNote).filter((note): note is StockNote => note !== null).slice(0, MAX_NOTES);
+    if (notes.length) extra.notes = notes;
+  }
+  const currency = raw.currency === 'KRW' || raw.currency === 'USD' ? raw.currency : undefined;
+  return { extra, currency };
+}
+
 function inferCurrency(symbol: string): 'KRW' | 'USD' {
   return /^\d{6}(?:\.(?:KS|KQ))?$/i.test(symbol) ? 'KRW' : 'USD';
 }
@@ -200,6 +268,7 @@ export function parsePortfolioImportCsv(source: string): PortfolioCsvParseResult
   const rows: PortfolioCsvRow[] = [];
   const issues: PortfolioCsvIssue[] = [];
   let skippedSold = 0;
+  const importedAt = new Date().toISOString();
 
   dataRows.forEach((row, dataIndex) => {
     const rowNumber = dataIndex + 2;
@@ -234,6 +303,38 @@ export function parsePortfolioImportCsv(source: string): PortfolioCsvParseResult
       issues.push({ rowNumber, message: '증권사를 인식하지 못했어요. 아래에서 증권사를 선택해주세요.' });
     }
 
+    // 주비가 내보낸 나머지 항목. 손상됐으면 그 열만 빼고 수량·평단은 그대로 가져온다.
+    const extraData = parseExtraData(readCell(row, indexes.extra));
+    if (extraData === 'invalid') {
+      issues.push({ rowNumber, message: '주비데이터 열을 읽지 못해 목표가·손절·메모 같은 추가 정보는 빼고 가져와요.' });
+    }
+    const extra: ImportHoldingExtra = extraData && extraData !== 'invalid' ? { ...extraData.extra } : {};
+
+    const rawRate = readCell(row, indexes.purchaseRate);
+    const purchaseRate = parseNonNegativeNumber(rawRate);
+    if (purchaseRate === 'invalid' || (typeof purchaseRate === 'number' && purchaseRate >= 100_000)) {
+      issues.push({ rowNumber, message: '매수 시 환율이 올바른 숫자가 아니어서 빼고 가져와요. 종목 수정에서 다시 입력할 수 있어요.' });
+    } else if (typeof purchaseRate === 'number' && purchaseRate > 0) {
+      extra.purchaseRate = purchaseRate;
+    }
+
+    const rawTarget = readCell(row, indexes.targetReturn);
+    const targetReturn = parseNonNegativeNumber(rawTarget);
+    if (targetReturn === 'invalid' || (typeof targetReturn === 'number' && targetReturn > 10_000)) {
+      issues.push({ rowNumber, message: '목표 수익률이 올바른 숫자가 아니어서 기본값으로 가져와요.' });
+    } else if (typeof targetReturn === 'number') {
+      extra.targetReturn = targetReturn;
+    }
+
+    if (!extra.notes) {
+      const notes = parseReadableNotes(readCell(row, indexes.notes), importedAt);
+      if (notes.length) extra.notes = notes;
+    }
+
+    const currency = parseCurrencyCell(readCell(row, indexes.currency))
+      ?? (extraData && extraData !== 'invalid' ? extraData.currency : undefined)
+      ?? inferCurrency(symbol);
+
     rows.push({
       rowNumber,
       broker: resolvedBroker,
@@ -243,7 +344,8 @@ export function parsePortfolioImportCsv(source: string): PortfolioCsvParseResult
         name: readCell(row, indexes.name) || undefined,
         shares,
         avgCost,
-        currency: inferCurrency(symbol),
+        currency,
+        ...(Object.keys(extra).length ? { extra } : {}),
       },
     });
   });
@@ -252,7 +354,24 @@ export function parsePortfolioImportCsv(source: string): PortfolioCsvParseResult
     throw new Error(issues[0]?.message || '가져올 수 있는 종목이 없어요.');
   }
 
-  return { rows, issues, skippedSold };
+  return { rows, issues, skippedSold, notCarried: notCarriedNotice(indexes, rows) };
+}
+
+/**
+ * 가져오기 전에 알려줄 점. 파일에 없는 열과 CSV가 원래 담지 않는 기록을 구분해 말한다.
+ */
+function notCarriedNotice(indexes: Partial<Record<HeaderKey, number>>, rows: PortfolioCsvRow[]): string[] {
+  const notes: string[] = [];
+  const hasUs = rows.some(row => row.draft.currency === 'USD' && !/^\d{6}/.test(row.draft.symbol));
+  if (indexes.purchaseRate == null && hasUs) {
+    notes.push('파일에 매수 시 환율 열이 없어요. 미국 종목의 원화 손익은 종목 수정에서 매수 환율을 넣어야 계산돼요.');
+  }
+  if (indexes.targetReturn == null) notes.push('파일에 목표 수익률 열이 없어 새 종목은 기본값(10%)으로 들어가요.');
+  if (indexes.extra == null && indexes.notes == null) notes.push('메모·목표가·손절가는 이 파일에 없어 옮겨지지 않아요.');
+  else if (indexes.extra == null) notes.push('목표가·손절가·관심 매수가는 이 파일에 없어 옮겨지지 않아요. 메모는 내용만 옮겨져요.');
+  notes.push('이미 있는 종목은 수량·평균단가만 바꾸고, 환율·목표·메모는 그대로 둬요.');
+  notes.push('정리(매도 완료) 종목, 일별 기록, 대화·알림 설정은 CSV로 옮겨지지 않아요. 전체를 옮기려면 JSON 백업을 써주세요.');
+  return notes;
 }
 
 interface ResolvedCsvContext {

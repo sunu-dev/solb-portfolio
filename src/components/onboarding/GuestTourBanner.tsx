@@ -43,6 +43,20 @@ export default function GuestTourBanner() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  // 소개 페이지의 '샘플로 둘러보기'(/?sample=1)는 한 번에 체험을 시작한다(예전에는 홈에서 한 번 더 눌러야 했다).
+  // 새로고침·뒤로가기로 다시 시작하지 않게 주소에서 바로 지운다.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('sample') !== '1') return;
+    url.searchParams.delete('sample');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    if (usePortfolioStore.getState().stocks.investing.some(st => st.demo)) return;
+    logTourEvent('demo_started', { from: 'about' });
+    usePortfolioStore.getState().loadGuestDemo();
+    logTourEvent('demo_sample_loaded');
+    window.dispatchEvent(new CustomEvent('solb-tour-run', { detail: { chapter: 'home' } }));
+  }, []);
+
   if (!checked) return null;
   // 체험 모드 중엔 디스미스와 무관하게 항상 표시(데모 상태 명시). 아니면 디스미스 전까지 진입 배너.
   if (!demoActive && dismissed) return null;

@@ -80,7 +80,7 @@ export default function AboutPage() {
             <p className={styles.heroDescription}>가격은 알겠는데, 무슨 뜻인지 모르겠다면.<br className={styles.desktopBreak} /> 내 종목의 변화와 시장 소식을 함께 살펴보고,<br className={styles.desktopBreak} /> 이해하는 데 필요한 설명을 만나보세요.</p>
             <div className={styles.actions}>
               <Link href="/?view=insights" className={styles.primary}>주비 리포트 보기 <ArrowRight size={19} aria-hidden="true" /></Link>
-              <Link href="/" className={styles.secondary}>샘플로 둘러보기</Link>
+              <Link href="/?sample=1" className={styles.secondary}>샘플로 둘러보기</Link>
             </div>
             <p className={styles.actionNote}>로그인 전에 둘러볼 수 있어요.</p>
           </div>
@@ -146,7 +146,7 @@ export default function AboutPage() {
               <li><Check size={18} aria-hidden="true" /> 보유·관심 종목과 손익을 한눈에</li>
               <li><Check size={18} aria-hidden="true" /> 관련 뉴스와 종목 상세로 자연스럽게</li>
             </ul>
-            <Link href="/" className={styles.textLink}>내 주식 화면 둘러보기 <ArrowRight size={18} aria-hidden="true" /></Link>
+            <Link href="/?sample=1" className={styles.textLink}>내 주식 화면 둘러보기 <ArrowRight size={18} aria-hidden="true" /></Link>
           </div>
           <figure className={styles.portfolioVisual}>
             <div className={styles.portfolioPreview}>

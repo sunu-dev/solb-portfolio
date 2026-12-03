@@ -23,7 +23,8 @@ export default function PortfolioEmptyState({ title, suggestions, onSearch, onSt
   return <section className={styles.empty} aria-label="내 투자 시작하기">
     <header className={styles.intro}>
       <div><h1>{onReport ? '내 투자' : title}</h1>
-        <p className={styles.eyebrow}>{onReport ? '종목을 추가하면 시세와 소식을 함께 볼 수 있어요.' : '관심 있는 회사와 보유 종목을 모아보세요.'}</p>
+        {/* 첫 화면에서 주비가 무엇을 해주는지 말한다(2026-12-02 초보자 점검: '종목 모아보기'로만 보였다). */}
+        <p className={styles.eyebrow}>{onReport ? '시장의 변화가 내 종목에 어떻게 닿는지 쉬운 말로 챙겨드려요.' : '관심 있는 회사와 보유 종목을 모아보세요.'}</p>
       </div>
       {onReport && <PortfolioTools />}
     </header>
@@ -34,7 +35,7 @@ export default function PortfolioEmptyState({ title, suggestions, onSearch, onSt
       <h2>{onReport ? <>보유한 종목부터{/* keep-br: tagline */}<br />한곳에 모아보세요</> : title}</h2>
       <p>{onImport
         ? '토스·키움 같은 증권앱의 보유 종목 화면을 캡처해 올리면 종목과 수량을 한 번에 읽어요. 직접 등록해도 괜찮아요.'
-        : '시세와 내 수익, 관련 소식을 한눈에. 관심 있는 종목만 등록해도 괜찮아요.'}</p>
+        : '증권사가 여러 곳이어도 한곳에 모아, 오르고 내린 날 무슨 일이 있었는지 함께 살펴봐요. 관심 있는 종목만 등록해도 괜찮아요.'}</p>
       <div className={styles.startBottom}>
         {/* 캡처 가져오기가 켜져 있으면 그게 첫 입구다(2026-12-02). 직접 입력보다 시작이 빠르다. */}
         <div className={styles.startActions}>

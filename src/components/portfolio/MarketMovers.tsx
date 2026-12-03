@@ -8,22 +8,16 @@ import { isSingleStockLeverage } from '@/utils/leverageGuard';
 import { changeColor, signedChange } from '@/utils/stockTrendPresentation';
 import { formatNativeAmount } from '@/utils/koreanNumber';
 import WatchToggle from '@/components/common/WatchToggle';
+import type { MoversResp } from '@/lib/marketMovers';
 import styles from './MarketMovers.module.css';
 
-interface MoverItem {
-  symbol: string;
-  krName: string;
-  market: 'US' | 'KR';
-  currentPrice: number | null;
-  todayChange: number | null;
-  todayChangePct: number | null;
-}
-interface MoversResp {
-  ok: boolean;
-  ranAt: string;
-  cached: boolean;
-  us: { gainers: MoverItem[]; losers: MoverItem[] };
-  kr: { gainers: MoverItem[]; losers: MoverItem[] };
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+/** 2026-12-01 → '12월 1일(화)'. 형식이 다르면 null. */
+export function sessionDayLabel(date: unknown): string | null {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const day = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(day.getTime())) return null;
+  return `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일(${WEEKDAYS[day.getUTCDay()]})`;
 }
 
 export default function MarketMovers() {
@@ -59,6 +53,9 @@ export default function MarketMovers() {
     .filter(item => item && typeof item.symbol === 'string' && typeof item.krName === 'string'
       && !isSingleStockLeverage(item.symbol, item.krName));
   const retryLoad = () => { setLoading(true); setError(''); setRetry(value => value + 1); };
+  const marketName = market === 'KR' ? '한국' : '미국';
+  // 어느 거래일의 가격인지 먼저 알려준다. 휴장일·주말에는 직전 거래일 목록이다.
+  const sessionDay = sessionDayLabel(data?.[market === 'US' ? 'us' : 'kr'].sessionDate);
 
   return <section className={styles.root} aria-label="시장별 가격 변화">
     <p className={styles.intro}>주요 기업 중 전일 종가보다 많이 오르거나 내린 종목이에요. 시장 전체의 순위는 아니에요.</p>
@@ -66,6 +63,9 @@ export default function MarketMovers() {
       <div role="group" aria-label="시장 선택">{(['KR', 'US'] as const).map(value => <button key={value} type="button" aria-pressed={market === value} onClick={() => setMarket(value)}>{value === 'KR' ? '한국' : '미국'}</button>)}</div>
       <div role="group" aria-label="가격 변화 선택">{(['gainers', 'losers'] as const).map(value => <button key={value} type="button" aria-pressed={tab === value} onClick={() => setTab(value)}>{value === 'gainers' ? '상승' : '하락'}</button>)}</div>
     </div>
+    {data && <p className={styles.session} role="status">{sessionDay
+      ? <><b>{marketName} {sessionDay} 장 기준</b> · 그 전 거래일 종가와 비교했어요</>
+      : <>{marketName} 장의 거래일을 확인하지 못했어요 · 전일 종가 대비</>}</p>}
     {loading && <p className={styles.notice} role="status">{data ? '새로운 시장 자료를 확인하고 있어요.' : '종목별 시세를 모으고 있어요. 잠시만 기다려주세요.'}</p>}
     {error && <div className={styles.notice} role="status"><p>{error}</p>{data && <p>이전에 확인한 목록을 표시하고 있어요.</p>}<button type="button" onClick={retryLoad}>다시 확인하기</button></div>}
     {list.length > 0 ? <div className={styles.list}>{list.map(item => {

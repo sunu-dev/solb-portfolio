@@ -476,6 +476,15 @@ export default function CsvImportModal({ onClose }: Props) {
                 })}
               </div>
 
+              {parsed.notCarried.length > 0 && (
+                <div role="note" style={{ marginTop: 12, padding: 12, borderRadius: 10, background: 'var(--bg-subtle, #F2F4F6)', color: 'var(--text-secondary, #4E5968)', fontSize: 12, lineHeight: 1.7 }}>
+                  <div style={{ fontWeight: 600, color: 'var(--text-primary, #191F28)', marginBottom: 4 }}>가져오기 전에 확인할 점</div>
+                  <ul style={{ margin: 0, paddingLeft: 18, wordBreak: 'keep-all' }}>
+                    {parsed.notCarried.map(note => <li key={note}>{note}</li>)}
+                  </ul>
+                </div>
+              )}
+
               {parsed.issues.length > 0 && (
                 <div role="note" style={{ marginTop: 12, padding: 12, borderRadius: 10, background: 'rgba(255,149,0,0.08)', color: 'var(--color-warning, #C96C00)', fontSize: 11, lineHeight: 1.6 }}>
                   {parsed.issues.slice(0, 3).map((issue) => (

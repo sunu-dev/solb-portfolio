@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDictionaryReview, dictionaryReviewEntries, parseDictionary, saveDictionaryEntry, type DictionaryEntry } from '@/lib/personalDictionary';
+import { buildDictionaryReview, dictionaryReviewEntries, parseDictionary, reviewPrompt, saveDictionaryEntry, type DictionaryEntry } from '@/lib/personalDictionary';
 import { financialTerm } from '@/lib/financialTerms';
 import { assistantQuestionPrompt, parseAssistantQuestion, assistantDefinitions } from '@/lib/assistantQuestion';
 const entry = (termId: string, patch: Partial<DictionaryEntry> = {}): DictionaryEntry => ({ id: `term:${termId}`, termId, title: financialTerm(termId)!.title, note: '', familiarity: 'new', savedAt: '2026-11-04T00:00:00Z', ...patch });
@@ -27,7 +27,9 @@ describe('personal dictionary', () => {
     expect(questions).toHaveLength(3);
     expect(questions[0].termId).toBe('return');
     for (const question of questions) {
-      expect(question.prompt).toBe(financialTerm(question.termId)!.meaning);
+      // The question comes from the maintained definition, minus anything that names the answer (reviewPrompt).
+      expect(question.prompt).toBe(reviewPrompt(financialTerm(question.termId)!));
+      expect(question.prompt).not.toContain(question.options.find(option => option.id === question.answerId)!.label);
       expect(question.source).toBe(financialTerm(question.termId)!.source);
       expect(question.options.filter(option => option.id === question.answerId)).toHaveLength(1);
       expect(new Set(question.options.map(option => option.label)).size).toBe(3);

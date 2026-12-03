@@ -11,6 +11,7 @@ import { loadFeed } from './serverNewsFeed';
 import { readCompanyExplanations } from './marketCause/companyPublication';
 import { KR_INDUSTRY_BENCHMARKS, ASSISTANT_INDUSTRIES, ASSISTANT_INDUSTRY_BENCHMARKS, comparablePrices, parseAssistantPrice, type AssistantEvidencePacket, type AssistantIndustry, type AssistantPeriod, type PriceComparison } from './assistantEvidence';
 import { assistantSessionSelection, type AssistantSessionReference, type AssistantSessionSelection } from './assistantSession';
+import { withEulReul } from '@/utils/koreanJosa';
 
 const SECTOR_BENCHMARKS: Record<string, [string, string]> = {
   ...ASSISTANT_INDUSTRY_BENCHMARKS,
@@ -20,6 +21,15 @@ const SECTOR_BENCHMARKS: Record<string, [string, string]> = {
   industrials: ['XLI', '미국 산업재 기업을 담은 XLI'], materials: ['XLB', '미국 소재 기업을 담은 XLB'],
   'real-estate': ['XLRE', '미국 부동산 기업을 담은 XLRE'], utilities: ['XLU', '미국 공익사업 기업을 담은 XLU'],
 };
+/**
+ * What the price actually did in the window used for the answer: 상승, 하락, or 움직임 (flat or unknown).
+ * Evidence notes and gaps must follow this, so an up day is never described as a fall (2026-12-02 re-check).
+ */
+export function priceMoveNoun(changePercent: number | undefined): '상승' | '하락' | '움직임' {
+  if (typeof changePercent !== 'number' || !Number.isFinite(changePercent) || changePercent === 0) return '움직임';
+  return changePercent > 0 ? '상승' : '하락';
+}
+const moveCause = (noun: ReturnType<typeof priceMoveNoun>) => noun === '움직임' ? '주가 움직임의 원인' : `주가 ${noun} 원인`;
 /** One-minute, bounded process cache: public inputs only. Never caches questions or answers. */
 async function bounded<T>(promise: Promise<T>, fallback: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -171,7 +181,7 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   const timely = (at: string) => Date.parse(at) >= earliest && Date.parse(at) <= now && (!throughDay || dayOf(at) <= throughDay);
   const relevant = [...new Map(news.items.filter(item => timely(item.pubDate)).map(item => [item.title, item])).values()].slice(0, 5);
   for (const [index, item] of relevant.entries()) packet.evidence.push({ id: `N${index + 1}`, kind: 'headline', scope: 'company', ...(!session ? { timing: Date.parse(item.pubDate) > cutoff ? 'after-price' as const : 'before-price' as const } : {}), title: item.title.slice(0, 400),
-    text: '검색에서 받은 기사 제목만 확인함. 본문·보도 사실·주가 하락 원인은 확인하지 못함.', url: item.link,
+    text: `검색에서 받은 기사 제목만 확인함. 본문·보도 사실·${moveCause(priceMoveNoun(price?.changePercent))}은 확인하지 못함.`, url: item.link,
     publisher: item.source.slice(0, 100), publishedAt: new Date(item.pubDate).toISOString(), checkedAt: packet.checkedAt });
   if (!canonical.startsWith('^') && !relevant.length) packet.gaps.push(news.unavailable ? '뉴스 검색을 완료하지 못했어요. 소식이 없다는 뜻은 아니에요.' : '비교 기간과 마지막 가격 확인 시각에 맞는 회사 뉴스 제목을 찾지 못했어요.');
   if (news.items.some(item => Date.parse(item.pubDate) > cutoff)) packet.gaps.push('가격 확인 후 나온 기사도 있어요. 기사가 나온 시각과 사건이 일어난 시각은 다를 수 있어요.');
@@ -195,7 +205,11 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   for (const [index, source] of marketSources.entries()) packet.evidence.push({ id: `M${index + 1}`, kind: 'headline', scope: source.scope,
     ...(!session ? { timing: Date.parse(source.at) > cutoff ? 'after-price' as const : 'before-price' as const } : {}), title: source.title!.slice(0, 400), text: '시장·업종 관련 검색에서 수집한 기사 제목. 본문과 주가 변동 원인은 확인하지 못함.',
     url: source.url, publisher: source.label, publishedAt: source.at, checkedAt: marketFeed.servedAt });
-  if (!marketSources.length) packet.gaps.push('비교 기간에 맞는 시장 전체 소식을 연결하지 못했어요. 회사 뉴스만으로 시장 하락을 설명할 수는 없어요.');
+  if (!marketSources.length) {
+    // Describe the market's own move in the window (the benchmark), falling back to the subject's move.
+    const marketMove = priceMoveNoun(packet.comparisons.find(q => q.symbol === benchmark?.[0])?.changePercent ?? price?.changePercent);
+    packet.gaps.push(`비교 기간에 맞는 시장 전체 소식을 연결하지 못했어요. 회사 뉴스만으로는 시장 전체의 ${withEulReul(marketMove)} 설명할 수 없어요.`);
+  }
   for (const [index, card] of policies.cards.filter(card => (card.market === market || card.market === 'us' && market === 'kr') && timely(card.publishedAt) && Date.parse(card.publishedAt) <= cutoff).entries()) {
     packet.evidence.push({ id: `F${index + 1}`, kind: 'publication', scope: 'market', title: card.title,
       text: `${card.summary} ${card.meaning} ${card.path.join(' ')} ${card.condition}`, url: card.sourceUrl, publisher: card.authority === 'fed' ? '미국 연방준비제도' : '한국은행',

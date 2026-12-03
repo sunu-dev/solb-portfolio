@@ -13,6 +13,9 @@ import type { QuoteData, MacroEntry } from '@/config/constants';
 import { getDailyTerm } from '@/config/dailyTerms';
 import { quoteDirection } from '@/utils/quotePresentation';
 import { calcHealthScore } from '@/utils/portfolioHealth';
+import { computeAccountExposure, exposureHeadline, exposureTakeaway } from '@/utils/accountExposure';
+import { periodPriceChange } from '@/utils/monthlyChapter';
+import { logFeatureFirstUse } from '@/lib/tourTelemetry';
 import { getMarketStatus, getMarketLabel } from '@/utils/marketHours';
 import { getKrMarketLabel } from '@/utils/krMarketLabel';
 import { INVESTOR_TYPES } from '@/config/investorTypes';
@@ -130,62 +133,27 @@ export default function Dashboard() {
     if (displayTotals.missingFx) return null;
     const investing = (stocks.investing || []).filter(stock => data.isSample ? stock.demo : !stock.demo);
 
-    const priceAtDaysAgo = (symbol: string, days: number): number | null => {
-      const c = rawCandles[symbol];
-      if (!c?.t?.length || !c?.c?.length) return null;
-      const targetTs = currentTime / 1000 - days * 86400;
-      for (let i = c.t.length - 1; i >= 0; i--) {
-        if (c.t[i] <= targetTs) return c.c[i] || null;
-      }
-      return null;
-    };
-
     /**
-     * 기간 비교는 **같은 종목 집합**의 과거·현재를 짝지어 계산한다.
+     * 기간 비교는 **같은 종목 집합**의 과거·현재를 짝지어 계산한다(월간 회고·가치 차트와 같은 함수 periodPriceChange).
      *
      * 예전에는 과거 합계를 '캔들이 있는 종목'만으로 구하고, 비교 상대로는 전 종목 현재
      * 평가액(data.totalValueWon)을 썼다. 커버리지가 100%가 아니면
      * (전체 현재 − 일부 과거) / 일부 과거 가 되어 실제와 무관한 수치가 확정 숫자로 렌더됐다
      * (예: 5종목 중 3종목만 캔들 보유 → '이번주 +66.7%').
      */
-    const computePair = (days: number): { pastKrw: number; nowKrw: number; partial: boolean } | null => {
-      const eligible = investing.filter(s => Number.isFinite(s.shares) && s.shares > 0);
-      if (eligible.length === 0) return null;
-
-      let pastKrw = 0;
-      let nowKrw = 0;
-      let covered = 0;
-
-      for (const s of eligible) {
-        const pastPrice = priceAtDaysAgo(s.symbol, days);
-        const nowPrice = holdingPrice(s.symbol, macroData);
-        // 과거·현재 둘 다 있어야 한 종목으로 센다 — 한쪽만 있으면 비교 자체가 성립하지 않는다.
-        if (pastPrice == null || !Number.isFinite(pastPrice) || pastPrice <= 0 || nowPrice === null) continue;
-        // 시세는 상장 시장 통화다 — 원화로 매입을 기록한 미국 종목(currency KRW)도 달러 시세를 환산한다.
-        const past = amountIn(pastPrice * s.shares, quoteCurrencyOf(s.symbol), currency, data.fx);
-        const now = amountIn(nowPrice * s.shares, quoteCurrencyOf(s.symbol), currency, data.fx);
-        if (past === null || now === null) continue;
-        pastKrw += past;
-        nowKrw += now;
-        covered++;
-      }
-
+    const fmt = (days: number) => {
+      const change = periodPriceChange({ holdings: investing, rawCandles, quotes: macroData, fx: data.fx, nowMs: currentTime, days });
       // 커버리지가 50% 미만이면 신뢰 불가
-      if (covered / eligible.length < 0.5) return null;
-      return { pastKrw, nowKrw, partial: covered < eligible.length };
-    };
-
-    const fmt = (pair: { pastKrw: number; nowKrw: number; partial: boolean } | null) => {
-      if (pair == null || pair.pastKrw === 0) return null;
-      const deltaKrw = pair.nowKrw - pair.pastKrw;
-      const pct = (deltaKrw / pair.pastKrw) * 100;
-      return { delta: deltaKrw, pct, partial: pair.partial };
+      if (!change || change.covered / change.total < 0.5) return null;
+      const delta = currency === 'KRW' ? change.amountKrw : amountIn(change.amountKrw, 'KRW', 'USD', data.fx);
+      if (delta === null) return null;
+      return { delta, pct: change.pct, partial: change.covered < change.total };
     };
 
     return {
       today: displayTotals.dayChange !== null && displayTotals.dayPct !== null ? { delta: displayTotals.dayChange, pct: displayTotals.dayPct, partial: false } : null,
-      week: fmt(computePair(7)),
-      month: fmt(computePair(31)),
+      week: fmt(7),
+      month: fmt(31),
     };
   }, [
     data.hasInvestment,
@@ -201,12 +169,13 @@ export default function Dashboard() {
     macroData,
   ]);
 
-  // 포트폴리오 건강 점수
-  const health = useMemo(() => {
-    if (!data.hasInvestment || data.krw.value === null) return null;
+  // 포트폴리오 건강 점수 + 내 계좌가 무엇에 크게 움직이는지(가장 큰 종목·달러 자산)
+  const { health, exposure } = useMemo(() => {
+    if (!data.hasInvestment || data.krw.value === null) return { health: null, exposure: null };
     const investingStocks = (stocks.investing || []).filter(stock => data.isSample ? stock.demo && stock.shares > 0 : isRegisteredHolding(stock)).map(s => {
       return {
         symbol: s.symbol,
+        name: s.name,
         avgCost: s.avgCost,
         shares: s.shares,
         targetReturn: s.targetReturn,
@@ -215,7 +184,10 @@ export default function Dashboard() {
       };
     });
     const result = calcHealthScore(investingStocks);
-    return result.available ? result : null;
+    // 시세·환율을 모두 확인한 경우에만 비중을 말한다(건강 점수와 같은 조건).
+    return result.available
+      ? { health: result, exposure: computeAccountExposure(investingStocks) }
+      : { health: null, exposure: null };
   }, [data.hasInvestment, data.isSample, data.fx, data.krw.value, stocks.investing, macroData]);
 
   return (
@@ -466,7 +438,7 @@ export default function Dashboard() {
           >
             {health && <div style={{ flex: 1, minWidth: 0 }}>
               <span style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)' }}>내 투자 구성</span>
-              <span style={{ display: 'block', fontSize: 13, fontWeight: 650, color: 'var(--text-body)', lineHeight: 1.6, wordBreak: 'keep-all' }}>{health.concentration.detail.replace(/ — .*/, '')}</span>
+              <span style={{ display: 'block', fontSize: 13, fontWeight: 650, color: 'var(--text-body)', lineHeight: 1.6, wordBreak: 'keep-all' }}>{exposure ? exposureHeadline(exposure) : '종목별 비중 확인 중'}</span>
             </div>}
 
             {/* 상승/하락 1위 — 위험 메시지와 시각 분리 (좁은 카드에서는 설명을 접고 종목명을 말줄임) */}
@@ -497,7 +469,7 @@ export default function Dashboard() {
             {/* 분석 탭 이동 화살표 */}
             {health && (
               <button
-                onClick={() => window.dispatchEvent(new CustomEvent('solb-goto-analysis'))}
+                onClick={() => { logFeatureFirstUse('account-exposure'); window.dispatchEvent(new CustomEvent('solb-goto-analysis')); }}
                 aria-label="내 투자 구성 자세히 보기"
                 style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px', minHeight: 44, minWidth: 44, fontSize: 16, color: 'var(--text-tertiary, #B0B8C1)', flexShrink: 0 }}
               >
@@ -505,6 +477,8 @@ export default function Dashboard() {
               </button>
             )}
           </div>
+          {/* 숫자 뒤의 '그래서 무슨 뜻인지'. 비중에서 바로 나오는 산수만 말하고 방향·권유는 하지 않는다. */}
+          {health && exposure && <p className="reading-copy" data-slot="account-exposure-takeaway" style={{ margin: '8px 14px 0', fontSize: 12, lineHeight: 1.6, color: 'var(--text-secondary)', wordBreak: 'keep-all' }}>{exposureTakeaway(exposure)}</p>}
           </div>
         )}
 

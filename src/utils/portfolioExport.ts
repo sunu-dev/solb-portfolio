@@ -10,6 +10,7 @@ import {
 } from '@/lib/portfolioSyncOutbox';
 import type { PortfolioVersionEntry } from '@/lib/portfolioReconciliation';
 import { pruneForLongTerm, type DailySnapshot } from '@/utils/dailySnapshot';
+import { getStockCurrency } from '@/utils/stockCurrency';
 
 const CATEGORY_LABELS: Record<Exclude<StockCategory, 'all'>, string> = {
   investing: '보유',
@@ -17,6 +18,11 @@ const CATEGORY_LABELS: Record<Exclude<StockCategory, 'all'>, string> = {
   sold: '정리',
 };
 
+/**
+ * 사람이 읽는 열 + 다시 가져올 때 쓰는 '주비데이터' 열(나머지 저장 항목 JSON).
+ * 2026-12-02 재감사 P-09a: 내보낸 CSV를 다시 가져오면 매수 환율·목표 수익률·메모가 사라졌다.
+ * '평균단가통화'는 원화로 기록한 미국 종목(평균단가가 원)을 달러로 잘못 읽지 않게 한다.
+ */
 const CSV_HEADERS = [
   '구분',
   '종목코드',
@@ -24,10 +30,31 @@ const CSV_HEADERS = [
   '증권사',
   '수량',
   '평균단가',
+  '평균단가통화',
   '매수시환율',
   '사용자설정목표수익률',
   '메모',
+  '주비데이터',
 ] as const;
+
+/** 읽는 열에 없는 저장 항목. 가져오기(portfolioCsvImport.ts)가 같은 목록을 검증해 되살린다. */
+export const CSV_EXTRA_FIELDS = [
+  'purchaseDate', 'targetSell', 'targetProfitUSD', 'targetProfitKRW', 'stopLoss', 'stopLossPct',
+  'buyZones', 'weight', 'buyBelow', 'notes',
+] as const;
+
+function extraData(stock: StockItem): string {
+  const extra: Record<string, unknown> = {};
+  for (const field of CSV_EXTRA_FIELDS) {
+    const value = stock[field];
+    if (value === undefined || value === null) continue;
+    if (Array.isArray(value) && value.length === 0) continue;
+    extra[field] = field === 'notes'
+      ? (value as StockItem['notes'])!.map(({ date, emoji, text }) => ({ date, emoji, text }))
+      : value;
+  }
+  return Object.keys(extra).length ? JSON.stringify(extra) : '';
+}
 
 function neutralizeSpreadsheetFormula(value: string): string {
   return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
@@ -54,9 +81,11 @@ export function buildPortfolioCsv(stocks: PortfolioStocks): string {
         stock.broker ? BROKER_LABELS[stock.broker] : '',
         String(stock.shares || 0),
         String(stock.avgCost || 0),
+        getStockCurrency(stock.symbol, stock.currency),
         stock.purchaseRate == null ? '' : String(stock.purchaseRate),
         String(stock.targetReturn || 0),
         noteText(stock),
+        extraData(stock),
       ]);
     }
   }

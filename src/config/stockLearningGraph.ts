@@ -120,4 +120,8 @@ export const LEARNING_TERMS: readonly [string, string][] = [
   ["차입금", "debt"],
   ["물가", "inflation"],
   ["분산", "index"],
+  ["분산투자", "index"],
+  ["소비자물가", "inflation"],
+  ["기준금리", "rates"],
+  ["정책금리", "rates"],
 ];

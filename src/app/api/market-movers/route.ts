@@ -3,6 +3,7 @@ import { yahooPreviousClose } from '@/utils/yahooPreviousClose';
 import { CHOK_UNIVERSE } from '@/config/chokUniverse';
 import { KOREAN_UNIVERSE_DEDUPED } from '@/config/koreanUniverse';
 import { getYahooSymbolCandidates } from '@/utils/stockCurrency';
+import { pickMovers, sessionDateOf, type MoverItem, type MoversResp } from '@/lib/marketMovers';
 
 /**
  * 오늘 시장이 주목한 종목 — 회의 결과 옵션 C 구현.
@@ -31,26 +32,10 @@ interface FinnhubQuote {
   pc?: number;  // previous close
   d?: number;
   dp?: number;
+  t?: number;   // 마지막 거래 시각 (초)
 }
 
 const YAHOO_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)';
-
-interface MoverItem {
-  symbol: string;
-  krName: string;
-  market: 'US' | 'KR';
-  currentPrice: number | null;
-  todayChange: number | null;
-  todayChangePct: number | null;
-}
-
-interface MoversResp {
-  ok: boolean;
-  ranAt: string;
-  cached: boolean;
-  us: { gainers: MoverItem[]; losers: MoverItem[] };
-  kr: { gainers: MoverItem[]; losers: MoverItem[] };
-}
 
 // 모듈 레벨 캐시 (TTL 10분)
 const TTL = 10 * 60 * 1000;
@@ -92,6 +77,7 @@ async function fetchYahooQuote(symbol: string): Promise<FinnhubQuote | null> {
           result?: Array<{
             meta?: {
               regularMarketPrice?: number;
+              regularMarketTime?: number;
               chartPreviousClose?: number;
               previousClose?: number;
             };
@@ -114,6 +100,7 @@ async function fetchYahooQuote(symbol: string): Promise<FinnhubQuote | null> {
         pc: previousClose,
         d: +change.toFixed(2),
         dp: previousClose > 0 ? +((change / previousClose) * 100).toFixed(2) : 0,
+        t: result?.meta?.regularMarketTime,
       };
     } catch {
       // 접미사 없는 종목은 .KS 실패 뒤 .KQ 후보를 계속 조회한다.
@@ -138,6 +125,7 @@ async function fetchBatch(symbols: { symbol: string; krName: string; market: 'US
         currentPrice: typeof q?.c === 'number' && q.c > 0 ? q.c : null,
         todayChange: typeof q?.d === 'number' ? q.d : null,
         todayChangePct: typeof q?.dp === 'number' ? q.dp : null,
+        sessionDate: sessionDateOf(q?.t, s.market),
       };
     }));
     results.push(...batch);
@@ -174,23 +162,6 @@ async function loadMovers(apiKey: string): Promise<MoversResp> {
     fetchBatch(usSymbols, apiKey),
     fetchBatch(krSymbols, apiKey),
   ]);
-
-  function pickMovers(items: MoverItem[]) {
-    const valid = items.filter(i =>
-      i.todayChangePct !== null && i.currentPrice !== null
-      && Math.abs(i.todayChangePct) < 50  // outlier 차단 (delisting 등)
-    );
-    const sorted = [...valid].sort((a, b) => (b.todayChangePct! - a.todayChangePct!));
-    // 부호로 게이트한다 — 정렬 결과의 양 끝을 그대로 쓰면
-    // 전 종목 상승일에 '가장 덜 오른 종목'이 하락 탭에 실린다(역도 성립).
-    // 유효 종목이 10개 미만일 때 같은 종목이 양쪽에 동시 노출되던 것도 함께 막힌다.
-    const up = sorted.filter(i => i.todayChangePct! > 0);
-    const down = sorted.filter(i => i.todayChangePct! < 0);
-    return {
-      gainers: up.slice(0, 5),
-      losers: down.slice(-5).reverse(),
-    };
-  }
 
   const data: MoversResp = {
     ok: true,
