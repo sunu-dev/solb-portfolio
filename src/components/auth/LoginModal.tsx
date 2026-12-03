@@ -145,8 +145,8 @@ export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError 
               : inviteMode === 'waitlist' ? '지금은 새 가입을 잠시 멈췄어요'
                 : inviteMode === 'maintenance' ? '주비를 잠시 점검하고 있어요' : '가입 안내'}</strong>
             <p>{inviteMode === 'required'
-              ? '처음 가입할 때 카카오 인증 후 입력해요.'
-              : inviteMode === 'waitlist' ? '초대 코드를 받았다면 카카오 인증 후 입력하고 시작할 수 있어요.'
+              ? '처음 가입할 때 카카오 인증 후 입력해요. 코드가 없다면 인증 후 대기 신청을 남길 수 있어요.'
+              : inviteMode === 'waitlist' ? '초대 코드를 받았다면 카카오 인증 후 입력하고 시작할 수 있어요. 코드가 없다면 대기 신청을 남길 수 있어요.'
                 : inviteMode === 'maintenance' ? '점검이 끝나면 가입과 이용을 다시 할 수 있어요.'
                   : inviteMode === 'loading' ? '가입 조건을 확인하고 있어요.'
                     : '가입 조건을 확인하지 못했어요. 새 계정에는 초대 코드가 필요할 수 있어요.'}</p>

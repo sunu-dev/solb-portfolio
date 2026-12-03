@@ -11,6 +11,7 @@ import {
   type DailySnapshot,
 } from '@/utils/dailySnapshot';
 import { sendEmail } from '@/utils/email';
+import { groupDevicesByUser, sendToDevices } from '@/lib/pushDevices';
 import { loadAlertPrefsForUsers } from '@/lib/notificationPreferencesServer';
 import { isAlertCategoryAllowed } from '@/utils/alertPrefs';
 
@@ -149,7 +150,7 @@ export const GET = defineRoute({
     // 푸시 + 이메일 구독자 합집합
     const { data: subs, error: subsError } = await db
       .from('push_subscriptions')
-      .select('user_id, subscription');
+      .select('user_id, endpoint, subscription, created_at');
     if (subsError || !Array.isArray(subs)) {
       // 읽기 실패를 '구독자 없음'으로 보고하지 않는다 (재감사 #6).
       stats.errors.push('push_subscriptions read failed');
@@ -184,7 +185,9 @@ export const GET = defineRoute({
     }
 
     // 설정 화면의 '정기 알림'·무음 시간대 (재감사 #3). 읽지 못하면 이번 실행은 푸시를 모두 보류한다(이메일 옵트인은 별도).
-    const pushUserIds = subs.map(s => s.user_id as string);
+    // 계정마다 여러 기기(2026-12-03). 기기 전체에 보낸다.
+    const devicesByUser = groupDevicesByUser(subs);
+    const pushUserIds = [...devicesByUser.keys()];
     const alertPrefs = pushUserIds.length ? await loadAlertPrefsForUsers(db, pushUserIds) : null;
     const pushHeld = alertPrefs !== null && !alertPrefs.ok;
     if (alertPrefs && !alertPrefs.ok) stats.errors.push('notification_preferences read failed — push held');
@@ -205,7 +208,6 @@ export const GET = defineRoute({
       }
     }
 
-    const subMap = Object.fromEntries((subs || []).map(s => [s.user_id as string, s.subscription]));
 
     for (const userId of userIds) {
       const port = portfolios.find(p => p.user_id === userId);
@@ -221,26 +223,22 @@ export const GET = defineRoute({
       const { title, body } = buildPushPayload(brief, time.monthLabel, time.daysRemaining);
 
       // ─ 푸시
-      const pushSub = subMap[userId];
-      const pushAllowed = !!pushSub && !!alertPrefs?.ok && isAlertCategoryAllowed(alertPrefs.get(userId), 'digest', now);
-      if (pushSub && alertPrefs?.ok && !pushAllowed) stats.skippedByPrefs++;
-      if (pushSub && pushAllowed) {
+      const devices = devicesByUser.get(userId) ?? [];
+      const hasDevice = devices.length > 0;
+      const pushAllowed = hasDevice && !!alertPrefs?.ok && isAlertCategoryAllowed(alertPrefs.get(userId), 'digest', now);
+      if (hasDevice && alertPrefs?.ok && !pushAllowed) stats.skippedByPrefs++;
+      if (hasDevice && pushAllowed) {
         const payload = JSON.stringify({
           title, body,
           url: `${appUrl}/?openWrapped=1`,
           tag: 'solb-chapter-d3',
         });
-        try {
-  if (privateNotificationsPaused()) return NextResponse.json({ ok: true, skipped: PRIVATE_NOTIFICATION_PAUSE_REASON });
-          await webpush.sendNotification(pushSub as webpush.PushSubscription, payload);
-          stats.sent++;
-        } catch (e: unknown) {
-          const status = (e as { statusCode?: number })?.statusCode;
-          if (status === 410 || status === 404) {
-            await db.from('push_subscriptions').delete().eq('user_id', userId);
-          } else {
-            stats.errors.push(`push ${userId.slice(0, 8)}: ${(e as Error)?.message || 'unknown'}`);
-          }
+        if (privateNotificationsPaused()) return NextResponse.json({ ok: true, skipped: PRIVATE_NOTIFICATION_PAUSE_REASON });
+        // 만료(404·410) 기기는 sendToDevices가 그 주소의 행만 지운다.
+        const delivery = await sendToDevices(db, userId, devices, payload);
+        if (delivery.sent > 0) stats.sent++;
+        else if (delivery.expired < delivery.devices) {
+          stats.errors.push(`push ${userId.slice(0, 8)}: ${delivery.firstErrorMessage || 'unknown'}`);
         }
       }
 

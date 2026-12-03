@@ -16,6 +16,14 @@ function database(options: { consent?: boolean; recipient?: string; duplicate?: 
     rpc: mocks.rpc,
     auth: { admin: { getUserById: vi.fn(async () => ({ data: { user: { email: options.recipient || 'test@example.test' } } })) } },
     from: vi.fn((table: string) => {
+      // 계정의 기기 전체(2026-12-03 여러 기기). 만료 기기는 그 주소만 지운다.
+      if (table === 'push_subscriptions') {
+        const devices = [{ user_id: 'test-user', endpoint: 'https://example.test', subscription: { endpoint: 'https://example.test' }, created_at: null }];
+        return {
+          select: vi.fn(() => ({ eq: vi.fn(async () => ({ data: devices, error: null })) })),
+          delete: vi.fn(() => ({ eq: () => ({ in: mocks.removeEndpoint }) })),
+        };
+      }
       const builder = {
         select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
         limit: vi.fn(async () => ({ data: options.legacy ? [{ user_id: 'test-user' }] : [], error: null })),
@@ -29,7 +37,7 @@ function database(options: { consent?: boolean; recipient?: string; duplicate?: 
   };
   return { db: db as unknown as Parameters<typeof attemptDigest>[1], update };
 }
-beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-22T02:00:00Z')); mocks.send.mockResolvedValue({ ok: true, id: 'provider-id' }); claims([]); });
+beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-22T02:00:00Z')); mocks.send.mockResolvedValue({ ok: true, id: 'provider-id' }); mocks.removeEndpoint.mockResolvedValue({ error: null }); claims([]); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 describe('channel-aware digest delivery', () => {
   it('pauses producers, queue claims and direct retries without reading private rows or contacting providers', async () => {
@@ -100,7 +108,7 @@ describe('channel-aware digest delivery', () => {
     const push: DigestDelivery = { ...row, channel: 'push', payload: { push: { title: 'test', body: 'test', url: 'https://example.test', tag: 'digest' } } };
     mocks.push.mockRejectedValueOnce({ statusCode: 410 });
     expect(await attemptDigest(push, database().db)).toMatchObject({ status: 'failed', error: 'push_410' });
-    expect(mocks.removeEndpoint).toHaveBeenCalledWith('subscription', { endpoint: 'https://example.test' });
+    expect(mocks.removeEndpoint).toHaveBeenCalledWith('endpoint', ['https://example.test']);
     mocks.push.mockRejectedValueOnce({ statusCode: 503 });
     expect(await attemptDigest(push, database().db)).toMatchObject({ status: 'retryable', error: 'push_503' });
     expect(mocks.removeEndpoint).toHaveBeenCalledTimes(1);

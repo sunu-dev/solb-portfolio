@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Circle,
+  Hourglass,
   LibraryBig,
   SearchCheck,
   Settings,
@@ -27,6 +28,8 @@ import ListingsPanel from '@/components/admin/ListingsPanel';
 import AiAuditPanel from '@/components/admin/AiAuditPanel';
 import AssistantQualityPanel from '@/components/admin/AssistantQualityPanel';
 import ProReadinessPanel from '@/components/admin/ProReadinessPanel';
+import WaitlistPanel from '@/components/admin/WaitlistPanel';
+import { isCodeExpired, isCodeUsable } from '@/lib/adminCodes';
 import JoobiLockup from '@/components/brand/JoobiLockup';
 import styles from './page.module.css';
 
@@ -86,7 +89,7 @@ function QuotaBar({ label, used, total, color }: { label: string; used: number; 
 
 // ── 메인 컴포넌트 ────────────────────────────────────────────────────────────
 
-type AdminTab = 'quality' | 'usage' | 'stats' | 'growth' | 'api' | 'audit' | 'listings' | 'codes' | 'config' | 'pro';
+type AdminTab = 'quality' | 'usage' | 'stats' | 'growth' | 'api' | 'audit' | 'listings' | 'codes' | 'waitlist' | 'config' | 'pro';
 
 const ADMIN_TABS = [
   { id: 'stats', label: '통계', Icon: BarChart3 },
@@ -97,6 +100,7 @@ const ADMIN_TABS = [
   { id: 'audit', label: 'AI 감사', Icon: SearchCheck },
   { id: 'listings', label: '신규 상장', Icon: LibraryBig },
   { id: 'codes', label: '코드 관리', Icon: Ticket },
+  { id: 'waitlist', label: '가입 대기', Icon: Hourglass },
   { id: 'config', label: '서비스 설정', Icon: Settings },
   { id: 'pro', label: 'PRO 준비', Icon: WalletCards },
 ] satisfies { id: AdminTab; label: string; Icon: typeof BarChart3 }[];
@@ -230,6 +234,7 @@ export default function AdminPage() {
       {activeTab === 'audit' && <AiAuditPanel />}
       {activeTab === 'listings' && <ListingsPanel />}
       {activeTab === 'codes' && <CodesPanel />}
+      {activeTab === 'waitlist' && <WaitlistPanel />}
       {activeTab === 'config' && <ConfigPanel />}
       {activeTab === 'pro' && <ProReadinessPanel />}
 
@@ -371,6 +376,7 @@ interface ManagedCode {
   created_at: string;
   created_by: string | null;
   description: string | null;
+  expires_at?: string | null;
   code_uses?: { used_by: string | null; used_at: string; context: string | null }[];
   metadata?: {
     batch_id?: string;
@@ -391,6 +397,9 @@ function CodesPanel() {
   const [loadingCodes, setLoadingCodes] = useState(false);
   const [filterType, setFilterType] = useState('invite');
   const [copied, setCopied] = useState('');
+  // 불러오기 실패를 빈 목록으로, 복사·저장 실패를 성공으로 보이지 않게 한다(재확인 O-12).
+  const [codesError, setCodesError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const getToken = async () => {
     const { supabase: sb } = await import('@/lib/supabase');
@@ -399,13 +408,32 @@ function CodesPanel() {
 
   const loadCodes = async (t: string) => {
     setLoadingCodes(true);
-    const token = await getToken();
-    const res = await fetch(`/api/codes/generate?type=${t}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json();
-    setCodes(data.codes || []);
-    setLoadingCodes(false);
+    setCodesError('');
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/codes/generate?type=${t}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => null) as { codes?: ManagedCode[] } | null;
+      if (!res.ok || !Array.isArray(data?.codes)) throw new Error('load failed');
+      setCodes(data.codes);
+    } catch {
+      setCodes([]);
+      setCodesError('코드 목록을 불러오지 못했어요. 목록이 비어 보여도 코드가 없는 게 아닐 수 있어요.');
+    } finally {
+      setLoadingCodes(false);
+    }
+  };
+
+  const copyText = async (text: string, key: string, duration = 2000) => {
+    setNotice('');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      setTimeout(() => setCopied(''), duration);
+    } catch {
+      setNotice('복사하지 못했어요. 브라우저가 클립보드 사용을 막았을 수 있어요.');
+    }
   };
 
   useEffect(() => {
@@ -417,20 +445,26 @@ function CodesPanel() {
 
   const handleGenerate = async () => {
     setGenerating(true);
-    const token = await getToken();
-    const res = await fetch('/api/codes/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ type, count, max_uses: maxUses, expires_at: expiresAt || null, description }),
-    });
-    const data = await res.json();
-    if (data.success) {
-      alert(`${data.codes.length}개 코드 생성 완료`);
-      loadCodes(type);
-    } else {
-      alert('오류: ' + data.error);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/codes/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ type, count, max_uses: maxUses, expires_at: expiresAt || null, description }),
+      });
+      const data = await res.json().catch(() => null) as { success?: boolean; codes?: unknown[]; error?: string } | null;
+      if (res.ok && data?.success && Array.isArray(data.codes)) {
+        alert(`${data.codes.length}개 코드 생성 완료`);
+        setFilterType(type);
+        await loadCodes(type);
+      } else {
+        alert('오류: ' + (data?.error || '코드를 생성하지 못했어요.'));
+      }
+    } catch {
+      alert('오류: 코드를 생성하지 못했어요. 연결을 확인해주세요.');
+    } finally {
+      setGenerating(false);
     }
-    setGenerating(false);
   };
 
   const handleGenerateInviteBatches = async () => {
@@ -463,20 +497,26 @@ function CodesPanel() {
   };
 
   const toggleCode = async (code: string, isActive: boolean) => {
-    const token = await getToken();
-    await fetch('/api/codes/generate', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ code, is_active: !isActive }),
-    });
-    loadCodes(filterType);
+    setNotice('');
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/codes/generate', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ code, is_active: !isActive }),
+      });
+      if (!res.ok) throw new Error('toggle failed');
+    } catch {
+      setNotice(`코드 ${code}의 ${isActive ? '비활성화' : '활성화'}에 실패했어요. 바뀌지 않았으니 다시 시도해주세요.`);
+    }
+    await loadCodes(filterType);
   };
 
+  // 만료·소진·비활성 코드는 빼고 복사한다. 서버 가입 판정과 같은 기준(isCodeUsable).
   const copyAll = () => {
-    const active = codes.filter(c => c.is_active && (c.max_uses === null || c.use_count < c.max_uses));
-    navigator.clipboard.writeText(active.map(c => c.code).join('\n'));
-    setCopied('all');
-    setTimeout(() => setCopied(''), 2000);
+    const usable = codes.filter(c => isCodeUsable(c));
+    if (!usable.length) { setNotice('지금 나눠줄 수 있는 코드가 없어요.'); return; }
+    void copyText(usable.map(c => c.code).join('\n'), 'all');
   };
 
   const batchGroups = Array.from(
@@ -500,10 +540,9 @@ function CodesPanel() {
     .sort((a, b) => a.batchIndex - b.batchIndex);
 
   const copyBatch = (batchId: string, batchCodes: ManagedCode[]) => {
-    const available = batchCodes.filter(code => code.is_active && (code.max_uses === null || code.use_count < code.max_uses));
-    navigator.clipboard.writeText(available.map(code => code.code).join('\n'));
-    setCopied(batchId);
-    setTimeout(() => setCopied(''), 2000);
+    const available = batchCodes.filter(code => isCodeUsable(code));
+    if (!available.length) { setNotice('이 묶음에는 지금 나눠줄 수 있는 코드가 없어요.'); return; }
+    void copyText(available.map(code => code.code).join('\n'), batchId);
   };
 
   return (
@@ -567,7 +606,7 @@ function CodesPanel() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <div style={{ display: 'flex', gap: 8 }}>
             {['invite', 'referral', 'discount', 'promo'].map(t => (
-              <button className={appUI.primaryButton} key={t} onClick={() => { setFilterType(t); loadCodes(t); }}
+              <button className={appUI.primaryButton} key={t} onClick={() => { setFilterType(t); void loadCodes(t); }}
                 style={{ background: filterType === t ? 'var(--text-primary)' : 'var(--bg-subtle, #F2F4F6)', color: filterType === t ? 'var(--surface)' : 'var(--text-body)', border: 'none' }}>
                 {t}
               </button>
@@ -579,8 +618,16 @@ function CodesPanel() {
           </button>
         </div>
 
+        {notice && <p role="alert" style={{ margin: '0 0 12px', fontSize: 12, lineHeight: 1.6, color: 'var(--color-danger)' }}>{notice}</p>}
         {loadingCodes ? (
           <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-secondary)', fontSize: 13 }}>불러오는 중...</div>
+        ) : codesError ? (
+          <div role="alert" style={{ textAlign: 'center', padding: 24, fontSize: 13, color: 'var(--color-danger)' }}>
+            {codesError}
+            <div style={{ marginTop: 12 }}>
+              <button className={appUI.secondaryButton} type="button" onClick={() => void loadCodes(filterType)}>다시 불러오기</button>
+            </div>
+          </div>
         ) : codes.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-secondary)', fontSize: 13 }}>코드를 먼저 생성하거나 타입을 선택해주세요</div>
         ) : (
@@ -590,7 +637,7 @@ function CodesPanel() {
               <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 10 }}>묶음별 복사</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
                 {batchGroups.map(group => {
-                  const availableCount = group.codes.filter(code => code.is_active && (code.max_uses === null || code.use_count < code.max_uses)).length;
+                  const availableCount = group.codes.filter(code => isCodeUsable(code)).length;
                   return (
                     <button className={appUI.secondaryButton}
                       key={group.groupKey}
@@ -615,13 +662,14 @@ function CodesPanel() {
               <div key={c.code} style={{
                 display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap',
                 padding: '10px 14px', background: 'var(--bg-subtle)', borderRadius: 10,
-                border: '1px solid var(--border-light, #F2F4F6)', opacity: c.is_active ? 1 : 0.4,
+                border: '1px solid var(--border-light, #F2F4F6)', opacity: c.is_active && !isCodeExpired(c) ? 1 : 0.4,
               }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <span style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: 700, letterSpacing: 1 }}>{c.code}</span>
                     <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{c.use_count}/{c.max_uses === null ? '∞' : c.max_uses}회</span>
                     {c.max_uses !== null && c.use_count >= c.max_uses && <span style={{ fontSize: 11, color: 'var(--text-secondary)', background: 'var(--bg-subtle)', padding: '2px 6px', borderRadius: 4 }}>소진</span>}
+                    {isCodeExpired(c) && <span style={{ fontSize: 11, color: 'var(--text-secondary)', background: 'var(--bg-subtle)', padding: '2px 6px', borderRadius: 4 }}>만료</span>}
                   </div>
                   <div style={{ marginTop: 4, fontSize: 10, color: 'var(--text-secondary)' }}>
                     발급: {c.created_by ? `개인 계정 ${c.created_by.slice(0, 8)}` : '관리자'}
@@ -637,7 +685,7 @@ function CodesPanel() {
                   <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                     {new Date(c.created_at).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })}
                   </span>
-                  <button className={appUI.secondaryButton} onClick={() => { navigator.clipboard.writeText(c.code); setCopied(c.code); setTimeout(() => setCopied(''), 1500); }}
+                  <button className={appUI.secondaryButton} onClick={() => void copyText(c.code, c.code, 1500)}
                     style={{ background: copied === c.code ? '#20C997' : 'var(--bg-subtle, #F2F4F6)', color: copied === c.code ? 'var(--surface)' : 'var(--text-body)', border: 'none' }}>
                     {copied === c.code ? '복사됨' : '복사'}
                   </button>
@@ -724,6 +772,10 @@ function ConfigPanel() {
             {config.service_mode === 'waitlist' && ' — 새 가입을 멈추고 초대받은 회원만 이용 (초대 코드 필수 스위치와 무관)'}
             {config.service_mode === 'open' && ' — 누구나 즉시 가입 가능'}
             {config.service_mode === 'maintenance' && ' — 관리자 외 모든 회원의 이용과 AI 호출을 잠시 멈춤'}
+          </p>
+          <p style={{ fontSize: 12, lineHeight: 1.6, color: 'var(--text-secondary)', marginTop: 6, wordBreak: 'keep-all' }}>
+            초대 코드를 없앨 때는 서비스 모드를 &apos;오픈&apos;으로 바꾸고 저장하면 돼요. 코드 없이 누구나 바로 가입하고, 가입 대기 중인 분들도 다시 들어오면 바로 시작해요.
+            대기 중인 분들께 알림을 보내려면 먼저 &apos;가입 대기&apos;에서 입장 허용을 눌러주세요. 정원이 차 있으면 베타 최대 인원을 0으로 바꿔야 허용돼요.
           </p>
         </div>
 

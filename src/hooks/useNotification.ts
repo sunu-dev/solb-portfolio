@@ -5,15 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { supabase } from '@/lib/supabase';
-
-function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = atob(base64);
-  const arr = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
-  return arr.buffer;
-}
+import { currentBrowserSubscription, disableBrowserPush, enableBrowserPush, resyncBrowserPush } from '@/lib/browserPush';
 
 export function useNotification() {
   const { alerts, dismissedAlerts } = usePortfolioStore(useShallow(state => ({
@@ -22,11 +14,13 @@ export function useNotification() {
   })));
   const notifiedRef = useRef<Set<string>>(new Set());
   const [permission, setPermission] = useState<NotificationPermission>('default');
+  /** 이 기기(브라우저)에서 푸시가 켜져 있는지. 기기마다 따로 켠다. */
   const [pushEnabled, setPushEnabled] = useState(false);
 
   // Register service worker + read current permission on mount
   useEffect(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) return;
+    let active = true;
 
     // Register SW
     if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
@@ -35,73 +29,36 @@ export function useNotification() {
 
     Promise.resolve().then(() => setPermission(Notification.permission));
 
-    // 이미 구독 중인지 확인
-    if (Notification.permission === 'granted' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.ready.then(reg =>
-        reg.pushManager.getSubscription().then(sub => {
-          setPushEnabled(!!sub);
-        })
-      ).catch(() => {});
+    // 이 기기에 구독이 있으면 '켜짐'으로 보고, 로그인 상태면 지금 계정의 기기로 한 번 다시 저장한다
+    // (2026-12-03 전 방식에서 다른 기기가 덮어쓴 구독, 다른 계정에 묶여 있던 구독을 바로잡는다).
+    if (Notification.permission === 'granted') {
+      void currentBrowserSubscription().then(async subscription => {
+        if (!active) return;
+        setPushEnabled(!!subscription);
+        if (!subscription) return;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (active && session?.access_token) await resyncBrowserPush(session.access_token, session.user.id);
+      }).catch(() => {});
     }
+    return () => { active = false; };
   }, []);
 
-  // Web Push 구독
+  // Web Push 구독 — 이 기기만. 서버 저장까지 끝나야 켜진 것으로 본다.
   const subscribePush = useCallback(async (): Promise<boolean> => {
-    try {
-      const reg = await navigator.serviceWorker.ready;
-
-      // VAPID 공개키 가져오기
-      const res = await fetch('/api/push/vapid-key');
-      if (!res.ok) return false;
-      const { publicKey } = await res.json() as { publicKey: string };
-
-      const subscription = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
-
-      // 로그인 토큰으로 Supabase에 저장
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) return false;
-
-      const saveRes = await fetch('/api/push/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subscription, token: session.access_token }),
-      });
-
-      if (saveRes.ok) {
-        setPushEnabled(true);
-        return true;
-      }
-      return false;
-    } catch (e) {
-      console.error('[push] subscribe failed:', e);
-      return false;
-    }
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return false;
+    const result = await enableBrowserPush(session.access_token);
+    if (result !== 'subscribed') return false;
+    setPushEnabled(true);
+    return true;
   }, []);
 
-  // Web Push 구독 해제
+  // Web Push 구독 해제 — 이 기기만. 다른 기기는 계속 받는다.
   const unsubscribePush = useCallback(async (): Promise<boolean> => {
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
-      if (sub) await sub.unsubscribe();
-
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.access_token) {
-        const response = await fetch('/api/push/subscribe', {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        });
-        if (!response.ok) return false;
-      }
-
-      setPushEnabled(false);
-      return true;
-    } catch {
-      return false;
-    }
+    const { data: { session } } = await supabase.auth.getSession();
+    const done = await disableBrowserPush(session?.access_token ?? null);
+    if (done) setPushEnabled(false);
+    return done;
   }, []);
 
   // Request permission + subscribe
@@ -109,7 +66,9 @@ export function useNotification() {
     if (!('Notification' in window)) {
       return { permission: 'unsupported' as const, subscribed: false };
     }
-    const nextPermission = await Notification.requestPermission();
+    const nextPermission = Notification.permission === 'granted'
+      ? 'granted' as const
+      : await Notification.requestPermission();
     setPermission(nextPermission);
     const subscribed = nextPermission === 'granted'
       ? await subscribePush()

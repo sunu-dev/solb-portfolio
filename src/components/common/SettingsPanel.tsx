@@ -131,6 +131,7 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
   })));
   const { requestPermission, pushEnabled, unsubscribePush } = useNotification();
   const [pushLoading, setPushLoading] = useState(false);
+  const [pushError, setPushError] = useState('');
 
   const [isOpen, setIsOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -167,6 +168,9 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
         throw new Error(data.error || '삭제 실패');
       }
 
+      // 서버의 기기 행은 탈퇴와 함께 지워졌다. 이 브라우저의 구독도 끊는다.
+      const { releaseBrowserPushOnSignOut } = await import('@/lib/browserPush');
+      await releaseBrowserPushOnSignOut(null);
       const { clearUserStorage } = await import('@/lib/userStorage');
       clearUserStorage();
       usePortfolioStore.getState().resetPortfolio();
@@ -406,6 +410,7 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary, #8B95A1)', marginBottom: 12, lineHeight: 1.6 }}>
               목표가·수익률 도달 시 앱이 꺼져있어도 알림을 받아요. 로그인 후 이용 가능 · iOS는 홈화면 추가 필요
+              <br />기기마다 따로 켜요. 휴대폰과 컴퓨터에서 모두 받으려면 두 기기에서 각각 켜주세요. 로그아웃하면 그 기기의 알림은 꺼져요.
             </div>
 
             {pushEnabled ? (
@@ -415,13 +420,15 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
                   background: 'rgba(52,199,89,0.08)', border: '1px solid rgba(52,199,89,0.3)',
                   fontSize: 13, fontWeight: 600, color: '#34C759',
                 }}>
-                  ✓ 푸시 알림 켜짐
+                  ✓ 이 기기에서 푸시 알림 켜짐
                 </div>
                 <button className={appUI.secondaryButton}
                   onClick={async () => {
                     setPushLoading(true);
-                    await unsubscribePush();
+                    setPushError('');
+                    const done = await unsubscribePush();
                     setPushLoading(false);
+                    if (!done) setPushError('알림을 끄지 못했어요. 그대로 켜져 있으니 연결을 확인하고 다시 눌러주세요.');
                   }}
                   disabled={pushLoading}
 
@@ -433,6 +440,7 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
               <button className={appUI.primaryButton}
                 onClick={async () => {
                   setPushLoading(true);
+                  setPushError('');
                   const result = await requestPermission();
                   setPushLoading(false);
                   if (result.permission === 'denied') {
@@ -446,9 +454,10 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
                 disabled={pushLoading}
                 style={{ width: '100%' }}
               >
-                {pushLoading ? '처리 중...' : '푸시 알림 켜기'}
+                {pushLoading ? '처리 중...' : '이 기기에서 푸시 알림 켜기'}
               </button>
             )}
+            {pushError && <p role="alert" style={{ margin: '8px 0 0', fontSize: 12, lineHeight: 1.5, color: 'var(--color-danger)' }}>{pushError}</p>}
           </div>
 
           {/* 이메일 모닝브리프 — iOS Safari 푸시 미설치 보완 채널 (정책 §7) */}

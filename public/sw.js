@@ -57,7 +57,7 @@ self.addEventListener('fetch', (event) => {
 // Handle push notification display
 self.addEventListener('push', (event) => {
   const data = event.data ? event.data.json() : {};
-  const title = data.title || 'SOLB PORTFOLIO';
+  const title = data.title || '주비';
   const options = {
     body: data.body || '',
     icon: '/icon-192.png',
@@ -80,7 +80,7 @@ self.addEventListener('notificationclick', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'show-notification') {
     const { title, body, tag } = event.data;
-    self.registration.showNotification(title || 'SOLB PORTFOLIO', {
+    self.registration.showNotification(title || '주비', {
       body: body || '',
       icon: '/icon-192.png',
       badge: '/icon-192.png',

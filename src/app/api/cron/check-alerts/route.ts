@@ -7,6 +7,7 @@ import type { PortfolioStocks, StockItem } from '@/config/constants';
 import { isPushAllowedForUser, getAlertCategory } from '@/config/alertPolicy';
 import { sendCronAlert } from '@/lib/cronAlert';
 import { loadAlertPrefsForUsers } from '@/lib/notificationPreferencesServer';
+import { earliestDeviceAt, groupDevicesByUser, sendToDevices } from '@/lib/pushDevices';
 import { isAlertCategoryAllowed } from '@/utils/alertPrefs';
 import { isSingleStockLeverage } from '@/utils/leverageGuard';
 import { formatKrw } from '@/utils/koreanNumber';
@@ -328,19 +329,21 @@ export async function POST(req: NextRequest) {
 
   const { data: subs, error: subsError } = await db
     .from('push_subscriptions')
-    .select('user_id, subscription, created_at');
+    .select('user_id, endpoint, subscription, created_at');
   if (subsError || !Array.isArray(subs)) {
     // 읽기 실패를 '구독자 0명'으로 보고하지 않는다 (재감사 #6).
     await sendCronAlert({ jobName: 'check-alerts', stage: 'push_subscriptions-read', error: subsError ?? 'no data' });
     return NextResponse.json({ error: 'push_subscriptions_unavailable', sent: 0 }, { status: 503 });
   }
 
-  if (!subs.length) return NextResponse.json({ checked: 0, sent: 0 });
+  // 계정마다 여러 기기(2026-12-03). 기기 전체에 보내고, 신규 7일 기준은 가장 먼저 켠 기기 시각이다.
+  const devicesByUser = groupDevicesByUser(subs);
+  if (!devicesByUser.size) return NextResponse.json({ checked: 0, sent: 0 });
 
-  const userIds = subs.map(s => s.user_id as string);
-  // user_id → created_at (ramp-up 정책 판단용)
+  const userIds = [...devicesByUser.keys()];
+  // user_id → 처음 푸시를 켠 시각 (ramp-up 정책 판단용)
   const createdAtMap = Object.fromEntries(
-    subs.map(s => [s.user_id as string, (s.created_at ?? null) as string | null])
+    [...devicesByUser].map(([userId, devices]) => [userId, earliestDeviceAt(devices)])
   );
 
   const { data: portfolios, error: portfoliosError } = await db
@@ -396,13 +399,12 @@ export async function POST(req: NextRequest) {
 
   let totalSent = 0;
   const held: Array<{ stage: string; error: unknown }> = [];
-  const subMap = Object.fromEntries(subs.map(s => [s.user_id as string, s.subscription]));
 
   // 3. 유저별 알림 체크 + 푸시 발송
   for (const row of portfolios) {
     const userId: string = row.user_id;
-    const pushSub = subMap[userId];
-    if (!pushSub) continue;
+    const devices = devicesByUser.get(userId);
+    if (!devices?.length) continue;
 
     const s = row.stocks as PortfolioStocks;
     const allStocks = [...(s.investing || []), ...(s.watching || [])];
@@ -444,27 +446,19 @@ export async function POST(req: NextRequest) {
       tag: `solb-${first.alertType}`,
     });
 
-    try {
-  if (privateNotificationsPaused()) return NextResponse.json({ ok: true, skipped: PRIVATE_NOTIFICATION_PAUSE_REASON });
-      await webpush.sendNotification(
-        pushSub as webpush.PushSubscription,
-        payload,
-      );
-      // 정책 §4.4 — 송신 로그 (컴플라이언스 증거)
+    if (privateNotificationsPaused()) return NextResponse.json({ ok: true, skipped: PRIVATE_NOTIFICATION_PAUSE_REASON });
+    const delivery = await sendToDevices(db, userId, devices, payload);
+    if (delivery.sent > 0) {
+      // 정책 §4.4 — 송신 로그 (컴플라이언스 증거). 기기 하나라도 받았으면 보낸 것으로 기록한다.
       await logAlertSent({ userId, alerts: unsent, status: 'sent' });
       totalSent++;
-    } catch (e: unknown) {
-      // 구독 만료(410) 시 자동 삭제
-      const status = (e as { statusCode?: number })?.statusCode;
-      const errMsg = e instanceof Error ? e.message : String(e);
-      if (status === 410 || status === 404) {
-        await db.from('push_subscriptions').delete().eq('user_id', userId);
-        await logAlertSent({ userId, alerts: unsent, status: 'expired_subscription', errorMessage: errMsg });
-      } else {
-        console.error('[cron/check-alerts] push failed:', e);
-        await releaseSent(userId, unsent);
-        await logAlertSent({ userId, alerts: unsent, status: 'failed', errorMessage: errMsg });
-      }
+    } else if (delivery.expired === delivery.devices) {
+      // 모든 기기의 구독이 만료(404·410) — 행은 sendToDevices가 지웠다.
+      await logAlertSent({ userId, alerts: unsent, status: 'expired_subscription', errorMessage: delivery.firstErrorMessage });
+    } else {
+      console.error('[cron/check-alerts] push failed:', { code: delivery.firstErrorCode, devices: delivery.devices });
+      await releaseSent(userId, unsent);
+      await logAlertSent({ userId, alerts: unsent, status: 'failed', errorMessage: delivery.firstErrorMessage });
     }
   }
 

@@ -5,6 +5,7 @@ import { ArrowRight, Check, KeyRound } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import JoobiLockup from '@/components/brand/JoobiLockup';
+import WaitlistRequest from './WaitlistRequest';
 import type { User } from '@supabase/supabase-js';
 import appUI from '../ui/AppUI.module.css';
 import styles from './InviteGate.module.css';
@@ -95,9 +96,13 @@ export default function InviteGate({ user, onVerified, waitlist = false }: Props
           </button>
         </form>
         <div className={styles.other}>
-          <p>아직 코드가 없다면 로그인 없이 먼저 둘러볼 수 있어요.</p>
-          <button className={appUI.secondaryButton} type="button" onClick={() => leave()}>로그아웃하고 둘러보기</button>
-          <button type="button" className={`${appUI.textButton} ${styles.secondary}`} onClick={() => leave(true)}>다른 계정으로 로그인</button>
+          {/* 2026-12-03 사용자 결정: 초대 코드는 유지하되, 코드가 없는 사람은 여기서 멈추지 않고 대기 신청을 남긴다. */}
+          <WaitlistRequest userId={user.id} onAdmitted={onVerified} />
+          <div className={styles.leave}>
+            <p>로그인 없이 먼저 둘러볼 수도 있어요.</p>
+            <button className={appUI.secondaryButton} type="button" onClick={() => leave()}>로그아웃하고 둘러보기</button>
+            <button type="button" className={`${appUI.textButton} ${styles.secondary}`} onClick={() => leave(true)}>다른 계정으로 로그인</button>
+          </div>
         </div>
       </section>
     </main>

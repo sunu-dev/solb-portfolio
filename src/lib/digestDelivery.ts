@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import webpush from 'web-push';
 import { requireServiceClient } from './supabaseServer';
 import { sendEmail, type SendEmailOpts } from '@/utils/email';
 import { sendCronAlert } from './cronAlert';
 import { privateNotificationsPaused, PRIVATE_NOTIFICATION_PAUSE_REASON } from './privateNotificationPause';
+import { configureWebPush, groupDevicesByUser, sendToDevices } from './pushDevices';
 
 export type DigestPayload = { email: SendEmailOpts } | { push: { title: string; body: string; url: string; tag: string } };
 export interface DigestDelivery {
@@ -63,30 +63,22 @@ export async function attemptDigest(row: DigestDelivery, db: Db, beforeEmailSend
       : { status: sent.retryable ? 'retryable' : 'failed', error: sent.error };
   }
   if (row.channel === 'push' && 'push' in row.payload) {
-    const sub = await lookup(db.from('push_subscriptions').select('subscription').eq('user_id', row.user_id).maybeSingle());
-    if (sub.error) return { status: 'retryable', error: 'subscription_lookup_failed' };
-    if (!sub.data?.subscription) return { status: 'cancelled', error: 'unsubscribed' };
+    // 계정의 모든 기기(2026-12-03 — 예전에는 계정당 기기 1대)에 보낸다.
+    const found = await lookup(db.from('push_subscriptions').select('user_id, endpoint, subscription, created_at').eq('user_id', row.user_id));
+    if (found.error) return { status: 'retryable', error: 'subscription_lookup_failed' };
+    const devices = groupDevicesByUser((found.data ?? []) as { user_id?: unknown }[]).get(row.user_id) ?? [];
+    if (!devices.length) return { status: 'cancelled', error: 'unsubscribed' };
     if (Date.parse(row.deadline_at) <= Date.now()) return { status: 'failed', error: 'expired' };
-    if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return { status: 'failed', error: 'push_not_configured' };
-    webpush.setVapidDetails(process.env.VAPID_EMAIL || 'mailto:admin@joobi.kr', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
-    try {
-      if (privateNotificationsPaused()) return { status: 'retryable', error: PRIVATE_NOTIFICATION_PAUSE_REASON };
-      await webpush.sendNotification(sub.data.subscription as webpush.PushSubscription, JSON.stringify(row.payload.push), { timeout: 10000, TTL: 3600 });
-      return { status: 'sent' };
-    } catch (error) {
-      const code = (error as { statusCode?: number }).statusCode;
-      if (code === 404 || code === 410) {
-        // A browser can replace its subscription while this request is in flight.
-        // Remove only the exact expired endpoint, never a newer subscription for the user.
-        const endpoint = (sub.data.subscription as { endpoint?: string }).endpoint;
-        if (endpoint) {
-          try { await lookup(db.from('push_subscriptions').delete().eq('user_id', row.user_id).contains('subscription', { endpoint })); }
-          catch { /* The terminal outcome is still reported; a cleanup failure cannot justify a resend. */ }
-        }
-      }
-      // Explicit rejection is retryable. An ambiguous timeout may already have delivered a push.
-      return { status: code === 429 || (code !== undefined && code >= 500) ? 'retryable' : 'failed', error: code ? `push_${code}` : 'push_outcome_unknown' };
-    }
+    if (!configureWebPush()) return { status: 'failed', error: 'push_not_configured' };
+    if (privateNotificationsPaused()) return { status: 'retryable', error: PRIVATE_NOTIFICATION_PAUSE_REASON };
+    // 만료(404·410) 기기는 그 주소의 행만 지운다. 같은 계정의 다른 기기와 새로 바뀐 구독은 그대로다.
+    const delivery = await sendToDevices(db, row.user_id, devices, JSON.stringify(row.payload.push), { timeout: 10000, TTL: 3600 });
+    if (delivery.sent > 0) return { status: 'sent' };
+    const code = delivery.firstErrorCode;
+    // 시간 초과처럼 결과를 모르는 기기가 있으면 이미 도착했을 수 있어 다시 보내지 않는다.
+    if (delivery.unknown > 0) return { status: 'failed', error: 'push_outcome_unknown' };
+    if (delivery.retryable > 0) return { status: 'retryable', error: code ? `push_${code}` : 'push_retryable' };
+    return { status: 'failed', error: code ? `push_${code}` : 'push_failed' };
   }
   return { status: 'failed', error: 'invalid_payload' };
 }

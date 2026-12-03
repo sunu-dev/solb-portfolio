@@ -6,6 +6,7 @@ import { clearUserStorage } from '@/lib/userStorage';
 import { resolveOAuthRedirect } from '@/lib/oauthRedirect';
 import { preserveUnsyncedPortfolio, type LocalPortfolio } from '@/lib/portfolioIdentity';
 import { finishPortfolioVaultHandoff } from '@/lib/portfolioVaultHandoff';
+import { releaseBrowserPushOnSignOut } from '@/lib/browserPush';
 import type { User, Session } from '@supabase/supabase-js';
 
 async function preserveOutgoingEdits(ownerId: string | null) {
@@ -162,6 +163,12 @@ export function useAuth() {
       setLoading(false);
       return;
     }
+    // 이 기기로 그 계정의 푸시 알림이 계속 오지 않게 한다(토큰이 살아 있을 때 서버의 이 기기 행도 지운다).
+    // 공용 PC·계정 전환에서 다른 사람에게 내 보유 종목 알림이 가지 않게 하려는 것. 시간을 정해 로그아웃을 막지 않는다.
+    try {
+      const { data: { session: current } } = await supabase.auth.getSession();
+      await releaseBrowserPushOnSignOut(current?.access_token ?? null);
+    } catch { /* 로그아웃은 계속한다 */ }
     // 원격 로그아웃 응답을 기다리는 동안에도 이전 계정의 조회/저장을 중단한다.
     clearUserStorage();
     usePortfolioStore.getState().resetPortfolio();

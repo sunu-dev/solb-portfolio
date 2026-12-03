@@ -15,3 +15,13 @@
 .submit { composes:primaryButton from "../ui/AppUI.module.css"; width:100%; margin-top:20px; }
 .other button { width:100%; }
 .secondary { margin-top:4px; }
+
+/* 가입 대기 신청 (2026-12-03) */
+.wait { display:grid; gap:10px; }
+.wait p { margin:0; font-size:13px; line-height:1.7; color:var(--text-secondary, #4e5968); word-break:keep-all; }
+.waitTitle { margin:0; font-size:15px; font-weight:700; line-height:1.5; color:var(--text-primary, #191f28); word-break:keep-all; }
+.wait .waitDone { display:flex; align-items:flex-start; gap:6px; font-weight:600; color:var(--text-primary, #191f28); }
+.wait .waitDone svg { flex:none; margin-top:4px; }
+.waitHint { margin:0; font-size:12px; line-height:1.7; color:var(--text-secondary, #4e5968); word-break:keep-all; }
+.wait .submit { margin-top:4px; }
+.leave { margin-top:22px; padding-top:18px; border-top:1px solid var(--border-light, #e5e8eb); }
