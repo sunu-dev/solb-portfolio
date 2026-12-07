@@ -145,6 +145,12 @@ function wholeTerm(text:string,word:string,index:number) {
  * A term never links when it is only a fragment of a longer word (2026-12-02 re-check: 선물가격 linked 물가,
  * 매출채권 linked 매출·채권, 외국채권 linked 국채, 반도체주가 linked 주가).
  */
+/**
+ * Words so basic that underlining them in every paragraph only adds noise (2026-12-07: 주식 was underlined three
+ * times in one answer). They stay in the dictionary and still claim their phrase, but are not shown as links.
+ */
+export const AUTO_LINK_SKIP=new Set(['stock']);
+
 export function financialTermMatches(text:string,current?:string) {
   const lower=text.toLowerCase();
   const candidates=[...aliasOwners.values()].flatMap(({word,id})=>{
@@ -160,7 +166,7 @@ export function financialTermMatches(text:string,current?:string) {
     if(match.index<end)continue;
     // Even a repeated or currently open term owns its full phrase.
     end=match.index+match.word.length;
-    if(match.id===current||seen.has(match.id))continue;
+    if(match.id===current||seen.has(match.id)||AUTO_LINK_SKIP.has(match.id))continue;
     chosen.push(match);seen.add(match.id);
   }
   return chosen;

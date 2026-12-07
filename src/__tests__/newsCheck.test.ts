@@ -72,3 +72,13 @@ describe('ET to Korean time table for answers', () => {
     expect(easternToKoreanTable(13)).toContain('ET 오후 9시 = 한국 다음 날 오전 10시');
   });
 });
+
+describe('basic words are not underlined in prose (2026-12-07)', () => {
+  it('does not link 주식 but keeps other terms and longer phrases', async () => {
+    const { financialTermMatches } = await import('@/lib/financialTerms');
+    const ids = (text: string) => financialTermMatches(text).map(match => match.id);
+    expect(ids('미국 주식을 사고팔 수 있어요.')).not.toContain('stock');
+    expect(ids('주식분할을 하면 주식 수가 늘어요.')).toContain('stock-split');
+    expect(ids('환율이 오르면 주식 평가액이 달라져요.')).toContain('fx');
+  });
+});
