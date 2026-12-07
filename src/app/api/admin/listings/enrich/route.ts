@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'symbol required' }, { status: 400 });
   }
 
-  const apiKey = process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_API_KEY || '';
+  const apiKey = process.env.FINNHUB_API_KEY || '';
   if (!apiKey) {
     return NextResponse.json({ error: 'FINNHUB_API_KEY not configured' }, { status: 500 });
   }

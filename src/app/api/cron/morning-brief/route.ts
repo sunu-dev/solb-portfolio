@@ -58,7 +58,7 @@ async function fetchPrice(symbol: string, appUrl: string): Promise<{ c: number; 
     }
     // Match the server-side /api/quotes resolution while existing deployments still
     // use the legacy environment name. The value never enters this route's response.
-    const apiKey = process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_API_KEY;
+    const apiKey = process.env.FINNHUB_API_KEY;
     if (!apiKey) return null;
     const url = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(apiKey)}`;
     const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });

@@ -79,8 +79,8 @@ export const POST = defineRoute({
       macro?: boolean;
     };
 
-    // 서버 전용 키 우선, fallback으로 NEXT_PUBLIC_ 사용 (클라이언트 번들에는 포함 안 됨)
-    const apiKey = process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_API_KEY || '';
+    // 서버 전용 키만 읽는다. NEXT_PUBLIC_ 이름은 브라우저 번들에 들어갈 수 있어 쓰지 않는다 (2026-12-07).
+    const apiKey = process.env.FINNHUB_API_KEY || '';
 
     if (!Array.isArray(symbols) || symbols.length === 0 || symbols.length > 50
       || symbols.some(s => typeof s !== 'string' || !/^[A-Za-z0-9^=.\-]{1,32}$/.test(s))) {

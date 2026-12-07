@@ -142,7 +142,7 @@ export async function GET() {
     return NextResponse.json({ ...cache.data, cached: true });
   }
 
-  const apiKey = process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_API_KEY || '';
+  const apiKey = process.env.FINNHUB_API_KEY || '';
   if (!apiKey) {
     return NextResponse.json({ error: 'Finnhub key missing' }, { status: 500 });
   }

@@ -184,7 +184,7 @@ export async function enrichUniverse(): Promise<EnrichedStockData[]> {
     return l2;
   }
 
-  const apiKey = process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_API_KEY || '';
+  const apiKey = process.env.FINNHUB_API_KEY || '';
   if (!apiKey) {
     return CHOK_UNIVERSE.map(u => ({
       symbol: u.symbol,

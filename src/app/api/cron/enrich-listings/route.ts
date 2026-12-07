@@ -71,7 +71,7 @@ export const GET = defineRoute({
   rateLimit: false,
   handler: async () => {
 
-  const apiKey = process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_API_KEY || '';
+  const apiKey = process.env.FINNHUB_API_KEY || '';
   if (!apiKey) {
     return NextResponse.json({ error: 'FINNHUB_API_KEY not configured' }, { status: 500 });
   }

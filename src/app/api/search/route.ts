@@ -41,7 +41,7 @@ export const GET = defineRoute({
   }
 
   try {
-    const apiKey = process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_API_KEY || '';
+    const apiKey = process.env.FINNHUB_API_KEY || '';
     const hasKorean = /[가-힣ㄱ-ㅎ]/.test(query);
     const catalog = await getStockCatalog();
     const knownResults: SearchResultItem[] = searchStockIndex(createStockSearchIndex(catalog.stocks), query).map(item => ({

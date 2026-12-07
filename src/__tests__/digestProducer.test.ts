@@ -31,8 +31,9 @@ beforeEach(() => {
     : { c: 100, d: 5, dp: 5.26, t: Date.now() / 1000 })));
 });
 
+// 2026-12-07: the server reads FINNHUB_API_KEY only. The NEXT_PUBLIC_ name was once shipped to browsers and is never used.
 it.each([
-  { server: '', legacy: 'legacy-test-key', expected: 'legacy-test-key' },
+  { server: '', legacy: 'legacy-test-key', expected: null },
   { server: 'server-test-key', legacy: 'legacy-test-key', expected: 'server-test-key' },
 ])('resolves production quote configuration with server key "$server"', async ({ server, legacy, expected }) => {
   vi.stubEnv('FINNHUB_API_KEY', server);
@@ -54,6 +55,8 @@ it.each([
   const response = await runDigest(new NextRequest('https://joobi.kr/api/cron/morning-brief'), 'morning');
   expect(response.status).toBe(200);
   const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+  expect(urls.some(url => url.includes(legacy))).toBe(false);
+  if (expected === null) return;
   expect(urls).toContain(`https://finnhub.io/api/v1/quote?symbol=MSFT&token=${expected}`);
   expect(urls).toContain('https://joobi.kr/api/kr-quote?symbol=005930.KS');
   expect(urls).toContain('https://joobi.kr/api/kr-quote?symbol=USDKRW=X');

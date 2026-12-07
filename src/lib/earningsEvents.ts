@@ -15,7 +15,7 @@ export function toEarningsEvent(row: EarningsRow): EconomicEvent | null {
     ...(actual !== null ? { result: { headline: `${row.symbol}의 주당순이익은 $${actual.toFixed(2)}예요.`, actual: `$${actual.toFixed(2)}`, forecast: forecast === null ? undefined : `$${forecast.toFixed(2)}`, sourceUrl: 'https://finnhub.io/calendar', note: 'Finnhub 실적 자료. 예상치와 실제치의 회계 기준을 기업 발표문과 함께 확인해보세요.' } } : {}) };
 }
 export const getEarningsEvents = unstable_cache(async (symbol: string, from: string, to: string) => {
-  const key = process.env.FINNHUB_API_KEY || process.env.NEXT_PUBLIC_FINNHUB_API_KEY;
+  const key = process.env.FINNHUB_API_KEY;
   if (!key) throw new Error('earnings unavailable');
   const data = await boundedFetch(`https://finnhub.io/api/v1/calendar/earnings?symbol=${encodeURIComponent(symbol)}&from=${from}&to=${to}&token=${encodeURIComponent(key)}`, 4500, response => response.json(), { cache: 'no-store' });
   if (!Array.isArray(data.earningsCalendar)) throw new Error('earnings unavailable');
