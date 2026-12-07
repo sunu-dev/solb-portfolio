@@ -191,7 +191,7 @@ export default function PrivacyPage() {
         <ul>
           <li>성명: 한식우</li>
           <li>직위: 대표</li>
-          <li>이메일: sunu.develop@gmail.com</li>
+          <li>이메일: contact@sunulab.dev</li>
         </ul>
       </Section>
 

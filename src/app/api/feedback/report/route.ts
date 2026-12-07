@@ -16,7 +16,8 @@ interface ReportBody {
   category?: 'bug' | 'feedback' | 'praise' | 'payment';
   message: string;
   page?: string;
-  email?: string;     // 비로그인 사용자가 응답 받을 곳
+  /** 2026-12-06부터 받지 않는다(무시). 예전 클라이언트 호환용. */
+  email?: string;
   viewport?: string;
   appVersion?: string;
 }
@@ -57,12 +58,14 @@ export const POST = defineRoute({
   }
 
   const userAgent = req.headers.get('user-agent')?.slice(0, 500) || null;
-  const category = body.category || 'bug';
+  // 화면에 있는 분류만 받는다. 결제 기능은 없고, 모르는 값은 개선 요청으로 둔다.
+  const category = body.category === 'bug' || body.category === 'praise' ? body.category : 'feedback';
 
   try {
     const { error } = await supabaseAdmin.from('bug_reports').insert({
       user_id: userId,
-      user_email: body.email?.trim() || null,
+      // 2026-12-06: 이메일은 받지 않는다(방침에 없는 수집). 답장이 필요하면 문의 메일로 안내한다.
+      user_email: null,
       category,
       page: body.page?.slice(0, 200) || null,
       message,
@@ -82,13 +85,10 @@ export const POST = defineRoute({
   // Slack #beta-bug 알림 (미설정 시 silent)
   if (BUG_WEBHOOK) {
     try {
-      const emoji = category === 'bug' ? '🐛' : category === 'feedback' ? '💬' : category === 'payment' ? '💳' : '✨';
-      const lines = [
-        `*${emoji} 신규 ${category}*${body.page ? ` · ${body.page}` : ''}`,
-        '```' + message.slice(0, 1500) + '```',
-        userId ? `user_id: ${userId.slice(0, 8)}...` : `anon · ${body.email || 'no email'}`,
-        userAgent ? `UA: ${userAgent.slice(0, 100)}` : '',
-      ].filter(Boolean);
+      // 본문·계정·브라우저 정보는 외부(Slack)로 보내지 않는다 — 방침의 국외 이전 목록에 없다.
+      // 알림은 '새 글이 있다'만 알리고 내용은 관리자 '의견·신고' 탭에서 읽는다.
+      const label = category === 'bug' ? '오류 제보' : category === 'praise' ? '좋았던 점' : '개선 요청';
+      const lines = [`주비 새 ${label} 1건 — 관리자 화면 '의견·신고'에서 확인해 주세요.`];
       await fetch(BUG_WEBHOOK, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

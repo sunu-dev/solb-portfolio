@@ -674,6 +674,25 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
             </section>
           )}
 
+          {/* 문의 — 로그인과 관계없이 보인다 (2026-12-06) */}
+          <section aria-labelledby="settings-contact-title" style={{ marginTop: 28, paddingTop: 24, borderTop: '1px solid var(--border-light, #F2F4F6)' }}>
+            <h2 id="settings-contact-title" style={{ fontSize: 'var(--type-group-size)', fontWeight: 650, color: 'var(--text-primary)', margin: '0 0 8px' }}>
+              문의
+            </h2>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
+              궁금한 점, 오류 제보, 제안은 메일로 보내주세요.{' '}
+              <a href="mailto:contact@sunulab.dev" style={{ color: 'var(--text-primary)', fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 3, overflowWrap: 'anywhere' }}>
+                contact@sunulab.dev
+              </a>
+            </p>
+            <nav aria-label="운영 정보" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 16px', marginTop: 12, fontSize: 13 }}>
+              <a href="/help#feedback" style={{ color: 'var(--text-primary)', fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 3 }}>오류·개선 요청 보내기</a>
+              <a href="/notices" style={{ color: 'var(--text-primary)', fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 3 }}>공지사항</a>
+              <a href="/terms" style={{ color: 'var(--text-secondary)', textDecoration: 'underline', textUnderlineOffset: 3 }}>이용약관</a>
+              <a href="/privacy" style={{ color: 'var(--text-secondary)', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3 }}>개인정보처리방침</a>
+            </nav>
+          </section>
+
         </div>
       </div>
     </>

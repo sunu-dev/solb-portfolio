@@ -14,6 +14,7 @@ import {
   ChevronDown,
   Circle,
   Hourglass,
+  MessageSquareText,
   LibraryBig,
   SearchCheck,
   Settings,
@@ -29,6 +30,7 @@ import AiAuditPanel from '@/components/admin/AiAuditPanel';
 import AssistantQualityPanel from '@/components/admin/AssistantQualityPanel';
 import ProReadinessPanel from '@/components/admin/ProReadinessPanel';
 import WaitlistPanel from '@/components/admin/WaitlistPanel';
+import ReportsPanel from '@/components/admin/ReportsPanel';
 import { isCodeExpired, isCodeUsable } from '@/lib/adminCodes';
 import JoobiLockup from '@/components/brand/JoobiLockup';
 import styles from './page.module.css';
@@ -89,7 +91,7 @@ function QuotaBar({ label, used, total, color }: { label: string; used: number; 
 
 // ── 메인 컴포넌트 ────────────────────────────────────────────────────────────
 
-type AdminTab = 'quality' | 'usage' | 'stats' | 'growth' | 'api' | 'audit' | 'listings' | 'codes' | 'waitlist' | 'config' | 'pro';
+type AdminTab = 'quality' | 'usage' | 'stats' | 'growth' | 'api' | 'audit' | 'listings' | 'codes' | 'waitlist' | 'reports' | 'config' | 'pro';
 
 const ADMIN_TABS = [
   { id: 'stats', label: '통계', Icon: BarChart3 },
@@ -101,6 +103,7 @@ const ADMIN_TABS = [
   { id: 'listings', label: '신규 상장', Icon: LibraryBig },
   { id: 'codes', label: '코드 관리', Icon: Ticket },
   { id: 'waitlist', label: '가입 대기', Icon: Hourglass },
+  { id: 'reports', label: '의견·신고', Icon: MessageSquareText },
   { id: 'config', label: '서비스 설정', Icon: Settings },
   { id: 'pro', label: 'PRO 준비', Icon: WalletCards },
 ] satisfies { id: AdminTab; label: string; Icon: typeof BarChart3 }[];
@@ -235,6 +238,7 @@ export default function AdminPage() {
       {activeTab === 'listings' && <ListingsPanel />}
       {activeTab === 'codes' && <CodesPanel />}
       {activeTab === 'waitlist' && <WaitlistPanel />}
+      {activeTab === 'reports' && <ReportsPanel />}
       {activeTab === 'config' && <ConfigPanel />}
       {activeTab === 'pro' && <ProReadinessPanel />}
 

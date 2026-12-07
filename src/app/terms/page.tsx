@@ -154,7 +154,7 @@ export default function TermsPage() {
       <Section title="제16조 (연락처)">
         서비스명: 주비<br />
         운영자: 한식우<br />
-        이메일: sunu.develop@gmail.com
+        이메일: contact@sunulab.dev
       </Section>
     </div>
   );

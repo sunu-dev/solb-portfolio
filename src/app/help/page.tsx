@@ -21,6 +21,8 @@ const SECTIONS: Section[] = [
     { q: '주식을 모두 등록해야 하나요?', a: '관심 있는 회사 하나만 검색해도 시작할 수 있어요. 회사가 하는 일과 최근 소식, 가격 흐름을 먼저 살펴보세요. 보유 수량과 평균 매수가는 내 투자 기록이 필요할 때 추가하면 돼요.' },
     { q: '로그인 없이 무엇을 볼 수 있나요?', a: '회사 설명, 시세, 시장 소식과 무료 배경 개념을 읽을 수 있어요. AI 분석과 계정에 연결되는 기능은 로그인 후 이용해요. 가입에는 성인 확인·필수 동의와 현재 베타의 초대 조건이 적용돼요.' },
     { q: '샘플 포트폴리오는 실제 투자 기록인가요?', a: '샘플은 화면을 살펴보는 예시예요. 실제 보유 종목과 구분해 표시하며, 체험을 마치면 해제할 수 있어요.' },
+    { q: '초대 코드가 없으면 가입할 수 없나요?', a: '지금은 베타라 새 계정에 초대 코드가 필요해요. 코드가 없다면 카카오 인증 후 초대 코드 화면에서 대기 신청을 남겨주세요. 차례가 되면 입장을 열어드리고, 원하면 그 기기로 알림도 받을 수 있어요. 주비를 쓰는 지인에게 초대 코드를 받아도 바로 시작할 수 있어요.' },
+    { q: '주비는 투자를 권유하나요?', a: '아니요. 주비는 시장과 내 투자를 이해하도록 돕는 정보 도구예요. 특정 종목을 사거나 팔라고 권하지 않고, 수익을 보장하지 않아요. 투자 판단과 책임은 이용자에게 있어요.' },
   ] },
   { title: '회사와 소식 이해하기', items: [
     { q: '주비에게 어떻게 질문하나요?', a: '종목 상세의 ‘주비에게 더 물어보기’에서 궁금한 질문을 골라보세요. 로그인하면 AI 답변을 요청할 수 있어요. 이용 가능한 횟수는 질문 영역에 표시돼요. ‘먼저 알아둘 개념’은 AI 횟수를 쓰지 않고 읽을 수 있어요.' },
@@ -39,8 +41,10 @@ const SECTIONS: Section[] = [
   ] },
   { title: '알림과 화면 설정', items: [
     { q: '알림을 받으려면 무엇이 필요한가요?', a: '알림 설정에서 원하는 채널을 켜고, 푸시를 사용할 때는 브라우저 권한도 허용해 주세요. 기기·브라우저 환경에 따라 수신이 제한될 수 있어요. 이메일과 푸시는 각각 설정할 수 있어요.' },
+    { q: '휴대폰과 컴퓨터에서 모두 알림을 받을 수 있나요?', a: '네. 푸시 알림은 기기마다 따로 켜요. 받고 싶은 기기마다 설정에서 ‘이 기기에서 푸시 알림 켜기’를 눌러주세요. 한 기기에서 끄면 그 기기만 꺼지고, 로그아웃하면 그 기기의 알림도 꺼져요. 아이폰은 홈 화면에 추가해야 받을 수 있어요.' },
     { q: '자주 쓰는 도구는 어디서 찾나요?', a: 'PC의 ‘전체’, 모바일의 ‘더보기’에서 도구를 찾을 수 있어요. 기능 옆 고정 버튼을 누르면 바로가기에 추가돼요.' },
     { q: '계정을 삭제하려면 어떻게 하나요?', a: '설정의 계정 영역에서 삭제를 시작할 수 있어요. 삭제 전 확인 안내가 나오며, 완료하면 계정에 연결된 데이터를 복구할 수 없어요.' },
+    { q: '오류 제보나 개선 요청은 어디로 보내나요?', a: '이 페이지 아래 ‘오류·개선 요청 보내기’에 적어 보내주세요. 답장이 필요하면 contact@sunulab.dev로 메일을 보내주세요. 약관·방침이나 이용 방식이 바뀌면 공지사항에서 알려드려요.' },
   ] },
 ];
 
@@ -89,6 +93,11 @@ export default function HelpPage() {
           화면 둘러보기 다시 시작
         </button>
 
+        <p style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', margin: '0 0 28px', fontSize: 14 }}>
+          <Link href="/notices" style={{ color: 'var(--text-primary)', fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 3 }}>공지사항</Link>
+          <a href="#feedback" style={{ color: 'var(--text-primary)', fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 3 }}>오류·개선 요청 보내기</a>
+        </p>
+
         {SECTIONS.map((sec) => (
           <section id={sec.id} key={sec.title} style={{ marginBottom: 32, scrollMarginTop: 80 }}>
             <h2 className={readingUI.sectionTitle} style={{ color: 'var(--text-primary)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -121,17 +130,22 @@ export default function HelpPage() {
         <div style={{ padding: '20px 0', borderTop: '1px solid var(--border-light)', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
           <strong>참고</strong> · 주비는 정보 제공 도구이며 투자 자문이 아니에요. 모든 투자 판단의 책임은 이용자에게 있어요.
         </div>
+        <nav aria-label="운영 정보" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', paddingTop: 4, fontSize: 13 }}>
+          <Link href="/notices" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>공지사항</Link>
+          <Link href="/terms" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>이용약관</Link>
+          <Link href="/privacy" style={{ color: 'var(--text-secondary)', fontWeight: 700, textDecoration: 'underline' }}>개인정보처리방침</Link>
+          <a href="mailto:contact@sunulab.dev" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>문의 contact@sunulab.dev</a>
+        </nav>
       </div>
     </div>
   );
 }
 
-// 인앱 버그/피드백 신고 폼 — 사장 카톡 1:1 인입 운영 SLA 붕괴 차단용.
-// 응답은 Slack #beta-bug 채널 + bug_reports 테이블에 저장.
+// 인앱 오류·개선 요청 — bug_reports 표에 저장하고 관리자 '의견·신고' 탭에서 읽는다.
+// 2026-12-06: 결제 분류(결제 기능 없음)와 이메일 입력(방침에 없는 수집)을 뺐다. 답장이 필요하면 문의 메일로 안내한다.
 function BugReportSection() {
-  const [category, setCategory] = useState<'bug' | 'feedback' | 'praise' | 'payment'>('bug');
+  const [category, setCategory] = useState<'bug' | 'feedback' | 'praise'>('feedback');
   const [message, setMessage] = useState('');
-  const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'idle' | 'sending' | 'ok' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -157,7 +171,6 @@ function BugReportSection() {
           category,
           message: message.trim(),
           page: '/help',
-          email: email.trim() || undefined,
           viewport,
         }),
       });
@@ -165,7 +178,6 @@ function BugReportSection() {
       if (d.ok) {
         setStatus('ok');
         setMessage('');
-        setEmail('');
       } else {
         setStatus('error');
         setErrorMsg(d.error || '전송 실패');
@@ -183,7 +195,7 @@ function BugReportSection() {
           ✅ 잘 받았어요
         </div>
         <p style={{ fontSize: 13, color: 'var(--text-body)', lineHeight: 1.6, margin: 0 }}>
-          소중한 의견 고마워요. 검토 후 필요하면 입력해주신 이메일로 연락드릴게요.
+          보내주셔서 고마워요. 하나씩 읽고 개선에 반영할게요. 답장이 필요하면 contact@sunulab.dev로 메일을 보내주세요.
         </p>
         <button className={appUI.textButton}
           onClick={() => setStatus('idle')}
@@ -196,26 +208,26 @@ function BugReportSection() {
   }
 
   return (
-    <section style={{ marginBottom: 32 }}>
+    <section id="feedback" style={{ marginBottom: 32, scrollMarginTop: 80 }}>
       <h2 className={readingUI.sectionTitle} style={{ color: 'var(--text-primary)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 24 }}>💬</span>
-        버그·의견 신고
+        오류·개선 요청 보내기
       </h2>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.6 }}>
-        뭔가 이상하거나 더 있으면 좋겠다 싶은 게 있으면 알려주세요. 베타 기간엔 모든 신고를 직접 읽어요.
+        이상한 점이나 더 있으면 좋겠다 싶은 기능을 알려주세요. 베타 기간에는 보내주신 내용을 하나씩 직접 읽어요.
+        이름·연락처·계좌번호 같은 개인정보는 적지 말아주세요. 답장이 필요하면 contact@sunulab.dev로 메일을 보내주세요.
       </p>
 
       <form onSubmit={handleSubmit} style={{ borderTop: '1px solid var(--border-light)' }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {([
-            { v: 'bug', label: '🐛 버그' },
-            { v: 'feedback', label: '💬 의견' },
-            { v: 'praise', label: '✨ 칭찬' },
-            { v: 'payment', label: '💳 결제' },
+            { v: 'feedback', label: '개선 요청' },
+            { v: 'bug', label: '오류 제보' },
+            { v: 'praise', label: '좋았던 점' },
           ] as const).map(opt => (
             <button className={appUI.secondaryButton}
               type="button"
               key={opt.v}
+              aria-pressed={category === opt.v}
               onClick={() => setCategory(opt.v)}
               style={{ border: category === opt.v ? '1px solid var(--brand-primary, #0E7C7B)' : '1px solid var(--border-light, #E5E8EB)', background: category === opt.v ? 'rgba(14,124,123,0.08)' : 'var(--surface)', color: category === opt.v ? 'var(--brand-primary, #0E7C7B)' : 'var(--text-body)' }}
             >
@@ -227,25 +239,19 @@ function BugReportSection() {
         <textarea className={appUI.field}
           value={message}
           onChange={e => setMessage(e.target.value)}
+          aria-label="보낼 내용"
           placeholder={category === 'bug'
-            ? '어디서 무엇이 안 되는지 적어주세요. (예: 뉴스탭에서 한국 시장 클릭하면 빈 화면)'
-            : '편하게 적어주세요'}
+            ? '어디서 무엇이 안 되는지 적어주세요. (예: 소식 화면에서 한국 시장을 누르면 빈 화면이 나와요)'
+            : category === 'feedback'
+              ? '어떤 기능이 있으면 좋을지, 무엇이 불편했는지 적어주세요.'
+              : '편하게 적어주세요.'}
           maxLength={2000}
           rows={5}
           style={{ resize: 'vertical' }}
         />
 
-        <input className={appUI.field}
-          type="email"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          placeholder="응답 받을 이메일 (선택, 비로그인일 때 권장)"
-          maxLength={200}
-
-        />
-
         {errorMsg && (
-          <div style={{ fontSize: 12, color: '#EF4452' }}>{errorMsg}</div>
+          <div role="alert" style={{ fontSize: 12, color: 'var(--color-danger)' }}>{errorMsg}</div>
         )}
 
         <button className={appUI.primaryButton}
