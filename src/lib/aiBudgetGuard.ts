@@ -52,6 +52,39 @@ export function evaluateAiBudget(
   };
 }
 
+const PAGE = 1000;
+const MAX_PAGES = 100;
+type LedgerReader = { from: ReturnType<typeof createClient>['from'] };
+
+/**
+ * All ledger rows since `since`, page by page (2026-12-07).
+ * Supabase returns at most 1,000 rows per request whatever `.limit()` asks, so a single read
+ * undercounted any month past 1,000 calls and the budget would never stop. Returns null on any
+ * failure or if the month is implausibly large, so the guard fails closed.
+ */
+export async function readMonthAiCosts<T = Record<string, unknown>>(supabase: LedgerReader, since: string, columns: string): Promise<T[] | null> {
+  const rows: T[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const from = page * PAGE;
+    const { data, error } = await withAbortDeadline(signal => supabase
+      .from('ai_cost_ledger')
+      .select(columns)
+      .gte('created_at', since)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1)
+      .abortSignal(signal));
+    if (error || !Array.isArray(data)) {
+      console.error('[AI budget] ledger query failed:', error?.message ?? 'no data');
+      return null;
+    }
+    rows.push(...(data as unknown as T[]));
+    if (data.length < PAGE) return rows;
+  }
+  console.error('[AI budget] ledger has more rows than the guard reads; failing closed');
+  return null;
+}
+
 /**
  * 월 AI 예산 상태를 조회한다.
  * AI_MONTHLY_BUDGET_USD가 없거나 0이면 비활성이다.
@@ -71,19 +104,10 @@ export async function getAiMonthlyBudgetStatus(): Promise<AiBudgetStatus> {
 
   try {
     const supabase = createClient(url, key, { auth: { persistSession: false } });
-    const { data, error } = await withAbortDeadline(signal => supabase
-      .from('ai_cost_ledger')
-      .select('estimated_cost_usd')
-      .gte('created_at', monthStartKstIso())
-      .limit(50000)
-      .abortSignal(signal));
+    const rows = await readMonthAiCosts<{ estimated_cost_usd?: unknown }>(supabase, monthStartKstIso(), 'estimated_cost_usd');
+    if (!rows) return { ...disabled, enabled: true, allowed: false, reason: 'ledger_unavailable' };
 
-    if (error) {
-      console.error('[AI budget] ledger query failed:', error.message);
-      return { ...disabled, enabled: true, allowed: false, reason: 'ledger_unavailable' };
-    }
-
-    const spentUsd = (data || []).reduce(
+    const spentUsd = rows.reduce(
       (sum, row) => sum + (Number(row.estimated_cost_usd) || 0),
       0,
     );

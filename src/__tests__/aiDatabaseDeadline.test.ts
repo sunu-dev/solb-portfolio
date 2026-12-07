@@ -21,7 +21,7 @@ beforeEach(() => {
   state.from.mockImplementation(() => {
     const query = {
       select: () => query, eq: () => query, or: () => query,
-      gte: () => query, order: () => query, limit: () => query,
+      gte: () => query, order: () => query, limit: () => query, range: () => query,
       abortSignal: (signal: AbortSignal) => { state.signals.push(signal); return query; },
       maybeSingle: () => query,
       then: () => new Promise(() => {}),
