@@ -473,7 +473,8 @@ code, pre, kbd, samp, .font-mono {
     border-radius: 0 !important;
     border: 0 !important;
   }
-  .analysis-modal > .analysis-body { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important; }
+  /* 60px Joobi button 16px above the bottom edge, plus breathing room. */
+  .analysis-modal > .analysis-body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
 }
 
 .dark {

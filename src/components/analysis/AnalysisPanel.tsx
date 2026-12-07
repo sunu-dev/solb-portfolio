@@ -1015,7 +1015,6 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
           <div className={panelStyles.header}>
             <JoobiLockup variant="header" />
             <div className={panelStyles.controls}>
-              <JoobiAssistantLauncher key={`ask:${symbol}`} symbol={symbol} name={displayName} inline />
               <button
                 onClick={(event) => {
                   if (event.detail > 0) event.currentTarget.blur();
@@ -1556,6 +1555,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
             )}
           </div>
           </StockReadingProvider>
+          <JoobiAssistantLauncher key={`ask:${symbol}`} symbol={symbol} name={displayName} inDialog />
         </div>
       </div>
     </>

@@ -37,7 +37,7 @@
 .control:disabled { opacity: .32; cursor: default; }
 .wideControl { display: none; }
 .panel :is(button,a,summary,input,textarea):focus-visible { outline: 2px solid var(--text-body); outline-offset: 2px; }
-.body { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 22px var(--detail-edge) 56px; }
+.body { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 22px var(--detail-edge) 112px; } /* clears the bottom-right Joobi button */
 .overview { min-width: 0; padding-bottom: 18px; border-bottom: 1px solid var(--border-light); }
 .marketColumn, .contextColumn { min-width: 0; }
 .contextColumn:empty { display: none; }

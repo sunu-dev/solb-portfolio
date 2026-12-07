@@ -34,19 +34,22 @@ function AssistantDialog({ symbol, name, showUsNotice, now, onClose }: {
   </div>, document.body);
 }
 
-/** A visible entry on the app shell, or inside the detail dialog's focus boundary. */
-export default function JoobiAssistantLauncher({ symbol, name, inline = false, iconOnly = false }: { symbol?: string; name?: string; inline?: boolean; iconOnly?: boolean }) {
+/**
+ * Joobi always sits at the bottom right (2026-12-07): on the app shell, and inside the stock detail
+ * dialog (`inDialog`) so it stays within that dialog's focus boundary and asks about that stock.
+ */
+export default function JoobiAssistantLauncher({ symbol, name, inDialog = false }: { symbol?: string; name?: string; inDialog?: boolean }) {
   const [open, setOpen] = useState(false);
   const [resumedSymbol, setResumedSymbol] = useState<string | undefined>(undefined);
   const { owner } = usePersonalDictionary();
   // 로그인 전에 적은 질문이 있으면 로그인 직후 질문창을 다시 열어 이어 쓰게 한다. 자동 전송은 하지 않는다.
   useEffect(() => {
-    if (owner === 'guest' || inline || iconOnly || symbol) return;
+    if (owner === 'guest' || inDialog || symbol) return;
     const pending = peekPendingQuestion();
     if (!pending) return;
     const frame = requestAnimationFrame(() => { setResumedSymbol(pending.symbol); setOpen(true); });
     return () => cancelAnimationFrame(frame);
-  }, [owner, inline, iconOnly, symbol]);
+  }, [owner, inDialog, symbol]);
   const now = useNow();
   const hasUsStocks = usePortfolioStore(state => [...state.stocks.investing, ...state.stocks.watching]
     .some(stock => !stock.demo && getStockCurrency(stock.symbol, stock.currency) === 'USD'));
@@ -55,11 +58,11 @@ export default function JoobiAssistantLauncher({ symbol, name, inline = false, i
   const acknowledged = useNoticeAcknowledgement(notice?.id);
 
   return <>
-    <button type="button" className={`${styles.launcher} ${iconOnly ? styles.iconOnly : inline ? styles.inline : styles.floating}`}
+    <button type="button" className={`${styles.launcher} ${styles.floating}${inDialog ? ` ${styles.inDialog}` : ''}`}
       aria-label="주비에게 물어보기" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-      <JoobiAvatar size={iconOnly ? 38 : inline ? 28 : 48} />
-      <span className={styles.label}><strong>{inline ? '질문하기' : '주비에게 물어보기'}</strong>
-        <span className={inline && (!notice || acknowledged) ? 'sr-only' : undefined}>{notice && !acknowledged ? notice.title : symbol ? `${name || symbol}, 어떤 점이 궁금하세요?` : '궁금한 주식 이야기를 들려주세요'}</span></span>
+      <JoobiAvatar size={48} />
+      <span className={styles.label}><strong>주비에게 물어보기</strong>
+        <span>{notice && !acknowledged ? notice.title : symbol ? `${name || symbol}, 어떤 점이 궁금하세요?` : '궁금한 주식 이야기를 들려주세요'}</span></span>
     </button>
     {open && <AssistantDialog symbol={symbol ?? resumedSymbol} name={symbol ? name : undefined} showUsNotice={showUsNotice} now={now} onClose={() => { setOpen(false); setResumedSymbol(undefined); }} />}
   </>;
