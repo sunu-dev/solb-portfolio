@@ -9,7 +9,7 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useModalViewport } from '@/hooks/useModalViewport';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { getStockCurrency } from '@/utils/stockCurrency';
-import { getUsClockChangeNotice } from '@/utils/usClockChange';
+import { getUsMarketNotice } from '@/utils/usClockChange';
 import UsMarketClockNotice from '@/components/portfolio/UsMarketClockNotice';
 import { usePersonalDictionary } from './PersonalLearningProvider';
 import JoobiAvatar from './JoobiAvatar';
@@ -54,7 +54,7 @@ export default function JoobiAssistantLauncher({ symbol, name, inDialog = false 
   const hasUsStocks = usePortfolioStore(state => [...state.stocks.investing, ...state.stocks.watching]
     .some(stock => !stock.demo && getStockCurrency(stock.symbol, stock.currency) === 'USD'));
   const showUsNotice = symbol ? getStockCurrency(symbol) === 'USD' : hasUsStocks;
-  const notice = showUsNotice && now ? getUsClockChangeNotice(new Date(now)) : null;
+  const notice = showUsNotice && now ? getUsMarketNotice(new Date(now)) : null;
   const acknowledged = useNoticeAcknowledgement(notice?.id);
 
   return <>

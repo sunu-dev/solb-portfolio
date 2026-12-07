@@ -49,6 +49,12 @@ export function easternToKstMinutes(now: Date): number {
 export interface SessionRow { label: string; time: string; note: string }
 
 /**
+ * 나스닥 23/5 거래 시작: 미국 동부시간 2026-12-06(일) 21:00 = 한국 시간 12-07(월) 11:00.
+ * 근거: 나스닥 23/5 Trading 안내(nasdaq.com/23-5-trading), 2026-12-06 야후 파이낸스 보도, 국내 증권사 12-07 안내.
+ */
+export const US_OVERNIGHT_SESSION_START = Date.parse('2026-12-07T02:00:00Z');
+
+/**
  * 미국 장 시간표 — 한국 시간을 먼저, 현지(미국 동부) 시간을 보조로 보여준다.
  * 다가오는(또는 진행 중인) 거래일이 조기 종료일이면 그날의 실제 마감 시각을 따로 알려준다.
  */
@@ -59,6 +65,9 @@ export function usSessionRows(now: Date): { rows: SessionRow[]; earlyClose: stri
     return `${clock(start)} – ${Math.floor(end / 1440) > Math.floor(start / 1440) ? '다음 날 ' : ''}${clock(end)}`;
   };
   const rows: SessionRow[] = [
+    // 한국 시간 순서: 주간거래(낮) → 프리마켓(저녁) → 정규장(밤) → 애프터마켓(새벽).
+    ...(now.getTime() >= US_OVERNIGHT_SESSION_START
+      ? [{ label: '주간거래', time: span(1260, 1680), note: '현지 21:00 – 다음 날 04:00 · 나스닥 야간 세션 · 증권사별 지원 상이' }] : []),
     { label: '프리마켓', time: span(240, 570), note: '현지 04:00 – 09:30 · 증권사별 지원 상이' },
     { label: '정규장', time: span(570, 960), note: '현지 09:30 – 16:00 · 조기 종료일 제외' },
     { label: '애프터마켓', time: span(960, 1200), note: '현지 16:00 – 20:00 · 조기 종료일 제외' },
