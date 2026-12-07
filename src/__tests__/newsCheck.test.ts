@@ -63,3 +63,12 @@ describe('Joobi notices as a source for Korean-investor facts (2026-12-07)', () 
       expect(noticesForQuestion(text), text).toEqual([]);
   });
 });
+
+describe('ET to Korean time table for answers', () => {
+  it('lists exchange hours already converted, winter and summer', async () => {
+    const { easternToKoreanTable } = await import('@/lib/assistantCompanyResearch');
+    expect(easternToKoreanTable(14)).toContain('ET 오후 9시 = 한국 다음 날 오전 11시');
+    expect(easternToKoreanTable(14)).toContain('ET 오후 8시 = 한국 다음 날 오전 10시');
+    expect(easternToKoreanTable(13)).toContain('ET 오후 9시 = 한국 다음 날 오전 10시');
+  });
+});
