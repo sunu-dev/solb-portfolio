@@ -15,3 +15,18 @@ describe('dictionary interactive explanations',()=>{
  expect(DICTIONARY_SCENES.distribution.frames[1].values[2]).toBe(DICTIONARY_SCENES.distribution.frames[0].values[2]);
  });
 });
+describe('stock-assistant essentials (2026-12-08)',()=>{
+ it('has the issuance, order, market-rule and disclosure terms beginners meet',()=>{
+  const ids=new Set(FINANCIAL_TERMS.map(term=>term.id));
+  for(const id of ['warrant','bond-with-warrant','convertible-bond','refixing','market-order','limit-order','quote','price-limit','circuit-breaker','vi','call-auction','short-sale','margin','settlement','market-cap','eps','pbr','roe','paid-in-increase','bonus-issue','buyback','disclosure','ex-dividend','ipo','trading-halt','investment-warning','extended-hours','day-market'])expect(ids.has(id),id).toBe(true);
+ });
+ it('links each related term to a real entry and keeps an official https source',()=>{
+  const ids=new Set(FINANCIAL_TERMS.map(term=>term.id));
+  for(const term of FINANCIAL_TERMS){for(const id of term.related??[])expect(ids.has(id),`${term.id} -> ${id}`).toBe(true);expect(term.source.startsWith('https://'),term.id).toBe(true);}
+ });
+ it('keeps the converted share counts consistent',()=>{
+  const [before,after]=DICTIONARY_SCENES['convertible-bond'].frames;
+  expect(before.values[0]/before.values[2]).toBe(after.values[1]);
+  expect(DICTIONARY_SCENES.margin.frames[1].values[2]-DICTIONARY_SCENES.margin.frames[1].values[1]).toBe(DICTIONARY_SCENES.margin.frames[1].values[0]);
+ });
+});
