@@ -25,6 +25,8 @@ const LAW_SHORT_SALE='https://www.law.go.kr/법령/자본시장과금융투자�
 const RULE_REFIXING='https://www.law.go.kr/행정규칙/증권의발행및공시등에관한규정/제5-23조';
 const DART_URL='https://dart.fss.or.kr/';
 const KRX_URL='https://www.krx.co.kr/';
+const LAW_SECURITIES='https://www.law.go.kr/법령/자본시장과금융투자업에관한법률/제4조';
+const LAW_CLASS_SHARES='https://www.law.go.kr/법령/상법/제344조';
 // A chapter about a concept is not necessarily a definition of every word in it.
 const CONCEPT_DEFINITIONS:Record<string,string>={
   '영업활동 현금흐름':'회사가 주된 사업을 하면서 실제로 받은 돈과 지출한 돈의 차이예요. 장부에 기록한 이익과 실제로 들어온 돈은 다를 수 있어요.',
@@ -220,6 +222,18 @@ export const FINANCIAL_TERMS:FinancialTerm[]=[
     meaning:'한국 낮 시간(보통 오전 10시~오후 6시)에 미국 주식을 거래하는 시간이에요. 원래는 정규거래소 밖의 별도 거래 시장인 대체거래소에서만 열렸고, 2026년 12월 7일부터는 오전 11시부터 나스닥 등 정규거래소도 함께 열려요. 한국에도 넥스트레이드라는 대체거래소가 있어요.',
     example:'한국 시간 점심때 미국 기업 소식이 나오면, 이제 대체거래소뿐 아니라 정규거래소에서도 사고팔 수 있어요. 시간과 주문 방식은 증권사마다 달라요.',
     source:`${INVESTOR_GLOSSARY}/alternative-trading-systems-atss`,related:['extended-hours','nyse']},
+  {id:'etn',title:'ETN · 증권사가 지수 수익을 약속하는 상품',aliases:['ETN','상장지수증권'],
+    meaning:'증권사가 정해진 지수의 수익률을 주겠다고 약속하고 발행하는 상품이에요. 주식처럼 거래소에서 사고팔 수 있어요. ETF는 펀드가 실제 자산을 담지만, ETN은 발행한 증권사의 약속이라 그 증권사가 어려워지면 약속을 지키지 못할 위험(신용위험)이 있어요.',
+    example:'같은 지수를 따라가는 ETF와 ETN이 있어도, ETN은 발행 증권사의 신용 상태도 함께 봐야 해요. 만기가 있어서 만기가 되면 정해진 방식으로 정산돼요.',
+    source:LAW_SECURITIES,related:['etf','index','leverage']},
+  {id:'adr',title:'ADR · 미국에서 거래되는 외국 회사 주식 증서',aliases:['ADR','주식예탁증서'],
+    meaning:'외국 회사의 주식을 은행이 맡아 두고, 그 주식을 대신하는 증서를 미국 거래소에서 달러로 사고팔 수 있게 만든 거예요. 미국에서 거래되는 TSMC나 알리바바 같은 외국 회사 주식이 이런 방식으로 거래돼요.',
+    example:'ADR 1주가 원래 주식 몇 주에 해당하는지는 회사마다 달라요. 원래 주식의 가격, 환율, 보관 수수료가 ADR 가격에 영향을 줘요.',
+    source:`${INVESTOR_GLOSSARY}/american-depositary-receipts-adrs`,related:['stock','fx','nyse']},
+  {id:'preferred-stock',title:'우선주 · 배당 등에 우선 조건이 붙은 주식',aliases:['우선주'],
+    meaning:'배당이나 회사를 정리할 때 남은 재산을 나누는 순서에서 보통주보다 먼저 받는 조건이 붙을 수 있는 주식이에요. 대신 주주총회에서 의결권이 없는 경우가 많아요. 한국에서는 종목 이름 끝에 \'우\'가 붙어 거래되기도 해요(예: 삼성전자우).',
+    example:'같은 회사의 보통주와 우선주는 가격이 다를 수 있고, 배당 조건도 회사마다 달라서 공시로 조건을 확인해요.',
+    source:LAW_CLASS_SHARES,related:['stock','concept:배당','disclosure']},
   ...LEARNING_TERMS.flatMap(([word,id])=>{
     const lesson=STOCK_LESSONS.find(item=>item.id===id),meaning=CONCEPT_DEFINITIONS[word];
     return lesson&&meaning?[{id:`concept:${word}`,title:word,aliases:[word],meaning,example:lesson.example,source:lesson.source}]:[];
