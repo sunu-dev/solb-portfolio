@@ -43,8 +43,9 @@ const priceDirection = (packet: AssistantEvidencePacket) => {
     ? packet.comparisons.find(value => value.symbol === underlying) : packet.price;
   return price ? price.changePercent > 0 ? 'up' : price.changePercent < 0 ? 'down' : 'flat' : 'unknown';
 };
+/** Anthropic refused the news search configuration (400/401/403/404): retrying cannot help. */
 export class AssistantNewsProviderError extends Error {
-  constructor() { super('assistant_news_provider_unavailable'); }
+  constructor(readonly status?: number) { super('assistant_news_provider_unavailable'); }
 }
 class PartialArticleEvidence extends Error {
   constructor(readonly articles: AssistantEvidence[]) { super('partial_article_coverage'); }
@@ -447,7 +448,7 @@ async function retrieve(packet: AssistantEvidencePacket, costs: AiCostEntry[], b
   const articles = available;
   // A response that broke off after an article arrived still leaves usable evidence.
   if (failure && !articles.length) {
-    if (failure instanceof Anthropic.APIError && [400, 401, 403, 404].includes(failure.status)) throw new AssistantNewsProviderError();
+    if (failure instanceof Anthropic.APIError && [400, 401, 403, 404].includes(failure.status)) throw new AssistantNewsProviderError(failure.status);
     throw failure;
   }
   return articles;

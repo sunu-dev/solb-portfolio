@@ -8,6 +8,10 @@ import { resolveAssistantSubject } from '@/lib/assistantSubject';
 import { cleanAssistantAnswer, assistantPriceClaimIssue, assistantFollowUps, sectorOutlookReporting, type AssistantEvidencePacket } from '@/lib/assistantEvidence';
 import { collectAssistantQuestionEvidence } from '@/lib/assistantEvidenceSource';
 import { AssistantNewsProviderError, collectAssistantArticles } from '@/lib/assistantArticleSources';
+import { aiProviderConfigProblem, alertAiProviderConfig, providerStatus } from '@/lib/aiProviderAlert';
+
+/** Shown when Anthropic refuses our key or model: the user did nothing wrong and retrying will not help yet. */
+const AI_PROVIDER_BROKEN_MESSAGE = '지금 주비 답변 기능에 문제가 있어 고치고 있어요. 이용 횟수는 차감하지 않았어요. 질문은 그대로 남겨뒀어요.';
 import { assistantConversationIntent } from '@/lib/assistantIntent';
 import { ASSISTANT_QUESTION, GENERAL_SUBJECT, parseAssistantQuestion, assistantQuestionPrompt, assistantAsksForCause, assistantUnsourcedCauseIssue, assistantReasoningEffort, assistantGenerationModel, assistantQuestionSources, validAssistantReport, assistantReportIssue, assistantContextIssue, assistantNeedsMarketEvidence, assistantNeedsArticles, assistantStatusQuestion, assistantSectorOutlook, assistantSectorPriceQuestion, assistantAsksAboutPriceMove } from '@/lib/assistantQuestion';
 import { fundAnalysisContext, fundAnalysisSources, isFundAnalysis } from '@/lib/fundQuestionContext';
@@ -650,8 +654,10 @@ newsAnalysis는 뉴스가 있으면 headline(제목 그대로)과 impact(사건�
       }));
       } catch (error) {
         if (!(error instanceof AssistantNewsProviderError)) throw error;
+        const status = typeof error.status === 'number' ? error.status : undefined;
+        await alertAiProviderConfig('news', aiProviderConfigProblem(status) ?? 'request_rejected', status);
         await gate.finalize(503, 'assistant_news_provider_unavailable');
-        return NextResponse.json({ success: false, code: 'assistant_news_provider_unavailable', error: '뉴스 검색 연결에 문제가 생겨 답변을 만들지 못했어요. 이용 횟수는 차감하지 않았어요.', remaining: Math.max(0, perUserLimit - userCount), dailyLimit: perUserLimit, tier, day }, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });
+        return NextResponse.json({ success: false, code: 'assistant_news_provider_unavailable', error: AI_PROVIDER_BROKEN_MESSAGE, remaining: Math.max(0, perUserLimit - userCount), dailyLimit: perUserLimit, tier, day }, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });
       }
       assistantEvidence.evidence.push(...articles);
       if (assistantSectorOutlook(userQuestion)) {
@@ -956,8 +962,16 @@ ${responseFormat}`;
     if (provider === 'anthropic') {
       const failure = validationFailed ? 'answer_validation_exception' : classifyProviderFailure(lastError);
       console.warn('[AI analysis] generation failed', JSON.stringify({ provider, failure }));
+      // A rejected key or model never recovers on retry: tell the operator, and do not ask the user to retry.
+      const status = validationFailed ? undefined : providerStatus(lastError);
+      const configProblem = aiProviderConfigProblem(status);
+      if (configProblem) await alertAiProviderConfig('answer', configProblem, status);
       await gate.finalize(500, validationFailed ? failure : 'anthropic_' + failure);
-      return NextResponse.json({ error: 'AI 분석에 실패했어요. 잠시 후 다시 시도해주세요.' }, { status: 500 });
+      // Usage is recorded only after a delivered answer, so a failed answer is never counted.
+      return NextResponse.json({ success: false, code: configProblem ? 'ai_provider_unavailable' : 'ai_generation_failed',
+        error: configProblem ? AI_PROVIDER_BROKEN_MESSAGE : 'AI 답변을 만들지 못했어요. 이용 횟수는 차감하지 않았어요. 잠시 후 다시 보내주세요.',
+        ...(userId ? { remaining: Math.max(0, perUserLimit - userCount), dailyLimit: perUserLimit, tier, day } : {}),
+      }, { status: configProblem ? 503 : 500, headers: { 'Cache-Control': 'private, no-store' } });
     }
     const errorMessage = lastError instanceof Error ? lastError.message : String(lastError);
 

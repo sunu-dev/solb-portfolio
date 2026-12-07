@@ -10,7 +10,7 @@ const state = vi.hoisted(() => ({
   cost: vi.fn(), audit: vi.fn(), budget: vi.fn(), consent: vi.fn(), invite: vi.fn(),
   evidence: vi.fn(), articles: vi.fn(), claude: vi.fn(), business: vi.fn(), intraday: vi.fn(),
   signals: [] as AbortSignal[],
-  qualityAfter: [] as (() => Promise<void>)[], qualityWrite: vi.fn(),
+  qualityAfter: [] as (() => Promise<void>)[], qualityWrite: vi.fn(), alert: vi.fn(),
 }));
 
 vi.mock('next/server', async importOriginal => ({
@@ -51,7 +51,11 @@ vi.mock('@/lib/inviteAdmission', async importOriginal => ({
 vi.mock('@/lib/claudeAnalysis', () => ({ callClaudeAnalysis: state.claude }));
 vi.mock('@/lib/companyAnalysisContext', () => ({ companyAnalysisContext: state.business }));
 vi.mock('@/lib/assistantEvidenceSource', () => ({ collectAssistantQuestionEvidence: (q: {symbol?:string;market?:string;period?:string;sessionReference?:string;industryFocus?:string[]}, fund:boolean) => state.evidence(q.symbol ?? (q.market === 'us' ? '^GSPC' : '^KS11'), q.period ?? '1d', fund, q.sessionReference, q.industryFocus) }));
-vi.mock('@/lib/assistantArticleSources', () => ({ collectAssistantArticles: state.articles, AssistantNewsProviderError: class extends Error {} }));
+vi.mock('@/lib/assistantArticleSources', () => ({ collectAssistantArticles: state.articles,
+  AssistantNewsProviderError: class extends Error { constructor(readonly status?: number) { super('assistant_news_provider_unavailable'); } } }));
+vi.mock('@/lib/aiProviderAlert', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/aiProviderAlert')>(), alertAiProviderConfig: state.alert,
+}));
 vi.mock('@/lib/intradaySource', () => ({ readLatestIntraday: state.intraday }));
 
 let GET: (request: NextRequest) => Promise<Response>;
@@ -442,7 +446,11 @@ describe('POST uses the same personal daily ledger', () => {
   it('separates an upstream schema rejection from a local validator failure', async () => {
     vi.stubEnv('AI_ANALYSIS_PROVIDER', 'anthropic');
     state.claude.mockRejectedValue(new Error('analysis_provider_invalid_request', { cause: { status: 400 } }));
-    expect((await POST(request('POST', { mentorId: 'growth', questionId: 'growth' }))).status).toBe(500);
+    // A rejected request does not recover on retry: 503, operator alert, no retry prompt.
+    const response = await POST(request('POST', { mentorId: 'growth', questionId: 'growth' }));
+    expect(response.status).toBe(503);
+    expect((await response.json()).code).toBe('ai_provider_unavailable');
+    expect(state.alert).toHaveBeenCalledWith('answer', 'request_rejected', 400);
     expect(state.finalize).toHaveBeenCalledWith(500, 'anthropic_invalid_request');
     expect(state.cost).not.toHaveBeenCalled();
     expect(state.rows).toHaveLength(0);
@@ -1245,11 +1253,38 @@ describe('question-specific news evidence gate', () => {
 
 it('does not generate or charge when the news provider rejects the request configuration', async () => {
  const { AssistantNewsProviderError } = await import('@/lib/assistantArticleSources');
- state.articles.mockRejectedValueOnce(new AssistantNewsProviderError());
+ state.articles.mockRejectedValueOnce(new AssistantNewsProviderError(401));
  const response = await POST(request('POST', {questionId:'ask-joobi',questionConsent:true,questionText:'마이크론 왜 올랐어?',symbol:'MU'}));
  expect(response.status).toBe(503);
- expect((await response.json()).code).toBe('assistant_news_provider_unavailable');
+ const body = await response.json();
+ expect(body.code).toBe('assistant_news_provider_unavailable');
+ expect(body.error).toContain('고치고 있어요'); expect(body.error).toContain('차감하지 않았어요'); expect(body.error).not.toContain('다시');
+ expect(state.alert).toHaveBeenCalledExactlyOnceWith('news', 'key_rejected', 401);
  expect(state.claude).not.toHaveBeenCalled(); expect(state.rows).toHaveLength(0);
+});
+
+describe('expired or rejected Anthropic key while answering (2026-12-07)', () => {
+ const ask = () => POST(request('POST', {questionId:'ask-joobi',questionConsent:true,questionText:'ETF가 뭐예요?',symbol:'GENERAL'}));
+ it('tells the operator, says the count was not used, and does not ask the user to retry', async () => {
+  state.claude.mockRejectedValue(new Error('analysis_provider_access_denied', { cause: { status: 401 } }));
+  const response = await ask();
+  expect(response.status).toBe(503);
+  const body = await response.json();
+  expect(body).toMatchObject({ success: false, code: 'ai_provider_unavailable' });
+  expect(body.error).toContain('고치고 있어요'); expect(body.error).toContain('차감하지 않았어요');
+  expect(typeof body.remaining).toBe('number');
+  expect(state.alert).toHaveBeenCalledExactlyOnceWith('answer', 'key_rejected', 401);
+  expect(state.rows).toHaveLength(0);
+ });
+ it('treats a timeout as temporary: no operator alert, retry is suggested, count not used', async () => {
+  state.claude.mockRejectedValue(new Error('analysis_provider_timeout', { cause: { name: 'APIConnectionTimeoutError' } }));
+  const response = await ask();
+  expect(response.status).toBe(500);
+  const body = await response.json();
+  expect(body.code).toBe('ai_generation_failed');
+  expect(body.error).toContain('차감하지 않았어요'); expect(body.error).toContain('다시 보내주세요');
+  expect(state.alert).not.toHaveBeenCalled(); expect(state.rows).toHaveLength(0);
+ });
 });
 
 it.runIf(process.env.JOOBI_RELEASE_DIALOG === '1')('reviews three connected sector answers through the release route', async () => {
