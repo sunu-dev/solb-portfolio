@@ -27,13 +27,13 @@ function pagedLedger(total: number, failAt?: number) {
       return Promise.resolve({ data: Array.from({ length: count }, () => ({ estimated_cost_usd: 0.01 })), error: null });
     },
   };
-  return { client: { from: () => query } as never, ranges };
+  return { client: { from: () => query }, ranges };
 }
 
 describe('monthly AI ledger reads', () => {
   it('reads past the 1,000-row page limit so the budget sees the whole month', async () => {
     const { client, ranges } = pagedLedger(2_350);
-    const rows = await readMonthAiCosts<{ estimated_cost_usd: number }>(client, '2026-11-30T15:00:00Z', 'estimated_cost_usd');
+    const rows = await readMonthAiCosts<{ estimated_cost_usd: number }>(client as never, '2026-11-30T15:00:00Z', 'estimated_cost_usd');
     expect(rows).toHaveLength(2_350);
     expect(ranges).toEqual([[0, 999], [1000, 1999], [2000, 2999]]);
   });
@@ -41,7 +41,7 @@ describe('monthly AI ledger reads', () => {
   it('fails closed (null) when any page cannot be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { client } = pagedLedger(2_350, 1000);
-    expect(await readMonthAiCosts(client, '2026-11-30T15:00:00Z', 'estimated_cost_usd')).toBeNull();
+    expect(await readMonthAiCosts(client as never, '2026-11-30T15:00:00Z', 'estimated_cost_usd')).toBeNull();
   });
 });
 
