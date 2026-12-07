@@ -1397,3 +1397,53 @@ describe('invite-only beta admission on the server', () => {
     expect(state.gate).toHaveBeenCalledOnce();
   });
 });
+
+// Live review of heard-news checks (2026-12-07). Paid: real news retrieval and answers. Run only on request:
+//   JOOBI_NEWS_CHECK_LIVE=1 npx vitest run src/__tests__/analysisQuotaRoute.test.ts -t 'heard news'
+it.runIf(process.env.JOOBI_NEWS_CHECK_LIVE === '1')('reviews heard news answers through the release route', async () => {
+  vi.useRealTimers();
+  const envLines = readFileSync('.env.local', 'utf8').split(/\r?\n/);
+  const entry = envLines.find(line => line.startsWith('ANTHROPIC_API_KEY='));
+  if (entry) vi.stubEnv('ANTHROPIC_API_KEY', entry.slice('ANTHROPIC_API_KEY='.length).trim().replace(/^["']|["']$/g, ''));
+  vi.stubEnv('AI_ANALYSIS_PROVIDER', 'anthropic');
+  const { callClaudeAnalysis } = await vi.importActual<typeof import('@/lib/claudeAnalysis')>('@/lib/claudeAnalysis');
+  const { collectAssistantArticles } = await vi.importActual<typeof import('@/lib/assistantArticleSources')>('@/lib/assistantArticleSources');
+  const { estimateAiCostUsd } = await vi.importActual<typeof import('@/lib/aiCostLedger')>('@/lib/aiCostLedger');
+  const questions = (process.env.JOOBI_NEWS_CHECK_QUESTIONS ?? '나스닥은 23시간 거래가 된다고 하던데?').split('|').slice(0, 5);
+  const maxUsd = Math.min(0.80, Number(process.env.JOOBI_REVIEW_USD_LIMIT ?? 0.80));
+  let answerUsd = 0;
+  const retrievalCosts: unknown[] = [];
+  state.claude.mockImplementation(async (...args: Parameters<typeof callClaudeAnalysis>) => {
+    if (answerUsd > maxUsd) throw new Error('news_check_review_budget');
+    const answer = await callClaudeAnalysis(...args);
+    answerUsd += estimateAiCostUsd(answer.model, answer.usage);
+    return answer;
+  });
+  const failures: string[] = [];
+  vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
+    const line = args.map(arg => typeof arg === 'string' ? arg : JSON.stringify(arg)).join(' ');
+    if (/source-provider-error|assistant-source-failure/.test(line)) failures.push(line.slice(0, 400));
+  });
+  vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => {
+    const line = args.map(arg => typeof arg === 'string' ? arg : JSON.stringify(arg)).join(' ');
+    if (/source-diagnostic|rejected|candidate/i.test(line)) failures.push(line.slice(0, 1500));
+  });
+  state.articles.mockImplementation(async (packet: Parameters<typeof collectAssistantArticles>[0], supplement?: () => void) => {
+    try { return await collectAssistantArticles(packet, supplement, false, write => { void write.then(() => {}, () => {}); }); }
+    catch (error) { failures.push('articles: status=' + String((error as { status?: unknown }).status) + ' ' + String(error instanceof Error ? error.message : error)); throw error; }
+  });
+  state.cost.mockImplementation(async (entry: unknown) => { retrievalCosts.push(entry); });
+  const directory = 'artifacts/chat-quality';
+  mkdirSync(directory, { recursive: true });
+  const results: unknown[] = [];
+  for (const questionText of questions) {
+    state.rows.length = 0; // each review question starts with a fresh daily allowance
+    const response = await POST(request('POST', { questionId: 'ask-joobi', questionConsent: true, questionText, symbol: 'GENERAL' }));
+    const body = await response.json();
+    results.push({ questionText, status: response.status, code: body.code, error: body.error, subject: body.subject,
+      currentStatus: body.report?.currentStatus, conclusion: body.report?.conclusion, followUps: body.report?.followUps,
+      sources: body.report?.assistantEvidence?.evidence?.map((source: { title?: string; url?: string; publishedAt?: string; kind?: string }) => ({ kind: source.kind, title: source.title, url: source.url, publishedAt: source.publishedAt })) });
+    writeFileSync(directory + '/news-check.json', JSON.stringify({ answerUsd, retrievalCosts, failures, claudeCalls: state.claude.mock.calls.length, articleCalls: state.articles.mock.calls.length, results }, null, 2));
+  }
+  expect(results).toHaveLength(questions.length);
+}, 600_000);

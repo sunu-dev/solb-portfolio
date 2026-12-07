@@ -125,3 +125,29 @@ it('distinguishes a month comparison from a calendar day and a share count', asy
   expect(mentionedPricePeriod('11월 5일에는 왜 떨어졌어?')).toBeUndefined();
   expect(mentionedPricePeriod('한 주 가격이 얼마야?')).toBeUndefined();
 });
+
+it('reads 나스닥 and 다우 as the US market, not the companies that share those names', () => {
+ for (const text of ['나스닥이 왜 떨어졌어?', '다우가 오늘 많이 올랐어?', '나스닥 지수는 요즘 어때?']) {
+  const result = resolveAssistantSubject({ ...base, text });
+  expect(result.candidates).toEqual([]); expect(result.question.symbol).toBeUndefined(); expect(result.question.market).toBe('us');
+ }
+ expect(resolveAssistantSubject({ ...base, text: 'NDAQ 주가는 왜 올랐어?' }).question.symbol).toBe('NDAQ');
+ expect(resolveAssistantSubject({ ...base, text: 'Nasdaq Inc 실적은 어때?' }).question.symbol).toBe('NDAQ');
+ expect(resolveAssistantSubject({ ...base, text: 'DOW 주가는 왜 내렸어?' }).question.symbol).toBe('DOW');
+});
+
+it('checks heard news against recent sources instead of reading it as a stock or a price question (2026-12-07)', () => {
+ const nasdaq = resolveAssistantSubject({ ...base, text: '나스닥은 23시간 거래가 된다고 하던데?' }).question;
+ expect(nasdaq.symbol).toBeUndefined();
+ expect(nasdaq.companyResearch).toMatchObject({ topic: 'news', name: '미국 증시 소식 확인', claim: '나스닥은 23시간 거래가 된다고 하던데?' });
+ expect(nasdaq.companyResearch?.domains).toContain('nasdaq.com');
+ expect(nasdaq.companyResearch?.aliases).toContain('Nasdaq');
+ const stock = resolveAssistantSubject({ ...base, text: '테슬라가 로보택시를 출시한다던데 사실이야?' }).question;
+ expect(stock.symbol).toBe('TSLA'); expect(stock.companyResearch).toMatchObject({ topic: 'news', id: 'TSLA' });
+ expect(stock.companyResearch?.aliases).toEqual(expect.arrayContaining(['테슬라', 'TSLA']));
+ const kr = resolveAssistantSubject({ ...base, text: '코스피 거래시간이 늘어난대?' }).question;
+ expect(kr.companyResearch).toMatchObject({ topic: 'news' }); expect(kr.companyResearch?.domains).toContain('krx.co.kr');
+ for (const text of ['마이크론은 왜 떨어졌대?', 'PER이 뭐라던데?', '삼성전자는 왜 내려요?', '나스닥이 왜 떨어졌어?', 'ETF가 뭐예요?']) {
+  expect(resolveAssistantSubject({ ...base, text }).question.companyResearch?.topic).not.toBe('news');
+ }
+});

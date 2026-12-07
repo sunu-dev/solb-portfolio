@@ -671,7 +671,7 @@ newsAnalysis는 뉴스가 있으면 headline(제목 그대로)과 impact(사건�
     }
     if (assistantEvidence && assistantEvidence.evidence.length === 0) {
       await gate.finalize(503, 'assistant_sources_unavailable');
-      return NextResponse.json({ success: false, code: 'assistant_sources_unavailable', error: userQuestion?.companyResearch ? '지금 이 기업의 공식 자료와 최근 보도를 가져오지 못했어요. 이용 횟수는 사용하지 않았어요.' : '지금 비교할 가격과 소식을 가져오지 못했어요. 이용 횟수는 사용하지 않았어요.',
+      return NextResponse.json({ success: false, code: 'assistant_sources_unavailable', error: userQuestion?.companyResearch?.topic === 'news' ? '최근 30일 기사와 공식 발표에서 이 소식을 찾지 못했어요. 이용 횟수는 사용하지 않았어요.' : userQuestion?.companyResearch ? '지금 이 기업의 공식 자료와 최근 보도를 가져오지 못했어요. 이용 횟수는 사용하지 않았어요.' : '지금 비교할 가격과 소식을 가져오지 못했어요. 이용 횟수는 사용하지 않았어요.',
         remaining: Math.max(0, perUserLimit - userCount), dailyLimit: perUserLimit, tier, day }, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });
     }
     // 기사 본문·발표 자료가 필요한 질문인데 하나도 구하지 못한 경우(2026-11-11 사용자 결정):

@@ -1,6 +1,6 @@
 import { followUpMarket } from './assistantFollowUp';
 import { mentionedPricePeriod, questionPriceWindows } from './assistantPeriod';
-import { resolveCompanyResearch } from './assistantCompanyResearch';
+import { newsCheckResearch, resolveCompanyResearch } from './assistantCompanyResearch';
 import snapshot from '../../public/stock-catalog.json';
 import { STOCK_KR } from '@/config/constants';
 import { EXTRA_ALIASES } from '@/config/stockSearchAliases';
@@ -15,11 +15,16 @@ import { continuesSectorDiscussion, isSectorOutlookText, mentionedIndustries } f
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const commonWords = new Set(['A', 'I', 'AI', 'IT', 'ON', 'BE', 'FOR', 'OR', 'ALL', 'ANY', 'NOW', 'NEW', 'OPEN', 'CAN', 'ARE', 'CEO', 'ETF', 'IPO']);
 const catalog = new Map(snapshot.stocks.map(stock => [stock.symbol, stock]));
+// Everyday Korean uses these words for a market or index, not for the company that shares the name
+// ("나스닥은 23시간 거래" is the Nasdaq market, not Nasdaq, Inc.). Those companies still match by
+// ticker (NDAQ, DOW) or by their full English name (2026-12-07).
+const MARKET_WORDS: Record<string, string[]> = { NDAQ: ['나스닥'], DOW: ['다우'] };
 const symbols = new Set([...catalog.keys(), ...Object.keys(STOCK_KR)]);
 const entries = [...symbols].map(symbol => {
   const stock = catalog.get(symbol);
   const names = [...new Set([STOCK_KR[symbol], stock?.description, stock?.englishName,
-    ...(EXTRA_ALIASES[symbol] ?? []), ...(COMPANY_NEWS_ALIASES[symbol] ?? [])].filter((name): name is string => !!name && name !== symbol && name.length >= 2))];
+    ...(EXTRA_ALIASES[symbol] ?? []), ...(COMPANY_NEWS_ALIASES[symbol] ?? [])].filter((name): name is string => !!name && name !== symbol && name.length >= 2
+      && !MARKET_WORDS[symbol]?.includes(name.trim())))];
   const patterns = names.map(name => ({ needle: name.replace(/\s+/g, '').toLowerCase(), pattern: new RegExp(`(?<![가-힣A-Za-z0-9])${name.trim().split(/\s+/).map(escape).join('\\s*')}(?=$|[^가-힣A-Za-z0-9]|(?:은|는|이|가|을|를|의|에|와|과|도|만|에서|보다|처럼|이랑|랑)(?=$|[^가-힣A-Za-z0-9]))`, 'i') }));
   return { symbol, label: STOCK_KR[symbol] || stock?.description || symbol, patterns };
 });
@@ -37,7 +42,7 @@ export function mentionedAssistantStocks(text: string) {
     .map(({ symbol, label }) => ({ symbol, label }));
 }
 const wholeMarket = (text: string) => /시장\s*전체|전체\s*(?:시장|증시)|증시\s*전체|\b(?:broad market|market[- ]wide)\b/i.test(text);
-const mentionedMarket = (text: string): 'kr' | 'us' | undefined => /미국(?:의)?\s*(?:시장|증시|주식|기술주|기술\s*업종|IT\s*(?:주|업종)|반도체)|미장|나스닥|S&P\s*500|\b(?:US|U\.S\.|American)\s+(?:semiconductor|chip|tech|technology|stock)/i.test(text) ? 'us' : /한국(?:의)?\s*(?:시장|증시|주식|기술주|IT\s*(?:주|업종)|반도체)|국내\s*(?:시장|증시|주식|기술주|IT\s*(?:주|업종)|반도체)|국장|코스피|코스닥/.test(text) ? 'kr' : undefined;
+const mentionedMarket = (text: string): 'kr' | 'us' | undefined => /미국(?:의)?\s*(?:시장|증시|주식|기술주|기술\s*업종|IT\s*(?:주|업종)|반도체)|미장|나스닥|(?<![가-힣])다우(?=$|\s|존스|지수|[?!.,]|(?:가|는|도|의|에서|랑|와)(?=$|[^가-힣]))|S&P\s*500|\b(?:US|U\.S\.|American)\s+(?:semiconductor|chip|tech|technology|stock)/i.test(text) ? 'us' : /한국(?:의)?\s*(?:시장|증시|주식|기술주|IT\s*(?:주|업종)|반도체)|국내\s*(?:시장|증시|주식|기술주|IT\s*(?:주|업종)|반도체)|국장|코스피|코스닥/.test(text) ? 'kr' : undefined;
 export function resolveAssistantSubject(question: AssistantQuestion): { question: AssistantQuestion; candidates: { symbol: string; label: string }[] } {
   let matches = mentionedAssistantStocks(question.text);
   const countrySwitch = followUpMarket(question.text);
@@ -46,6 +51,11 @@ export function resolveAssistantSubject(question: AssistantQuestion): { question
   if (!companyResearch && /^(?:그럼|그러면|그 회사|이 회사|거기|수익|매출|비용|공모가)/.test(question.text) && !matches.length && !market && !mentionedIndustries(question.text).length) {
     const previous = question.history?.at(-1);
     if (previous) companyResearch = resolveCompanyResearch({ ...question, text: previous.question, history: [] }, mentionedAssistantStocks(previous.question));
+  }
+  // A heard-news question ("~하던데?") checks recent reporting about the named stock or market.
+  if (!companyResearch && matches.length <= 1) {
+    const subject = matches[0] && { ...matches[0], englishName: catalog.get(matches[0].symbol)?.englishName };
+    companyResearch = newsCheckResearch(question.text, subject, market);
   }
   if (companyResearch) {
     const listedSymbol = symbols.has(companyResearch.id) ? companyResearch.id : undefined;

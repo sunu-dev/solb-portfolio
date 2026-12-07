@@ -56,7 +56,9 @@ export function assistantArticleWindow(packet: AssistantEvidencePacket) {
   if (packet.companyResearch) {
     const at = Date.parse(packet.checkedAt);
     if (!Number.isFinite(at)) return undefined;
-    return { from: new Date(at - 90 * 86400_000).toISOString().slice(0, 10), to: new Date(at).toISOString().slice(0, 10), basis: 'calendar' as const };
+    // A heard-news check wants the latest reporting; company research keeps a quarter of background.
+    const days = packet.companyResearch.topic === 'news' ? 30 : 90;
+    return { from: new Date(at - days * 86400_000).toISOString().slice(0, 10), to: new Date(at).toISOString().slice(0, 10), basis: 'calendar' as const };
   }
   if (packet.sessionUnavailable) return undefined;
   if (packet.price && !packet.sectorOutlook) return { from: packet.price.baselineDay, to: packet.price.day, basis: 'price' as const };
@@ -139,7 +141,7 @@ export interface ArticleDiagnostic { reason: ArticleRejection; url: string; titl
 export function fetchedArticleEvidence(blocks: ContentBlock[], packet: AssistantEvidencePacket, now = Date.now(), reject?: (reason: ArticleRejection, detail?: ArticleDiagnostic) => void): AssistantEvidence[] {
   const window = assistantArticleWindow(packet);
   if (!window) return [];
-  const domains = [...DOMAINS, ...(packet.companyResearch?.domains ?? [])];
+  const domains = [...new Set([...DOMAINS, ...(packet.companyResearch?.domains ?? [])])]; // the web tools reject duplicate domains (400)
   const searches = blocks.flatMap(block => block.type === 'web_search_tool_result' && Array.isArray(block.content) ? block.content : []);
   const sources: AssistantEvidence[] = [];
   const industries = packet.industryFocus;
@@ -161,16 +163,20 @@ export function fetchedArticleEvidence(blocks: ContentBlock[], packet: Assistant
       const title = (doc.title || search?.title || '').trim().slice(0, 300);
       const passages = articlePassages(doc.source.data, title);
       const official = allowed(fetched.url, research.domains);
+      // A heard-news report often names the change, not the market, in its headline ("거래시간 12시간으로").
       const relevant = companyMention(title, research.aliases)
-        || official && companyMention(passages.slice(0, 1500), research.aliases);
+        || (official || research.topic === 'news') && companyMention(passages.slice(0, 1500), research.aliases);
       if (!relevant) { reject?.('entity_rejected'); continue; }
       if (!title || passages.length < 200) { reject?.('insufficient_body'); continue; }
       // Undated official introductions describe the business, never a recent IPO event.
       const introduction = official && !publicationDate(doc.source.data, undefined, 'UTC') && /^\/(?:$|(?:about|company|claude|pricing|api|products?|solutions?)(?:\/[^?#]*)?\/?$)/.test(new URL(fetched.url).pathname);
-      if (!introduction && (!day || !Number.isFinite(Date.parse(day)) || day < window.from || day > window.to || Date.parse(day) > now)) { reject?.('date_rejected', { reason: 'date_rejected', url: fetched.url.split(/[?#]/)[0], title, companyMatched: true, bodyChars: passages.length }); continue; }
+      // A heard-news check may lean on the official explainer of an ongoing change; it is background, dated or not.
+      const officialBackground = research.topic === 'news' && official
+        && (!day || !Number.isFinite(Date.parse(day)) || day < window.from) && !(day && Date.parse(day) > now);
+      if (!introduction && !officialBackground && (!day || !Number.isFinite(Date.parse(day)) || day < window.from || day > window.to || Date.parse(day) > now)) { reject?.('date_rejected', { reason: 'date_rejected', url: fetched.url.split(/[?#]/)[0], title, companyMatched: true, bodyChars: passages.length }); continue; }
       if (sources.some(source => keyUrl(source.url) === keyUrl(fetched.url))) { reject?.('duplicate'); continue; }
-      sources.push({ id: `A${sources.length + 1}`, kind: introduction ? 'reference' : official ? 'publication' : 'article', scope: 'company',
-        title, text: passages, url: fetched.url, publisher: publisherName(new URL(fetched.url).hostname), publishedAt: introduction ? '' : day!, checkedAt: new Date(now).toISOString() });
+      sources.push({ id: `A${sources.length + 1}`, kind: introduction || officialBackground ? 'reference' : official ? 'publication' : 'article', scope: 'company',
+        title, text: passages, url: fetched.url, publisher: publisherName(new URL(fetched.url).hostname), publishedAt: introduction ? '' : officialBackground ? (day && Number.isFinite(Date.parse(day)) ? day : '') : day!, checkedAt: new Date(now).toISOString() });
       if (sources.length === 2) break;
       continue;
     }
@@ -337,6 +343,8 @@ export function collectAssistantArticles(packet: AssistantEvidencePacket, supple
 export function needsArticleSupplement(packet: AssistantEvidencePacket, articles: AssistantEvidence[]) {
   if (!articles.length) return true;
   if (packet.companyResearch) {
+    // A heard-news check needs at least one dated report or announcement, not only an undated explainer.
+    if (packet.companyResearch.topic === 'news') return !articles.some(source => source.kind !== 'reference');
     const coverage = companyResearchCoverage(articles, packet.companyResearch);
     return !coverage.business || packet.companyResearch.topic === 'ipo' && !coverage.offering;
   }
@@ -389,7 +397,7 @@ async function retrieve(packet: AssistantEvidencePacket, costs: AiCostEntry[], b
     : focus === 'shared'
       ? 'Find the shared industry or home-market event that helps explain the move. Search for the industry/home market and exact dates, not only the selected company. Fetch up to two market/sector reports explaining the actual policy, economic or industry event AND how it may affect orders, costs or investment. If the first article only lists price drops or says AI concerns without explaining the event, use the second allowed fetch for that missing explanation. Do not fetch single-company recaps, even if their column is called Stock Market Today. The company is context, not the subject of this search.'
       : 'Find reporting explaining the target market or industry move. When industryFocus is present, start with that industry (semiconductors or technology), not just the S&P 500. Fetch up to two original market/sector reports with concrete event details, not forecasts.';
-  const domains = [...DOMAINS, ...(packet.companyResearch?.domains ?? [])];
+  const domains = [...new Set([...DOMAINS, ...(packet.companyResearch?.domains ?? [])])]; // the web tools reject duplicate domains (400)
   const maxFetches = 2;
   const accepted = (blocks: ContentBlock[]) => fetchedArticleEvidence(blocks, packet, Date.now(), (_reason, detail) => {
     if (detail && !rejectedCandidates.some(item => item.url === detail.url)) rejectedCandidates.push(detail);
@@ -458,6 +466,16 @@ async function retrieve(packet: AssistantEvidencePacket, costs: AiCostEntry[], b
 export function companyRetrievalInstruction(packet: AssistantEvidencePacket, prior?: AssistantEvidence[]) {
   const company = packet.companyResearch!;
   const window = assistantArticleWindow(packet)!;
+  if (company.topic === 'news') {
+    const english = company.domains.includes('nasdaq.com') && !company.domains.includes('krx.co.kr');
+    return `A Korean beginner investor heard this and wants to know whether it is true: ${JSON.stringify(company.claim ?? '')}.
+Subject: ${JSON.stringify(company.name)}. Today is ${window.to}. Find the most recent dated reporting or official announcement about it published between ${window.from} and ${window.to}.
+Use one short ${english ? 'English' : 'Korean'} search query built from the claim's key terms (for example the exchange, product or rule and the change), not a stock price query.
+Within one search and two fetches, obtain (1) the official announcement or notice from the exchange, regulator or company if available (official domains: ${company.domains.join(', ')}) and (2) the latest dated news report. Prefer the newest sources; note when the change takes or took effect, which is not the publication date.
+Do not substitute search snippets, market wraps or model knowledge. Fetch original full text. Respect access restrictions.
+${prior ? `An official explainer is already available. Now find the latest DATED news report or exchange notice saying whether the change has started (for example on finance.yahoo.com or cnbc.com). Do not repeat these URLs: ${JSON.stringify(prior.map(source => source.url))}.` : ''}
+Return only done after the allowed attempts.`;
+  }
   const missingBusiness = !!prior?.length && !companyResearchCoverage(prior, company).business;
   return `Research this company, not the daily stock market: ${JSON.stringify(company)}.
 As of ${window.to}, find company-specific ${company.topic === 'ipo' ? 'IPO plans, official listing announcements or recent IPO reporting' : 'business developments'} published between ${window.from} and ${window.to}.
