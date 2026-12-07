@@ -468,10 +468,10 @@ export function companyRetrievalInstruction(packet: AssistantEvidencePacket, pri
   const window = assistantArticleWindow(packet)!;
   if (company.topic === 'news') {
     const english = company.domains.includes('nasdaq.com') && !company.domains.includes('krx.co.kr');
-    return `A Korean beginner investor heard this and wants to know whether it is true: ${JSON.stringify(company.claim ?? '')}.
+    return `${company.mode === 'event' ? 'A Korean beginner investor asks about a recent change or event' : 'A Korean beginner investor heard this and wants to know whether it is true'}: ${JSON.stringify(company.claim ?? '')}.
 Subject: ${JSON.stringify(company.name)}. Today is ${window.to}. Find the most recent dated reporting or official announcement about it published between ${window.from} and ${window.to}.
 Use one short ${english ? 'English' : 'Korean'} search query built from the claim's key terms (for example the exchange, product or rule and the change), not a stock price query.
-Within one search and two fetches, obtain (1) the official announcement or notice from the exchange, regulator or company if available (official domains: ${company.domains.join(', ')}) and (2) the latest dated news report. Prefer the newest sources; note when the change takes or took effect, which is not the publication date.
+Within one search and two fetches, obtain (1) the official announcement or notice from the exchange, regulator or company if available, including the stated reason when the question asks why (official domains: ${company.domains.join(', ')}) and (2) the latest dated news report. Prefer the newest sources; note when the change takes or took effect, which is not the publication date.
 Do not substitute search snippets, market wraps or model knowledge. Fetch original full text. Respect access restrictions.
 ${prior ? `An official explainer is already available. Now find the latest DATED news report or exchange notice saying whether the change has started (for example on finance.yahoo.com or cnbc.com). Do not repeat these URLs: ${JSON.stringify(prior.map(source => source.url))}.` : ''}
 Return only done after the allowed attempts.`;

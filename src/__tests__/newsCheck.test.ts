@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { koreaAheadOfEasternHours, newsCheckQuestion, newsCheckResearch } from '@/lib/assistantCompanyResearch';
+import { koreaAheadOfEasternHours, newsCheckQuestion, newsCheckResearch, newsEventQuestion } from '@/lib/assistantCompanyResearch';
+import { resolveAssistantSubject } from '@/lib/assistantSubject';
 import { needsArticleSupplement } from '@/lib/assistantArticleSources';
 import type { AssistantEvidence, AssistantEvidencePacket } from '@/lib/assistantEvidence';
 
@@ -31,5 +32,24 @@ describe('heard-news check', () => {
   it('gives the Korea–US Eastern gap for winter and summer', () => {
     expect(koreaAheadOfEasternHours(Date.parse('2026-12-07T05:00:00Z'))).toBe(14);
     expect(koreaAheadOfEasternHours(Date.parse('2026-07-07T05:00:00Z'))).toBe(13);
+  });
+});
+
+describe('questions about a recent change (2026-12-07 production miss)', () => {
+  it('sends "왜·언제·뭐가 바뀌어" about a rule or event to research, not to the price path', () => {
+    for (const text of ['나스닥 거래시간은 왜늘어나는거야?', '코스피 거래시간 언제부터 바뀌어?', '테슬라 로보택시는 언제 시작돼?', '공매도 제도 뭐가 달라지는 거야?'])
+      expect(newsEventQuestion(text), text).toBe(true);
+    for (const text of ['마이크론 왜 떨어졌어?', '삼성전자 주가 왜 올랐어?', '금리 인하가 시작되면?', '상장폐지가 뭐야?', '거래시간이 늘어나면 좋은 거야?', '나스닥 오늘 얼마나 올랐어?'])
+      expect(newsEventQuestion(text), text).toBe(false);
+  });
+
+  it('answers the production question from the Micron screen as a US market event', () => {
+    const question = resolveAssistantSubject({ unclearTerms: [], market: 'us', period: '1d', symbol: 'MU', text: '나스닥 거래시간은 왜늘어나는거야?' }).question;
+    expect(question.symbol).toBeUndefined();
+    expect(question.companyResearch).toMatchObject({ topic: 'news', mode: 'event', name: '미국 증시 소식 확인' });
+  });
+
+  it('keeps a general concept question without a market or stock out of research', () => {
+    expect(newsCheckResearch('제도가 왜 바뀌는 거야?', undefined, undefined)).toBeUndefined();
   });
 });
