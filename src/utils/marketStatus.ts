@@ -66,8 +66,10 @@ export function usSessionRows(now: Date): { rows: SessionRow[]; earlyClose: stri
   };
   const rows: SessionRow[] = [
     // 한국 시간 순서: 주간거래(낮) → 프리마켓(저녁) → 정규장(밤) → 애프터마켓(새벽).
+    // 주간거래(데이마켓)는 대체거래소에서 원래 있었고, 2026-12-07부터 정규거래소(나스닥·NYSE Arca 등)가
+    // 현지 21:00(한국 오전 11시, 서머타임 10시)부터 함께 열린다. 시작·종료 시각은 증권사마다 다르다.
     ...(now.getTime() >= US_OVERNIGHT_SESSION_START
-      ? [{ label: '주간거래', time: span(1260, 1680), note: '현지 21:00 – 다음 날 04:00 · 나스닥 야간 세션 · 증권사별 지원 상이' }] : []),
+      ? [{ label: '주간거래', time: span(1200, 1680), note: `대체거래소 · ${clock(1260 + shift)}부터 나스닥 등 정규거래소도 · 증권사별 시간 상이` }] : []),
     { label: '프리마켓', time: span(240, 570), note: '현지 04:00 – 09:30 · 증권사별 지원 상이' },
     { label: '정규장', time: span(570, 960), note: '현지 09:30 – 16:00 · 조기 종료일 제외' },
     { label: '애프터마켓', time: span(960, 1200), note: '현지 16:00 – 20:00 · 조기 종료일 제외' },

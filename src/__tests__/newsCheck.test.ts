@@ -53,3 +53,13 @@ describe('questions about a recent change (2026-12-07 production miss)', () => {
     expect(newsCheckResearch('제도가 왜 바뀌는 거야?', undefined, undefined)).toBeUndefined();
   });
 });
+
+describe('Joobi notices as a source for Korean-investor facts (2026-12-07)', () => {
+  it('matches the US daytime-session notice only for US trading-hours questions', async () => {
+    const { noticesForQuestion } = await import('@/config/notices');
+    for (const text of ['나스닥 거래시간은 왜 늘어나는 거야?', '미국 주식 주간거래 몇 시부터야?', '나스닥은 23시간 거래가 된다고 하던데?'])
+      expect(noticesForQuestion(text).map(notice => notice.id), text).toEqual(['2026-12-07-us-23-hour-trading']);
+    for (const text of ['코스피 거래시간이 늘어난대?', '나스닥 오늘 왜 떨어졌어?', '미국 금리 언제 내려?'])
+      expect(noticesForQuestion(text), text).toEqual([]);
+  });
+});

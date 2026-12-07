@@ -104,17 +104,19 @@ describe('Nasdaq 23-hour trading (2026-12-07)', () => {
     const { usSessionRows } = await import('@/utils/marketStatus');
     expect(usSessionRows(new Date('2026-12-07T01:59:00Z')).rows.map(row => row.label)).not.toContain('주간거래');
     const after = usSessionRows(new Date('2026-12-07T05:00:00Z')).rows;
-    expect(after[0]).toMatchObject({ label: '주간거래', time: '11:00 – 18:00', note: expect.stringContaining('현지 21:00') });
+    expect(after[0]).toMatchObject({ label: '주간거래', time: '10:00 – 18:00', note: expect.stringContaining('11:00부터 나스닥 등 정규거래소') });
     expect(after.map(row => row.label)).toEqual(['주간거래', '프리마켓', '정규장', '애프터마켓']);
-    expect(usSessionRows(new Date('2027-07-15T05:00:00Z')).rows[0].time).toBe('10:00 – 17:00');
+    expect(usSessionRows(new Date('2027-07-15T05:00:00Z')).rows[0]).toMatchObject({ time: '09:00 – 17:00', note: expect.stringContaining('10:00부터') });
   });
 
   it('shows a two-week notice, after any clock-change notice', async () => {
     const { getUsMarketNotice, getUsOvernightNotice } = await import('@/utils/usClockChange');
     expect(getUsOvernightNotice(new Date('2026-12-07T01:00:00Z'))).toBeNull();
     const notice = getUsMarketNotice(new Date('2026-12-07T05:00:00Z'))!;
-    expect(notice).toMatchObject({ id: 'us-overnight-2026-12', title: '미국 주식 23시간 거래가 시작됐어요' });
-    expect(notice.message).toContain('오전 11시~오후 6시');
+    expect(notice).toMatchObject({ id: 'us-overnight-2026-12', title: '미국 정규거래소가 주간거래 시간에도 열려요' });
+    expect(notice.message).toContain('대체거래소에서만');
+    expect(notice.message).toContain('오전 11시부터 나스닥 등 정규거래소');
+    expect(notice.explanation).toContain('예를 들어');
     expect(notice.sources?.[0].href).toBe('https://www.nasdaq.com/23-5-trading');
     expect(getUsOvernightNotice(new Date('2026-12-21T03:00:00Z'))).toBeNull();
   });

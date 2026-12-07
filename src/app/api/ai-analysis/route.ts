@@ -9,6 +9,7 @@ import { cleanAssistantAnswer, assistantPriceClaimIssue, assistantFollowUps, sec
 import { collectAssistantQuestionEvidence } from '@/lib/assistantEvidenceSource';
 import { AssistantNewsProviderError, collectAssistantArticles } from '@/lib/assistantArticleSources';
 import { aiProviderConfigProblem, alertAiProviderConfig, providerStatus } from '@/lib/aiProviderAlert';
+import { noticesForQuestion } from '@/config/notices';
 
 /** Shown when Anthropic refuses our key or model: the user did nothing wrong and retrying will not help yet. */
 const AI_PROVIDER_BROKEN_MESSAGE = '지금 주비 답변 기능에 문제가 있어 고치고 있어요. 이용 횟수는 차감하지 않았어요. 질문은 그대로 남겨뒀어요.';
@@ -660,6 +661,13 @@ newsAnalysis는 뉴스가 있으면 headline(제목 그대로)과 impact(사건�
         return NextResponse.json({ success: false, code: 'assistant_news_provider_unavailable', error: AI_PROVIDER_BROKEN_MESSAGE, remaining: Math.max(0, perUserLimit - userCount), dailyLimit: perUserLimit, tier, day }, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });
       }
       assistantEvidence.evidence.push(...articles);
+      // 들은 소식·제도 변화 질문: 외부 기사에 없는 한국 투자자 기준 정보는 주비 공지를 근거로 함께 넘긴다.
+      if (userQuestion.companyResearch?.topic === 'news') {
+        for (const notice of noticesForQuestion(userQuestion.text)) {
+          assistantEvidence.evidence.push({ id: `N${assistantEvidence.evidence.length + 1}`, kind: 'reference', scope: 'market', title: notice.title,
+            text: notice.body.join(' '), url: 'https://joobi.kr/notices', publisher: '주비 공지', publishedAt: notice.date, checkedAt: new Date().toISOString() });
+        }
+      }
       if (assistantSectorOutlook(userQuestion)) {
         const reporting = sectorOutlookReporting(assistantEvidence, userQuestion.industryFocus!);
         assistantEvidence.evidence = [...assistantEvidence.evidence.filter(source => source.kind === 'price'), ...reporting];
