@@ -44,6 +44,13 @@ interface StockChartProps {
   referencePrices?: { price: number; title: string }[];
 }
 
+/** Required by the Lightweight Charts license (Apache-2.0 attribution + a link to TradingView). */
+export const TRADINGVIEW_CREDIT = (
+  <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" title="TradingView Lightweight Charts™ Copyright (c) TradingView, Inc." style={{ color: 'inherit' }}>
+    차트 TradingView
+  </a>
+);
+
 export default function StockChart({
   raw, sma5, sma20, sma60,
   level = 'basic',
@@ -115,6 +122,8 @@ export default function StockChart({
           textColor: theme.text,
           fontFamily: "'Pretendard Variable', sans-serif",
           fontSize: 11,
+          // The logo sat on top of the price line; the license's TradingView link is in TRADINGVIEW_CREDIT.
+          attributionLogo: false,
         },
         grid: {
           vertLines: { color: theme.grid, visible: level === 'detail' },
@@ -297,6 +306,11 @@ export default function StockChart({
           from: dataLength - visibleBars,
           to: dataLength - 1,
         });
+      } else if (dataLength > 1) {
+        // Leave a few bars of room on both sides so the first and last time labels are not cut in half
+        // (2026-12-08: a 1-day chart at 390px showed ":00" and "15:(").
+        const pad = Math.max(2, Math.ceil(dataLength * 0.05));
+        chart.timeScale().setVisibleLogicalRange({ from: -pad, to: dataLength - 1 + pad });
       } else {
         chart.timeScale().fitContent();
       }
@@ -320,6 +334,7 @@ export default function StockChart({
             textColor: theme.text,
             fontFamily: "'Pretendard Variable', sans-serif",
             fontSize: 10,
+            attributionLogo: false,
           },
           grid: { vertLines: { color: theme.grid }, horzLines: { color: theme.grid } },
           rightPriceScale: { borderColor },
@@ -381,6 +396,7 @@ export default function StockChart({
             textColor: theme.text,
             fontFamily: "'Pretendard Variable', sans-serif",
             fontSize: 10,
+            attributionLogo: false,
           },
           grid: { vertLines: { color: theme.grid }, horzLines: { color: theme.grid } },
           rightPriceScale: { borderColor },
@@ -476,13 +492,14 @@ export default function StockChart({
         </>
       )}
 
-      {intradayTimeZone ? null : level === 'basic' ? <p className={styles.source}>일별 가격 · {dailyDate} 거래일까지 · Yahoo Finance</p> : <div className="flex gap-4 mt-2 text-[11px] text-[#8B95A1] justify-center flex-wrap">
+      {intradayTimeZone ? null : level === 'basic' ? <p className={styles.source}>일별 가격 · {dailyDate} 거래일까지 · Yahoo Finance · {TRADINGVIEW_CREDIT}</p> : <div className="flex gap-4 mt-2 text-[11px] text-[#8B95A1] justify-center flex-wrap">
         {sma20.length > 0 && <span><span className="text-[#ffa726]">━</span> 20일</span>}
         {sma60.length > 0 && <span><span className="text-[#a29bfe]">━</span> 60일</span>}
         {level === 'detail' && sma5.length > 0 && <span><span className="text-[#4fc3f7]">━</span> 5일</span>}
         {level === 'detail' && !!bollingerBands?.length && (
           <span><span className="text-[#8B95A1]">┄</span> 볼린저</span>
         )}
+        <span>{TRADINGVIEW_CREDIT}</span>
       </div>}
     </div>
   );

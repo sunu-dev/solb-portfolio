@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { tradingDate, type IntradayCandles } from '@/lib/intradayCandles';
-import StockChart from './StockChart';
+import StockChart, { TRADINGVIEW_CREDIT } from './StockChart';
 import { StockReadingText } from './StockReading';
 import IntradayPriceSummary from './IntradayPriceSummary';
 import { chartDetailPrice, type ChartDetailPrice, type detailSessionPrices } from '@/lib/stockDetailQuote';
@@ -82,7 +82,7 @@ export default function IntradayStockChart({ symbol, currency, level, analysisQu
         <time dateTime={new Date(data.asOf * 1000).toISOString()}>{new Intl.DateTimeFormat('ko-KR', {
           timeZone: data.timeZone, year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23',
         }).format(data.asOf * 1000)}</time> {data.timeZone === 'Asia/Seoul' ? '한국시간' : '미국 동부시간'}까지
-        {(level === 'detail' || activeViews.includes('volume')) && <> · <StockReadingText>거래량</StockReadingText></>}{' · Yahoo Finance'}
+        {(level === 'detail' || activeViews.includes('volume')) && <> · <StockReadingText>거래량</StockReadingText></>}{' · Yahoo Finance · '}{TRADINGVIEW_CREDIT}
       </p>
     </>}
     </div>

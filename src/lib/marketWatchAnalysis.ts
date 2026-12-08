@@ -149,7 +149,8 @@ export function quoteWatchEvent(target: WatchTarget, chart: WatchChart, now: num
   return {
     id: `quote:${target.symbol}`, kind: 'move', market: target.market, sectors: target.sectors,
     title: `${target.label} ${number}`,
-    summary: `${date} 거래 자료의 전일 종가 대비 변화예요${current}. ${notable ? '관찰 기준에 해당하는 움직임이 확인됐어요.' : '현재 변화는 큰 움직임 관찰 기준보다 작아요.'}`,
+    // Plain words for beginners (2026-12-08 review: "관찰 기준에 해당하는 움직임이 확인됐어요" read like a log line).
+    summary: `${date} 가격을 전날 마감 가격과 비교한 변화예요${current}. ${notable ? '평소 하루 움직임보다 큰 편이에요.' : '크게 움직였다고 볼 정도는 아니에요.'}`,
     meaning: target.meaning, path: target.path, watch: target.watch,
     limits: `${target.kind === 'sector' ? '미국 ETF의 관찰 결과이며 한국 업종이나 전 세계 산업 전체의 수익률이 아니에요. ' : ''}시세는 지연될 수 있어요. 가격 변화만으로 원인을 단정하지 않아요.${target.kind !== 'yield' && returns.length < 20 ? ' 과거 자료가 부족해 고정된 등락 기준으로 관찰했어요.' : ''}`,
     sources: [{ label: 'Yahoo Finance · 시세 기준', url: `https://finance.yahoo.com/quote/${encodeURIComponent(target.symbol)}/`, at: asOf }],

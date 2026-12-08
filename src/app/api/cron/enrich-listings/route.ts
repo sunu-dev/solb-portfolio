@@ -28,6 +28,10 @@ const FINNHUB_BASE = 'https://finnhub.io/api/v1';
 // 40건 × 1.2초(sleep + fetch latency 평균) ≈ 48초 → 60초 안에 안전
 const BATCH_SIZE = 40;
 const SLEEP_MS = 1000;
+// One slow Finnhub response can take 8s, so 40 rows can pass 60s (timed out 5 times in the week to
+// 2026-12-08). Stop starting new rows after 45s; each row is saved as it goes and the rest wait for
+// the next run (untried rows come first).
+const TIME_BUDGET_MS = 45_000;
 
 // Universe 편입 3중 AND 조건 (docs/THRESHOLDS.md §8, ALGORITHM_REVIEW.md §4-#1)
 const UNIVERSE_MIN_MARKET_CAP = 5_000_000_000;  // $5B
@@ -70,6 +74,7 @@ export const GET = defineRoute({
   auth: 'cron',
   rateLimit: false,
   handler: async () => {
+  const startedAt = Date.now();
 
   const apiKey = process.env.FINNHUB_API_KEY || '';
   if (!apiKey) {
@@ -104,7 +109,9 @@ export const GET = defineRoute({
   const sample: string[] = [];
   const eligibleSample: string[] = [];
 
+  let stoppedEarly = false;
   for (const row of pending) {
+    if (Date.now() - startedAt > TIME_BUDGET_MS) { stoppedEarly = true; break; }
     const profile = await fetchProfile(row.symbol, apiKey);
     if (profile && (profile.marketCapitalization || profile.ipo)) {
       const marketCap = profile.marketCapitalization
@@ -179,6 +186,7 @@ export const GET = defineRoute({
     autoEligible,
     eligibleSample,
     requested: pending.length,
+    stoppedEarly,
     processed,
     errors,
     sample,

@@ -72,6 +72,20 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [activeItem, setActiveItem] = useState<TickerItem | null>(null);
+  // Fade the right edge while more markets are hidden, so a cut-off number reads as "scroll for more"
+  // instead of a broken value (2026-12-08 review: 코스닥 change hidden at 1280px, NASDAQ cut at 390px).
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [moreRight, setMoreRight] = useState(false);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => setMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(el);
+    return () => { el.removeEventListener('scroll', update); observer?.disconnect(); };
+  }, [items]);
 
   const closeExplanation = useCallback(() => {
     setActiveItem(null);
@@ -99,8 +113,15 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
 
   return (
     <div
+      ref={scrollRef}
       role="group" aria-label="주요 시장 지표, 좌우로 넘겨 확인"
-      className="scrollbar-hide" style={{ display: 'flex', overflowX: 'auto', overscrollBehaviorX: 'contain' }}
+      className="scrollbar-hide" style={{
+        display: 'flex', overflowX: 'auto', overscrollBehaviorX: 'contain',
+        ...(moreRight && {
+          maskImage: 'linear-gradient(to right, #000 calc(100% - 40px), transparent)',
+          WebkitMaskImage: 'linear-gradient(to right, #000 calc(100% - 40px), transparent)',
+        }),
+      }}
     >
       {items.map((item, idx) => (
         <button
@@ -367,7 +388,7 @@ export default function MarketSummary() {
       <div style={{ background: 'var(--surface, white)', borderBottom: '1px solid var(--border-light, #F2F4F6)' }}>
         <div
           className="flex items-center mx-auto market-summary-bar"
-          style={{ maxWidth: '1200px', padding: '10px 48px', gap: '8px' }}
+          style={{ maxWidth: '1440px', padding: '10px 32px', gap: '8px' }}
         >
           <div className="skeleton-shimmer" style={{ width: '120px', height: '24px', borderRadius: '12px' }} />
           <div className="skeleton-shimmer" style={{ width: '120px', height: '24px', borderRadius: '12px' }} />
@@ -387,15 +408,22 @@ export default function MarketSummary() {
     <div style={{ background: 'var(--surface, white)', borderBottom: '1px solid var(--border-light, #F2F4F6)', position: 'relative', zIndex: 10 }}>
       <div
         className="flex items-center mx-auto market-summary-bar"
-        style={{ maxWidth: '1200px', padding: '10px 48px', gap: '12px' }}
+        style={{ maxWidth: '1440px', padding: '10px 32px', gap: '12px' }}
       >
         <style>{`
-          @media (max-width: 1024px) {
+          /* Same width and side padding as the header (Navigation.module.css .inner). */
+          @media (max-width: 1199px) {
             .market-summary-bar { padding: 8px 24px !important; gap: 8px !important; }
           }
-          @media (max-width: 768px) {
+          @media (max-width: 1023px) {
+            .market-summary-bar { padding-inline: 20px !important; }
+          }
+          @media (max-width: 767px) {
             .market-summary-bar { padding: 6px 16px !important; }
             .market-status-next { display: none !important; }
+          }
+          @media (max-width: 390px) {
+            .market-summary-bar { padding-inline: 12px !important; }
           }
         `}</style>
 
