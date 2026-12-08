@@ -78,15 +78,19 @@ export default function CoachMark() {
     else finish();
   }, [stepIdx, steps.length, finish]);
 
-  // 온보딩 직후 자동 시작 (home core 챕터)
+  // 온보딩 직후·도움말 '화면 둘러보기 다시 시작' 후 자동 시작 (home core 챕터).
+  // The flag is removed only when the tour actually starts. It used to be removed first; when the home
+  // re-mounted inside the 600ms wait (login status resolving), the timer was cleared and the request was
+  // lost, so the help page button did nothing (2026-12-08).
   useEffect(() => {
-    try {
-      if (localStorage.getItem('solb_tour_pending')) {
-        localStorage.removeItem('solb_tour_pending');
-        const t = setTimeout(() => start('home'), 600);
-        return () => clearTimeout(t);
-      }
-    } catch { /* ignore */ }
+    let pending = false;
+    try { pending = !!localStorage.getItem('solb_tour_pending'); } catch { /* ignore */ }
+    if (!pending) return;
+    const t = setTimeout(() => {
+      try { localStorage.removeItem('solb_tour_pending'); } catch { /* ignore */ }
+      start('home');
+    }, 600);
+    return () => clearTimeout(t);
   }, [start]);
 
   // 둘러보기 시트에서 챕터 선택 → 해당 챕터 실행
@@ -122,7 +126,10 @@ export default function CoachMark() {
     const poll = () => {
       if (cancelled) return;
       const el = document.querySelector(`[data-tour="${step.anchor}"]`);
-      if (el) {
+      // A hidden anchor (e.g. the help button, display:none at 390px) counts as missing: its 0×0 box
+      // would put the tooltip in the top-left corner.
+      const rect = el?.getBoundingClientRect();
+      if (el && rect && rect.width > 0 && rect.height > 0) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
         timer = setTimeout(() => { if (!cancelled) setBox(el.getBoundingClientRect()); }, SCROLL_SETTLE);
         return;

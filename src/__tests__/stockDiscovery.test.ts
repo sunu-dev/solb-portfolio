@@ -227,8 +227,9 @@ it("keeps guest reading and search history on anonymous startup and clears it on
     key: () => null,
     removeItem: vi.fn(),
   });
+  entries.set("solb_tour_pending", "1");
   clearUserStorage({ preserveGuestDiscovery: true });
-  expect([...entries]).toEqual([["joobi_discovery_v1:guest", "guest history"], ["solb_recent_searches", "recent stocks"]]);
+  expect([...entries]).toEqual([["joobi_discovery_v1:guest", "guest history"], ["solb_recent_searches", "recent stocks"], ["solb_tour_pending", "1"]]);
   clearUserStorage();
   expect(entries.size).toBe(0);
 });

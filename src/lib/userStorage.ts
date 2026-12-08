@@ -59,6 +59,10 @@ export function clearUserStorage(options: { preservePendingConsent?: boolean; pr
   // 1. 고정 키 정리
   for (const key of USER_STORAGE_KEYS) {
     if (options.preserveGuestDiscovery && key === 'solb_recent_searches') continue;
+    // A visitor's own "화면 둘러보기 다시 시작" request survives the routine anonymous startup reset, which
+    // runs on every load and on in-app navigation back home; it used to be wiped before the tour could read
+    // it (2026-12-08). Sign-out and account switching still clear it.
+    if (options.preserveGuestDiscovery && key === 'solb_tour_pending') continue;
     try { localStorage.removeItem(key); } catch { /* quota / privacy mode 등 */ }
   }
   // 2. prefix 매칭 동적 키 정리
