@@ -9,8 +9,10 @@ import styles from './MarketFlowBriefing.module.css';
 import readingUI from '../ui/ReadingUI.module.css';
 
 const signed = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;
+// One date style for readers: "12월 8일 20:05" (2026-12-08 review — the page mixed 2026-12-08, 12. 8. and 12월 4일).
 const at = (value: string) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul',
-  month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value));
+  month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value));
+const day = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${Number(value.slice(5, 7))}월 ${Number(value.slice(8, 10))}일` : value;
 const amount = (value: string) => {
   if (!/^-?\d+(?:\.\d+)?$/.test(value)) return value;
   const [whole, fraction] = value.replace(/^-/, '').split('.'); let rest = BigInt(whole);
@@ -26,23 +28,26 @@ const amount = (value: string) => {
 /** Public report + browser-only connection to holdings. No holdings are sent
  * to the market endpoint or placed in notification text/analytics here.
  */
-export default function MarketFlowBriefing({ brief, holdings, compact = false, sample = false }: {
-  brief: MarketFlowBrief; holdings: StockItem[]; compact?: boolean;
+export default function MarketFlowBriefing({ brief, holdings, sample = false }: {
+  brief: MarketFlowBrief; holdings: StockItem[];
+  /** Kept for callers; every briefing now starts folded. */
+  compact?: boolean;
   /** holdings가 실제 종목이 아니라 체험용 샘플이면 true — 문구에서 샘플 기준이라고 밝힌다. */
   sample?: boolean;
 }) {
   const id = useId();
   const related = new Set([...brief.companies.map(item => item.symbol), ...brief.evidence.flatMap(item => item.symbols)].map(getStockIdentityKey));
+  const owned = holdings.some(stock => !stock.demo && Number.isFinite(stock.shares) && stock.shares > 0);
   const mine = [...new Map(holdings.filter(stock => !stock.demo && Number.isFinite(stock.shares) && stock.shares > 0
     && related.has(getStockIdentityKey(stock.symbol))).map(stock => [getStockIdentityKey(stock.symbol), stock])).values()]
     .map(stock => stock.name || stock.symbol);
   return <article className={styles.root} aria-labelledby={id} data-market-flow-brief>
-    <p className={styles.kicker}>{brief.market === 'us' ? '미국' : '한국'} {brief.sessionDate} 거래일 · 먼저 알아둘 흐름</p>
+    <p className={styles.kicker}>{brief.market === 'us' ? '미국' : '한국'} {day(brief.sessionDate)} 거래일 · 먼저 알아둘 흐름</p>
     <h3 id={id}>{brief.headline}</h3>
     <p className={styles.summary}>{brief.summary}</p>
     {brief.freshness === 'delayed' && <p role="status" className={styles.note}>갱신이 늦어 마지막 확인 자료를 보여드려요. 실시간 상황으로 해석하지 마세요.</p>}
     {brief.evidence.find(item => item.scope === 'market') && <p className={styles.lead}>{brief.evidence.find(item => item.scope === 'market')!.title}</p>}
-    <details open={!compact} className={styles.detail}>
+    <details className={styles.detail}>
       <summary className={readingUI.disclosure}>왜 움직였고, 무엇을 이어서 볼까요?</summary>
       <section><h4>시장 전체와 회사별 움직임</h4>
         {brief.sectorExplanation && <p>{brief.sectorExplanation}</p>}
@@ -78,13 +83,13 @@ export default function MarketFlowBriefing({ brief, holdings, compact = false, s
         </details>)}
         {brief.recentReleases.map(item => <p key={item.url}><a href={item.url} target="_blank" rel="noopener noreferrer">{item.title} ↗<span className="sr-only"> (새 창)</span></a> · {item.summary}</p>)}
       </section>
-      <section><h4>내 투자와 연결해서 보면</h4><p>{sample
+      {(sample || owned) && <section><h4>내 투자와 연결해서 보면</h4><p>{sample
         ? mine.length
           ? `체험용 샘플 종목 중 ${mine.join(' · ')}${iGa(mine[mine.length - 1])} 이 브리핑과 연결돼요. 내 종목을 등록하면 내 기록으로 같은 연결을 보여드려요. 모든 보유 종목의 하락 원인을 확인했다는 뜻은 아니에요.`
           : '체험용 샘플 종목 중에는 이 브리핑과 직접 연결된 종목이 없어요. 내 종목을 등록하면 내 기록으로 연결해 보여드려요.'
         : mine.length
           ? `${mine.join(' · ')} 기록이 이 브리핑과 연결돼요. 시장 공통 요인과 회사별 전망을 나눠 살펴보세요. 모든 보유 종목의 하락 원인을 확인했다는 뜻은 아니에요.`
-          : '이 브리핑에 직접 연결된 보유 종목은 확인되지 않았어요. 시장 지수의 등락률을 내 종목의 수익률로 해석하지 마세요.'}</p></section>
+          : '보유 종목 중 이 브리핑과 직접 연결된 종목은 없어요. 지수 등락률이 내 종목 수익률과 같지는 않아요.'}</p></section>}
       <section><h4>다음에 주비와 확인할 것</h4><ul>{brief.nextChecks.map(item => <li key={item}>{item}</li>)}</ul></section>
       {brief.relatedNews.length > 0 && <section><h4>함께 확인할 보도</h4><p className={styles.note}>관련 기사예요. 본문 검증을 마친 원인 분석과는 구분해요.</p><ul>{brief.relatedNews.map(item => <li key={item.url}>
         <a href={item.url} target="_blank" rel="noopener noreferrer">{item.title} ↗<span className="sr-only"> (새 창)</span></a><small>{at(item.at)} (한국시간)</small>

@@ -150,7 +150,8 @@ export function quoteWatchEvent(target: WatchTarget, chart: WatchChart, now: num
     id: `quote:${target.symbol}`, kind: 'move', market: target.market, sectors: target.sectors,
     title: `${target.label} ${number}`,
     // Plain words for beginners (2026-12-08 review: "관찰 기준에 해당하는 움직임이 확인됐어요" read like a log line).
-    summary: `${date} 가격을 전날 마감 가격과 비교한 변화예요${current}. ${notable ? '평소 하루 움직임보다 큰 편이에요.' : '크게 움직였다고 볼 정도는 아니에요.'}`,
+    // The card's top line already shows when; the sentence stays the same across cards so the list says it once.
+    summary: `전날 마감 가격과 비교한 변화예요${current}. ${notable ? '평소 하루 움직임보다 큰 편이에요.' : '크게 움직였다고 볼 정도는 아니에요.'}`,
     meaning: target.meaning, path: target.path, watch: target.watch,
     limits: `${target.kind === 'sector' ? '미국 ETF의 관찰 결과이며 한국 업종이나 전 세계 산업 전체의 수익률이 아니에요. ' : ''}시세는 지연될 수 있어요. 가격 변화만으로 원인을 단정하지 않아요.${target.kind !== 'yield' && returns.length < 20 ? ' 과거 자료가 부족해 고정된 등락 기준으로 관찰했어요.' : ''}`,
     sources: [{ label: 'Yahoo Finance · 시세 기준', url: `https://finance.yahoo.com/quote/${encodeURIComponent(target.symbol)}/`, at: asOf }],
@@ -166,13 +167,13 @@ export function sectorRotationEvent(candidates: WatchCandidate[]): WatchCandidat
   const sectors = candidates.filter(event => event.measure && broad.has(event.measure.symbol));
   const latest = sectors.map(event => event.measure!.date).sort().at(-1);
   const comparable = sectors.filter(event => event.measure!.date === latest).sort((a, b) => b.measure!.change - a.measure!.change);
-  if (comparable.length < 8) return null;
+  if (!latest || comparable.length < 8) return null;
   const first = comparable[0]; const last = comparable.at(-1)!;
   const spread = first.measure!.change - last.measure!.change;
   if (spread < 2) return null;
   return {
     id: 'rotation:us', kind: 'move', market: 'us', title: '미국 업종별 움직임에 차이가 있어요',
-    summary: `${latest}의 같은 거래일 자료 ${comparable.length}개 중 ${first.title}, ${last.title}${euroRo(last.title)} 등락률 차이가 ${spread.toFixed(2)}%포인트예요.`,
+    summary: `${Number(latest.slice(5, 7))}월 ${Number(latest.slice(8, 10))}일 같은 거래일 자료 ${comparable.length}개 중 ${first.title}, ${last.title}${euroRo(last.title)} 등락률 차이가 ${spread.toFixed(2)}%포인트예요.`,
     meaning: '같은 시장에서도 업종마다 움직임이 다를 수 있어요. 시장 지수 한 개로는 보이지 않는 차이를 비교한 결과예요.',
     path: ['같은 거래일의 미국 업종 ETF 비교', '상대적으로 강한 업종과 약한 업종 확인', '기업별 실적·비용·수요 자료 비교'],
     watch: '덜 하락한 업종도 강한 쪽으로 표시될 수 있어요. 업종 간 자금이 실제로 이동했는지는 거래·자금 자료가 더 필요해요.',

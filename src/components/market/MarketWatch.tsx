@@ -17,7 +17,7 @@ import { withSampleFallback } from '@/lib/sampleHoldings';
 import OfficialPolicyBriefing from './OfficialPolicyBriefing';
 
 const date = (at: string) => Number.isFinite(Date.parse(at)) ? new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 }).format(new Date(at)) : '시각 미확인';
 const statusLabels: Record<WatchEvent['status'], string> = {
   observed: '관찰한 변화', monitoring: '이후 흐름', halted: '거래 중단 공시', resumed: '해제 공시',
@@ -44,10 +44,16 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
   const now = Math.max(clock, data ? Date.parse(data.servedAt) : 0);
   const state = data ? watchFeedState(data, now) : 'pending';
   const presentedEvents = useMemo(() => (data?.events ?? []).map(presentWatchEvent), [data?.events]);
-  const events = presentedEvents.filter(event => filter === 'all'
+  const shownBriefs = (data?.briefs ?? []).filter(brief => filter === 'all' || filter === brief.market).slice(0, compact ? 1 : 2);
+  // An index already in a briefing headline ("코스피 +2.00%, 코스닥 +3.15%") is not repeated as its own card.
+  const inBriefs = new Set(shownBriefs.flatMap(brief => brief.benchmarks.map(item => `quote:${item.symbol}`)));
+  const events = presentedEvents.filter(event => !inBriefs.has(event.id)).filter(event => filter === 'all'
     || filter === 'kr' && event.market === 'kr' || filter === 'us' && event.market === 'us'
     || filter === 'industries' && event.sectors.length > 0 || filter === 'following' && event.history.length > 1);
   const visible = events.slice(0, compact ? 1 : showAll ? events.length : 5);
+  // The same plain sentence under every price card read like a template; say it once.
+  const seenSummaries = new Set<string>();
+  const firstSummary = new Set(visible.filter(event => event.summary && !seenSummaries.has(event.summary) && seenSummaries.add(event.summary)).map(event => event.id));
   const openReport = () => { onNavigate?.(); setSection('insights'); requestAnimationFrame(() => document.querySelector('[data-market-watch]')?.scrollIntoView({ block: 'start' })); };
 
   return <section className={`${styles.root} ${compact ? styles.compact : ''}`} aria-labelledby={titleId} data-market-watch>
@@ -62,8 +68,7 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
         : state === 'partial' ? '일부 자료를 확인 중이에요. 확인된 소식부터 보여드려요.'
           : '첫 정기 관찰 결과를 준비하고 있어요.'
     }</p>}
-    {(data?.briefs ?? []).filter(brief => filter === 'all' || filter === brief.market).slice(0, compact ? 1 : 2)
-      .map(brief => <MarketFlowBriefing key={brief.id} brief={brief} holdings={holdings} sample={sample} compact={compact} />)}
+    {shownBriefs.map(brief => <MarketFlowBriefing key={brief.id} brief={brief} holdings={holdings} sample={sample} compact={compact} />)}
     {data?.briefs && data.briefs.length === 0 && <p className={styles.message} role="status">같은 거래일의 주요 지수 자료가 충분하지 않아 시장 전체 흐름은 아직 묶어 설명하지 못했어요. 확인된 개별 소식부터 보여드려요.</p>}
     {data && !compact && <div className={styles.filters} role="group" aria-label="시장 소식 범위">
       {filters.map(item => <button type="button" key={item.id} aria-pressed={filter === item.id}
@@ -74,14 +79,14 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
       {visible.map(event => compact ? <button type="button" key={event.id} className={styles.preview} onClick={openReport}>
         <span className={styles.meta}>{event.topic ? `${event.topic} · ` : ''}{statusLabels[event.status]} · {date(event.asOf)} (한국시간)</span>
         <strong>{event.title}</strong>{event.summary && <span className={styles.previewSummary}>{event.summary}</span>}<span className={styles.link}>{isWatchNews(event) ? '기사와 배경 보기' : '변화와 배경 보기'} <ChevronRight size={16} aria-hidden="true" /></span>
-      </button> : <WatchEventCard key={event.id} event={event} holdings={holdings} exchangeHoldings={event.sidecar ? sidecarStocks[event.sidecar.market] : []} onStock={symbol => { onNavigate?.(); setAnalysisSymbol(symbol); }} />)}
+      </button> : <WatchEventCard key={event.id} event={event} showSummary={firstSummary.has(event.id)} holdings={holdings} exchangeHoldings={event.sidecar ? sidecarStocks[event.sidecar.market] : []} onStock={symbol => { onNavigate?.(); setAnalysisSymbol(symbol); }} />)}
     </div>
     {data && !events.length && state !== 'pending' && <p className={styles.message}>{filter !== 'all'
       ? '이 범위에서 표시할 새 기록이 없어요. 다른 시장 소식도 살펴보세요.'
       : state === 'ready' ? '현재 관찰 범위에서 큰 움직임이나 새 소식이 잡히지 않았어요. 경제 일정과 지난 기록도 함께 살펴보세요.'
         : '자료가 부족해 시장 상황을 판단하지 않아요. 수집 상태와 경제 일정을 함께 확인해보세요.'}</p>}
     {compact ? <button type="button" className={styles.more} onClick={openReport}>시장 소식과 이후 변화 더 보기<ChevronRight size={17} aria-hidden="true" /></button>
-      : <>{events.length > 5 && <button type="button" className={styles.more} onClick={() => setShowAll(value => !value)}>{showAll ? '주요 소식만 보기' : `관찰한 소식 ${events.length}개 모두 보기`}<ChevronRight size={17} aria-hidden="true" /></button>}
+      : <>{events.length > 5 && <button type="button" className={styles.more} onClick={() => setShowAll(value => !value)}>{showAll ? '주요 소식만 보기' : '관찰한 소식 모두 보기'}<ChevronRight size={17} aria-hidden="true" /></button>}
         <details className={styles.coverage}><summary className={readingUI.disclosure}>무엇을 얼마나 확인했나요?</summary>
           <p>지수·미국 업종 ETF·환율·원자재·국채금리와 거래소 시장조치는 10분마다, 산업 소식은 2시간마다 확인해요. 실시간 속보를 보장하지 않아요.</p>
           <p>기사 검색 성공 횟수는 검색 요청의 확인 범위예요. 표시한 기사 수·본문 사실 검증과는 구분해요.</p>
@@ -97,7 +102,7 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
   </section>;
 }
 
-function WatchEventCard({ event, holdings, exchangeHoldings, onStock }: { event: WatchEvent; holdings: StockItem[]; exchangeHoldings: MarketHolding[]; onStock: (symbol: string) => void }) {
+function WatchEventCard({ event, showSummary = true, holdings, exchangeHoldings, onStock }: { event: WatchEvent; showSummary?: boolean; holdings: StockItem[]; exchangeHoldings: MarketHolding[]; onStock: (symbol: string) => void }) {
   const related = new Set((event.relatedSymbols ?? []).map(getStockIdentityKey));
   const connected = holdings.filter(stock => related.has(getStockIdentityKey(stock.symbol)));
   const unique = event.kind === 'sidecar' ? exchangeHoldings : [...new Map(connected.map(stock => [getStockIdentityKey(stock.symbol), stock])).values()];
@@ -105,7 +110,7 @@ function WatchEventCard({ event, holdings, exchangeHoldings, onStock }: { event:
     : event.market === 'us' ? !/(?:^\d{6}$|\.K[SQ]$)/.test(stock.symbol) : false);
   return <details className={styles.event}>
     <summary data-ui-disclosure="composite"><span className={styles.meta}>{event.topic ? `${event.topic} · ` : ''}{statusLabels[event.status]} · {date(event.asOf)} (한국시간)</span>
-      <h3>{event.title}</h3>{event.summary && <p>{event.summary}</p>}<span className={styles.link}>{isWatchNews(event) ? '기사와 배경 보기' : '변화와 배경 보기'}<ChevronRight size={16} aria-hidden="true" /></span>
+      <h3>{event.title}</h3>{showSummary && event.summary && <p>{event.summary}</p>}<span className={styles.link}>{isWatchNews(event) ? '기사와 배경 보기' : '변화와 배경 보기'}<ChevronRight size={16} aria-hidden="true" /></span>
     </summary>
     <div className={styles.body}>
       {event.history.length > 1 && <section className={styles.history}><h4>{isWatchNews(event) ? '이전에 확인한 기사' : '이후 어떻게 달라졌나요?'}</h4><ol>{event.history.slice(-5).map((item, index) => <li key={`${item.asOf}:${index}`}><time dateTime={item.asOf}>{date(item.asOf)}</time><strong>{item.title}</strong>{item.summary && <p>{item.summary}</p>}</li>)}</ol></section>}

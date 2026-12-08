@@ -67,7 +67,7 @@ function EventReport({ event, stocks, events, now, sample = false }: { event: Ec
   const connections = topic ? stockGuideConnections(topic, stocks, event) : [];
   const result = event.result!;
   return <article className={styles.event}>
-    <p className={styles.meta}>{dateLabel(event.at)} · {event.title}{event.period ? ` · ${event.period}` : ''}</p>
+    <p className={styles.meta}>{dateLabel(event.at)} · {event.title}{event.period ? ` · ${event.period.replace('-', '년 ')}월 지표` : ''}</p>
     <h3 className="reading-title">{result.headline}</h3>
     {(result.actual || result.previous || result.forecast) && <dl className={styles.figures}>
       {result.previous && <div><dt>{event.kind === 'fomc' ? '발표일 기준' : '이전 수치'}</dt><dd>{result.previous}</dd></div>}
