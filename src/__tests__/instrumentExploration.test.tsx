@@ -27,7 +27,9 @@ describe('short introductions leading to the right asset', () => {
       writeFileSync(path.join(dir,'catalog-audit.json'),JSON.stringify({method:'static-render',count:rows.length,
         industryLinks:rows.filter(row=>row.entry.sector).length,browserNavigationVerified:false,rows},null,2));
     }
-  });
+    // Renders every catalogued fund: ~0.6s alone, but 8-11s under the full parallel suite (2026-12-08/09).
+    // The prebuild (and so the Vercel build) runs this suite, so a busy machine must not fail a deploy.
+  }, 30_000);
   it('connects semiconductor funds to the industry but distinguishes examples from current holdings', () => {
     const entry = fundExplorationEntry(fundProfile('SOXL')!);
     expect(entry.sector).toBe('semiconductors');

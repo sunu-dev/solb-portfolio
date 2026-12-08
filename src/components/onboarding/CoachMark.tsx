@@ -19,6 +19,14 @@ import { usePortfolioStore, type MainSection } from '@/store/portfolioStore';
  *   data-tour ↔ 레지스트리 anchor 일치는 lint:tour-anchors가 빌드에서 강제.
  */
 
+/** An anchor that is rendered but has no size (e.g. display:none at this width) cannot be shown. */
+function isHiddenAnchor(anchor: string): boolean {
+  const el = document.querySelector(`[data-tour="${anchor}"]`);
+  if (!el) return false; // not mounted yet (another tab, lazy section): keep and poll for it
+  const rect = el.getBoundingClientRect();
+  return rect.width === 0 || rect.height === 0;
+}
+
 const POLL_INTERVAL = 120;
 const POLL_MAX_TRIES = 24;   // ~2.9s — 탭 전환 + lazy 마운트 여유
 const SCROLL_SETTLE = 350;   // scrollIntoView 후 위치 측정 지연
@@ -35,7 +43,9 @@ export default function CoachMark() {
   const start = useCallback((chapter: TourChapterId) => {
     // 재진입 가드 — 진행 중 투어가 있으면 무시(originalSection이 전환된 탭으로 덮여 복원 깨지는 것 방지)
     if (originalSection.current !== null) return;
-    const chapterSteps = getChapterSteps(chapter);
+    // Steps whose anchor is hidden at this width (the help button on phones) are left out up front, so the
+    // "n / total" counter matches what the visitor will see (2026-12-08: phones showed "/ 4" for 3 steps).
+    const chapterSteps = getChapterSteps(chapter).filter(step => !isHiddenAnchor(step.anchor));
     if (!chapterSteps.length) return;
     originalSection.current = usePortfolioStore.getState().currentSection;
     chapterRef.current = chapter;
@@ -138,7 +148,8 @@ export default function CoachMark() {
       if (tries >= POLL_MAX_TRIES) {
         // 앵커 미마운트 — 무음 skip 대신 계측(이탈 vs 미마운트 구분)
         logTourEvent('tour_anchor_missing', { anchor: step.anchor, step: stepIdx });
-        if (stepIdx < steps.length - 1) setStepIdx(s => s + 1);
+        // Drop the step rather than jumping past it, so the counter's total shrinks with it.
+        if (stepIdx < steps.length - 1) setSteps(current => current.filter((_, index) => index !== stepIdx));
         else finish();
         return;
       }
