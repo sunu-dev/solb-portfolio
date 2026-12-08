@@ -3,7 +3,8 @@
 .overlay::backdrop { background:rgb(20 28 32 / 34%); backdrop-filter:blur(6px); }
 .overlay:focus { outline:none; }
 .notebook.notebook { --dict-paper:#fff; --dict-ink:#252d32; --dict-muted:#707a80; --dict-line:#e9edef; --dict-accent:#33745b; --dict-on-accent:#fff; --dict-note:#eef5f1; --reader-base:#f6f8f9; height:100%; min-height:0; display:flex; flex-direction:column; background:var(--dict-paper); border-radius:24px; overflow:hidden; font-family:'Joobi Dictionary',var(--font-ui); font-optical-sizing:auto; color:var(--dict-ink); }
-:global(.dark) .notebook.notebook { --dict-paper:#1b2025; --dict-ink:#edf2f4; --dict-muted:#a0acb5; --dict-line:#30383e; --dict-accent:#8ac9ae; --dict-on-accent:#16271f; --dict-note:#263b32; --reader-base:#171c20; }
+/* Dark paper uses the app's navy surface tokens, like the menu sheet and cards (2026-12-08 decision; was gray-blue #1b2025). */
+:global(.dark) .notebook.notebook { --dict-paper:var(--surface); --dict-ink:#edf2f4; --dict-muted:#a0acb5; --dict-line:var(--border-light); --dict-accent:#8ac9ae; --dict-on-accent:#16271f; --dict-note:#263b32; --reader-base:var(--bg-subtle); }
 .notebook .termHeader > div:last-child { --dict-paper:inherit; --dict-ink:inherit; --dict-muted:inherit; --dict-line:inherit; --dict-accent:inherit; --dict-note:inherit; }
 .header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:20px 30px; border-bottom:1px solid var(--dict-line); flex-shrink:0; }
 .identity { display:flex; align-items:center; gap:15px; }

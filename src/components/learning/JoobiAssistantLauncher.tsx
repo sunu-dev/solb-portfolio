@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useHideOnScrollDown } from '@/hooks/useHideOnScrollDown';
 import { createPortal } from 'react-dom';
 import DeferredJoobiChat from './DeferredJoobiChat';
 import { useNow } from '@/hooks/useNow';
@@ -56,9 +57,11 @@ export default function JoobiAssistantLauncher({ symbol, name, inDialog = false 
   const showUsNotice = symbol ? getStockCurrency(symbol) === 'USD' : hasUsStocks;
   const notice = showUsNotice && now ? getUsMarketNotice(new Date(now)) : null;
   const acknowledged = useNoticeAcknowledgement(notice?.id);
+  // Phones only (CSS): slide away while reading down, back on scroll up.
+  const scrolledAway = useHideOnScrollDown(!open);
 
   return <>
-    <button type="button" className={`${styles.launcher} ${styles.floating}${inDialog ? ` ${styles.inDialog}` : ''}`}
+    <button type="button" className={`${styles.launcher} ${styles.floating}${inDialog ? ` ${styles.inDialog}` : ''}${scrolledAway ? ` ${styles.scrolledAway}` : ''}`}
       aria-label="주비에게 물어보기" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
       <JoobiAvatar size={48} />
       <span className={styles.label}><strong>주비에게 물어보기</strong>

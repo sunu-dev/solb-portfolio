@@ -25,6 +25,12 @@
 .external { flex-shrink: 0; margin-top: 4px; color: var(--text-secondary); }
 .meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
 .meta > * + *::before { content: '·'; margin-right: 8px; }
+.similar { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; margin: -6px 0 14px; padding: 10px 12px; border: 1px solid var(--border-light); border-radius: 10px; background: var(--bg-subtle); color: var(--text-body); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.similar[aria-expanded='true'] svg { transform: rotate(180deg); }
+.similarList { list-style: none; margin: 0 0 12px; padding: 0 0 0 12px; border-left: 2px solid var(--border-light); }
+.similarList > li + li { border-top: 1px solid var(--border-light); }
+.similarList .article { padding-block: 14px; }
+.similarList .article h2 { font-size: 15px; font-weight: 600; }
 .empty { padding: 40px 16px; text-align: center; color: var(--text-secondary); }
 .empty > svg { margin: 0 auto 14px; }
 .empty h2 { margin: 0 0 8px; color: var(--text-primary); font-size: 17px; }

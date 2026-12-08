@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronLeft, ChevronRight, Newspaper, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Newspaper, RefreshCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { formatRelativeKo } from '@/utils/koreanDate';
 import { useNow } from '@/hooks/useNow';
@@ -9,6 +9,7 @@ import { usePortfolioStore } from '@/store/portfolioStore';
 import { NEWS_QUERIES } from '@/config/constants';
 import { companyNewsQuery, decodeNewsTitle, getNewsTargets, mergeRelatedNews, newsClient, NEWS_BATCH_SIZE, NEWS_STALE_MS,
   type NewsQuery, type NewsResponse, type NewsTarget, type RelatedNewsItem } from '@/lib/newsFeed';
+import { groupSameStory } from '@/lib/newsGrouping';
 import styles from './NewsSection.module.css';
 import ContextExploration from '@/components/explore/ContextExploration';
 import { newsExploration } from '@/lib/contextExploration';
@@ -46,6 +47,9 @@ export default function NewsSection() {
   const visible = feed.key === requestKey ? feed : { ...INITIAL_FEED, total: queries.length };
   // useNow ticks once a minute; a response received between ticks is already in the past.
   const displayNow = Math.max(now, visible.fetchedAt);
+  // Articles on the same event fold under the first one (newsGrouping); which groups are open is per visit.
+  const groups = useMemo(() => groupSameStory(visible.items, item => decodeNewsTitle(item.title)), [visible.items]);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const refreshCount = refresh.key === requestKey ? refresh.count : 0;
 
   useEffect(() => {
@@ -137,17 +141,20 @@ export default function NewsSection() {
       </div>}
 
       {visible.items.length > 0 ? <ul className={styles.list}>
-        {visible.items.slice(0, 20).map(item => {
-          const title = decodeNewsTitle(item.title);
-          const published = item.pubDate ? formatRelativeKo(item.pubDate, displayNow) : '';
-          return <li key={item.link}>
-            <a className={styles.article} href={item.link} target="_blank" rel="noopener noreferrer" aria-label={`${title} (새 창)`}>
-              <div className={styles.articleBody}>
-                {item.relatedNames.length > 0 && <span className={styles.related}>{item.relatedNames.join(' · ')} 관련 검색</span>}
-                <h2>{title}</h2>
-                <div className={styles.meta}>{item.source && <span>{item.source}</span>}{published && <time dateTime={item.pubDate}>{published}</time>}</div>
-              </div><ArrowUpRight className={styles.external} size={17} aria-hidden="true" />
-            </a>
+        {groups.slice(0, 20).map(({ lead, others }) => {
+          const title = decodeNewsTitle(lead.title);
+          const open = expanded.has(lead.link);
+          return <li key={lead.link}>
+            <NewsArticle item={lead} title={title} now={displayNow} />
+            {others.length > 0 && <>
+              <button type="button" className={styles.similar} aria-expanded={open}
+                onClick={() => setExpanded(previous => { const next = new Set(previous); if (open) next.delete(lead.link); else next.add(lead.link); return next; })}>
+                {open ? '비슷한 기사 접기' : `비슷한 기사 ${others.length}건 더 보기`}<ChevronDown size={16} aria-hidden="true" />
+              </button>
+              {open && <ul className={styles.similarList}>{others.map(item => <li key={item.link}>
+                <NewsArticle item={item} title={decodeNewsTitle(item.title)} now={displayNow} />
+              </li>)}</ul>}
+            </>}
             <ContextExploration topics={newsExploration(title)} context="이 소식" compact />
           </li>;
         })}
@@ -164,4 +171,15 @@ export default function NewsSection() {
       </div>}
     </section>
   );
+}
+
+function NewsArticle({ item, title, now }: { item: RelatedNewsItem; title: string; now: number }) {
+  const published = item.pubDate ? formatRelativeKo(item.pubDate, now) : '';
+  return <a className={styles.article} href={item.link} target="_blank" rel="noopener noreferrer" aria-label={`${title} (새 창)`}>
+    <div className={styles.articleBody}>
+      {item.relatedNames.length > 0 && <span className={styles.related}>{item.relatedNames.join(' · ')} 관련 검색</span>}
+      <h2>{title}</h2>
+      <div className={styles.meta}>{item.source && <span>{item.source}</span>}{published && <time dateTime={item.pubDate}>{published}</time>}</div>
+    </div><ArrowUpRight className={styles.external} size={17} aria-hidden="true" />
+  </a>;
 }
