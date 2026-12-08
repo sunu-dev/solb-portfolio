@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { usePortfolioStore } from '@/store/portfolioStore';
+import { useDarkMode } from '@/hooks/useDarkMode';
 import { useStockData, useAutoRefresh } from '@/hooks/useStockData';
 import type { MacroEntry, QuoteData } from '@/config/constants';
 import { useRealtimePrice } from '@/hooks/useRealtimePrice';
@@ -51,11 +52,11 @@ const InsightsSection = dynamic(() => import('@/components/insights/InsightsSect
 const AnalysisPanel = dynamic(() => import('@/components/analysis/AnalysisPanel'), { loading: () => <p role="status">화면을 불러오고 있어요…</p> });
 
 export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
-  const { currentSection, loadPortfolio, analysisSymbol, darkMode, dbPortfolioStatus, editingCat } = usePortfolioStore(useShallow(state => ({
+  const { darkMode } = useDarkMode();
+  const { currentSection, loadPortfolio, analysisSymbol, dbPortfolioStatus, editingCat } = usePortfolioStore(useShallow(state => ({
     currentSection: state.currentSection,
     loadPortfolio: state.loadPortfolio,
     analysisSymbol: state.analysisSymbol,
-    darkMode: state.darkMode,
     dbPortfolioStatus: state.dbPortfolioStatus,
     editingCat: state.editingCat,
   })));

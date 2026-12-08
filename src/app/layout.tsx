@@ -50,7 +50,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko" className={cn("h-full antialiased", "font-sans", joobiWordmark.variable, joobiTitle.variable)} style={{ colorScheme: 'light' }}>
+    <html lang="ko" suppressHydrationWarning className={cn("h-full antialiased", "font-sans", joobiWordmark.variable, joobiTitle.variable)} style={{ colorScheme: 'light' }}>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <link rel="manifest" href="/manifest.json" />
@@ -64,6 +64,16 @@ export default function RootLayout({
         <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png?v=20260908" />
       </head>
       <body className="min-h-full bg-[#F2F4F6]">
+        {/* Apply the theme before first paint so a phone in dark mode does not flash white.
+            Same rule as useDarkMode: the saved button choice wins, otherwise the system setting. */}
+        <Script id="theme-init" strategy="beforeInteractive">{`
+          try {
+            var saved = JSON.parse(localStorage.getItem('solb-portfolio-storage') || '{}').state || {};
+            var chosen = saved.darkModeChosen != null ? saved.darkModeChosen : saved.darkMode === true;
+            var dark = chosen ? saved.darkMode === true : window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (dark) document.documentElement.classList.add('dark');
+          } catch (e) {}
+        `}</Script>
         {children}
         <Analytics />
         <SpeedInsights />

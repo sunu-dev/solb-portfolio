@@ -764,6 +764,8 @@ code, pre, kbd, samp, .font-mono {
    --stack-gap 한 값만 바꾸면 전체 리듬이 따라온다(디자인 코어 단일 소스). */
 .home-stack { display: flex; flex-direction: column; gap: var(--stack-gap, 24px); }
 .home-stack > * { min-width: 0; margin-top: 0; margin-bottom: 0; }
+/* A widget wrapper whose cards all rendered nothing must not add a gap (2026-12-08: 24px of blank space on the empty home). */
+.home-stack > :empty { display: none; }
 
 /* ==========================================
    Dark mode overrides for inline-styled elements

@@ -10,6 +10,7 @@ interface CheckInput {
   allProfit: boolean;
   targetHit: boolean;
   rainLight: boolean; // 하락장에서도 수익 유지
+  loggedIn: boolean;
 }
 
 export function checkUnlockedBadges(input: CheckInput): Badge[] {
@@ -20,7 +21,8 @@ export function checkUnlockedBadges(input: CheckInput): Badge[] {
     switch (badge.id) {
       case 'first-stock': earned = input.totalStocks >= 1; break;
       case 'three-stocks': earned = input.totalStocks >= 3; break;
-      case 'first-login': earned = true; break; // 항상 해금
+      // Only a signed-in account has logged in; visitors saw "내 뱃지 보기 · 1개" before (2026-12-08).
+      case 'first-login': earned = input.loggedIn; break;
       case 'streak-7': earned = input.streak >= 7; break;
       case 'streak-30': earned = input.streak >= 30; break;
       case 'streak-100': earned = input.streak >= 100; break;

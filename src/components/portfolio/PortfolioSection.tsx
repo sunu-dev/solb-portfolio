@@ -711,6 +711,7 @@ export default function PortfolioSection() {
             onSearch={() => window.dispatchEvent(new CustomEvent('open-search'))}
             onStock={setAnalysisSymbol}
             onReport={allStocksList.length === 0 ? () => usePortfolioStore.getState().setCurrentSection('insights') : undefined}
+            onBriefing={() => window.dispatchEvent(new CustomEvent('open-briefing'))}
             onImport={OCR_UI_ENABLED ? openOcr : undefined}
             onSample={() => {
                 // demo:true 필수 — 3중 격리(partialize strip / stripDemoStocks 서버 미동기화 /
@@ -1076,12 +1077,13 @@ export default function PortfolioSection() {
         {/* 홈 스택(below-core) — widgetOrder 순서로 렌더(홈편집 재정렬). ⚠️ CSS order 아님(JSX 배열 재정렬)
             → DOM/탭/SR 순서 일치(WCAG 1.3.2/2.4.3). non-hideable(ai-hunch)은 resolveHidden이 drop해 항상 표시(§6).
             gate-false 위젯은 render fn이 null→flex 자식 부재→gap 없음. 세로 리듬은 부모 .home-stack gap. */}
-        <button className={appUI.textButton}
+        {/* With no stocks the same link sits inside the report card (PortfolioEmptyState). */}
+        {allStocksList.length > 0 && <button className={appUI.textButton}
           onClick={() => window.dispatchEvent(new CustomEvent('open-briefing'))}
           style={{ marginTop: 8, textAlign: 'left' }}
         >
           오늘의 브리핑 다시 보기 →
-        </button>
+        </button>}
         <div className="home-stack" style={{ marginTop: 24 }}>
           {(() => {
             const belowCore: Record<string, () => ReactNode> = {

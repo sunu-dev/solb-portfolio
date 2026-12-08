@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { usePortfolioStore } from '@/store/portfolioStore';
+import { useDarkMode } from '@/hooks/useDarkMode';
 import { Search, Settings, ChevronRight, Moon, Sun, Pin, X } from 'lucide-react';
 import {
   PINNABLE_ITEMS, resolveFavorites, runMenuAction,
@@ -24,13 +25,13 @@ export default function FeatureDirectory({ onNavigate }: Props) {
   const pinButtons = useRef<Record<string, HTMLButtonElement | null>>({});
   const {
     setCurrentSection, setCurrentTab,
-    darkMode, toggleDarkMode, menuFavorites, toggleMenuFavorite,
+    menuFavorites, toggleMenuFavorite,
   } = usePortfolioStore(useShallow(state => ({
     setCurrentSection: state.setCurrentSection,
-    setCurrentTab: state.setCurrentTab, darkMode: state.darkMode,
-    toggleDarkMode: state.toggleDarkMode, menuFavorites: state.menuFavorites,
+    setCurrentTab: state.setCurrentTab, menuFavorites: state.menuFavorites,
     toggleMenuFavorite: state.toggleMenuFavorite,
   })));
+  const { darkMode, toggleDarkMode } = useDarkMode();
 
   // 시트의 닫기 버튼에 포커스가 있어도 검색을 열기 전에 현재 메뉴를 닫는다.
   useEffect(() => {

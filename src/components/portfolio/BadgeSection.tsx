@@ -3,12 +3,15 @@
 import { useMemo } from 'react';
 import readingUI from '../ui/ReadingUI.module.css';
 import { usePortfolioStore } from '@/store/portfolioStore';
+import { useAuth } from '@/hooks/useAuth';
 import { AVAILABLE_BADGE_TIERS, AVAILABLE_BADGES } from '@/config/badges';
 import { checkUnlockedBadges } from '@/utils/badgeChecker';
 import { badgeHoldingProgress } from '@/utils/badgeProgress';
 
 export default function BadgeSection({ compact = false }: { compact?: boolean }) {
   const { stocks, macroData } = usePortfolioStore();
+  const { user, loading } = useAuth();
+  const loggedIn = !!user;
 
   const unlocked = useMemo(() => {
     // 샘플은 빼고, 손익은 홈과 같은 규칙으로 계산한다(badgeProgress.ts).
@@ -34,10 +37,18 @@ export default function BadgeSection({ compact = false }: { compact?: boolean })
       allProfit,
       targetHit,
       rainLight: false,
+      loggedIn,
     }).filter(badge => AVAILABLE_BADGES.some(available => available.id === badge.id));
-  }, [stocks, macroData]);
+  }, [stocks, macroData, loggedIn]);
 
   const unlockedIds = new Set(unlocked.map(b => b.id));
+
+  // Badges belong to an account; before login show one plain line instead of a count.
+  if (loading) return null;
+  if (!loggedIn) {
+    const note = <p style={{ margin: compact ? 0 : '16px 0 0', color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.6 }}>로그인하면 뱃지를 모을 수 있어요.</p>;
+    return compact ? <div style={{ marginTop: 24, paddingTop: 12, borderTop: '1px solid var(--border-light)' }}>{note}</div> : note;
+  }
 
   const contents = (
     <div style={{ marginTop: compact ? 8 : 24 }}>

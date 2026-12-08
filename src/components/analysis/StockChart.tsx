@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { usePortfolioStore } from '@/store/portfolioStore';
+import { useDarkMode } from '@/hooks/useDarkMode';
 import type { Time, UTCTimestamp, ISeriesApi } from 'lightweight-charts';
 import type { CandleRaw } from '@/config/constants';
 import type { ChartView } from '@/lib/chartTechnicalContext';
@@ -78,7 +78,7 @@ export default function StockChart({
   const rsiContainerRef = useRef<HTMLDivElement>(null);
   const rsiChartRef = useRef<ReturnType<typeof import('lightweight-charts').createChart> | null>(null);
   const observersRef = useRef<ResizeObserver[]>([]);
-  const darkMode = usePortfolioStore((s) => s.darkMode);
+  const { darkMode } = useDarkMode();
   const [legend, setLegend] = useState<ChartLegend | null>(null);
   const [spoken, setSpoken] = useState('');
   const keyboard = useRef<((event: KeyboardEvent<HTMLDivElement>) => void) | null>(null);

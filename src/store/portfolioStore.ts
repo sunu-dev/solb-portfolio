@@ -99,6 +99,8 @@ interface PortfolioState {
   // Settings
   currency: 'KRW' | 'USD';
   darkMode: boolean;
+  /** Set once the theme button is pressed on this device; until then the system setting decides (useDarkMode). */
+  darkModeChosen?: boolean;
   apiKey: string;
   autoRefresh: boolean;
   refreshInterval: number;
@@ -132,6 +134,7 @@ interface PortfolioState {
   // Actions
   setCurrency: (c: 'KRW' | 'USD') => void;
   toggleDarkMode: () => void;
+  setDarkMode: (dark: boolean) => void;
   setCurrentTab: (tab: StockCategory) => void;
   setCurrentSection: (section: MainSection) => void;
   setCurrentNewsMarket: (market: string) => void;
@@ -265,7 +268,8 @@ export const usePortfolioStore = create<PortfolioState>()(
 
       // --- Setters ---
       setCurrency: (c) => set({ currency: c }),
-      toggleDarkMode: () => set((s) => ({ darkMode: !s.darkMode })),
+      toggleDarkMode: () => set((s) => ({ darkMode: !s.darkMode, darkModeChosen: true })),
+      setDarkMode: (dark) => set({ darkMode: dark, darkModeChosen: true }),
       setCurrentTab: (tab) => set({ currentTab: tab }),
       setCurrentSection: (section) => set({ currentSection: section }),
       setCurrentNewsMarket: (market) => set({ currentNewsMarket: market }),
@@ -859,6 +863,7 @@ export const usePortfolioStore = create<PortfolioState>()(
         recentSymbols: state.recentSymbols,
         currency: state.currency,
         darkMode: state.darkMode,
+        darkModeChosen: state.darkModeChosen,
         // apiKey는 persist 제외 — 외부 API 키를 브라우저 저장소에 남기지 않는다.
         // 실시간 WebSocket 토큰은 useRealtimePrice가 세션마다 지연 요청해 메모리에서만 쓴다.
         autoRefresh: state.autoRefresh,

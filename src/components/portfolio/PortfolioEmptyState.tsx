@@ -16,9 +16,11 @@ type Props = {
   onStock: (symbol: string) => void;
   onSample: () => void;
   onReport?: () => void;
+  /** Opens the morning briefing again; shown inside the report card so the home has one entry. */
+  onBriefing?: () => void;
   onImport?: () => void;
 };
-export default function PortfolioEmptyState({ title, suggestions, onSearch, onStock, onSample, onReport, onImport }: Props) {
+export default function PortfolioEmptyState({ title, suggestions, onSearch, onStock, onSample, onReport, onBriefing, onImport }: Props) {
   const greeting = useArrivalMessage();
   return <section className={styles.empty} aria-label="내 투자 시작하기">
     <header className={styles.intro}>
@@ -57,6 +59,9 @@ export default function PortfolioEmptyState({ title, suggestions, onSearch, onSt
         <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
       </button></li>)}</ul>
     </div>
-    {onReport && <button type="button" className={styles.report} onClick={onReport}><span><small>주비 리포트 · 시장 흐름과 기업 소식</small><strong>오늘 시장은 어떤가요?</strong></span><span className={styles.reportArrow}><ArrowRight size={20} aria-hidden="true" /></span></button>}
+    {onReport && <div className={styles.report}>
+      <button type="button" className={styles.reportMain} onClick={onReport}><span><small>주비 리포트 · 시장 흐름과 기업 소식</small><strong>오늘 시장은 어떤가요?</strong></span><span className={styles.reportArrow}><ArrowRight size={20} aria-hidden="true" /></span></button>
+      {onBriefing && <button type="button" className={styles.reportBriefing} onClick={onBriefing}>오늘의 브리핑 다시 보기</button>}
+    </div>}
   </section>;
 }

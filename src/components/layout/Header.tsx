@@ -7,6 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { usePortfolioStore, type MainSection } from '@/store/portfolioStore';
+import { useDarkMode } from '@/hooks/useDarkMode';
 import { Settings, Bell, Search, HelpCircle, LayoutGrid, Sun, Moon } from 'lucide-react';
 import { useModalViewport } from '@/hooks/useModalViewport';
 import UserMenu from '@/components/auth/UserMenu';
@@ -32,13 +33,12 @@ interface HeaderProps {
 }
 
 export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
-  const { currentSection, setCurrentSection, darkMode, toggleDarkMode, analysisSymbol } = usePortfolioStore(useShallow(state => ({
+  const { currentSection, setCurrentSection, analysisSymbol } = usePortfolioStore(useShallow(state => ({
     currentSection: state.currentSection,
     setCurrentSection: state.setCurrentSection,
-    darkMode: state.darkMode,
-    toggleDarkMode: state.toggleDarkMode,
     analysisSymbol: state.analysisSymbol,
   })));
+  const { darkMode, toggleDarkMode } = useDarkMode();
   const unreadCount = useUnreadAlertCount();
   const [showSearch, setShowSearch] = useState(false);
   const [searchOpened, setSearchOpened] = useState(false);

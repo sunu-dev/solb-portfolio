@@ -11,11 +11,16 @@ describe('checkUnlockedBadges', () => {
     allProfit: false,
     targetHit: false,
     rainLight: false,
+    loggedIn: true,
   };
 
-  it('첫 로그인 뱃지 항상 해금', () => {
+  it('로그인한 계정에 첫 로그인 뱃지', () => {
     const badges = checkUnlockedBadges(base);
     expect(badges.some(b => b.id === 'first-login')).toBe(true);
+  });
+
+  it('로그인 전 방문자는 첫 로그인 뱃지 없음', () => {
+    expect(checkUnlockedBadges({ ...base, loggedIn: false })).toEqual([]);
   });
 
   it('종목 1개 → 첫 종목 뱃지', () => {
