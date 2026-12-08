@@ -115,6 +115,20 @@ export function presentWatchEvent(event: WatchEvent): WatchEvent {
     summary: event.summary.trim() === title.trim() ? '' : event.summary, history };
 }
 
+/** History entries the screen shows (MarketWatch renders `history.slice(-5)`). */
+export const PUBLIC_WATCH_HISTORY = 5;
+
+/**
+ * What /api/market-watch sends to browsers. The full feed was ~1MB uncompressed for 235 events (2026-12-08):
+ * `fingerprint` (~150KB) only serves the server-side merge, and the screen shows the last five history
+ * entries. Presenting first keeps the de-duplicated history the screen would build; presenting again in the
+ * browser leaves the result unchanged.
+ */
+export function publicWatchEvent(event: WatchEvent): Omit<WatchEvent, 'fingerprint'> {
+  const { fingerprint: _fingerprint, ...presented } = presentWatchEvent(event);
+  return { ...presented, history: presented.history.slice(-PUBLIC_WATCH_HISTORY) };
+}
+
 function newsArticleUrl(event: WatchEvent): string | undefined {
   const source = event.sources.find(item => item.title)?.url;
   if (!source) return;
