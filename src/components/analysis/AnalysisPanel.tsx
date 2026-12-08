@@ -1547,7 +1547,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                 )}
 
                 {/* Disclaimer */}
-                <div style={{ fontSize: 11, color: 'var(--text-tertiary, #707A87)', textAlign: 'center', padding: '16px 0', borderTop: '1px solid var(--border-light, #F2F4F6)', marginTop: 16 }}>
+                <div style={{ fontSize: 11, color: 'var(--text-tertiary, #667085)', textAlign: 'center', padding: '16px 0', borderTop: '1px solid var(--border-light, #F2F4F6)', marginTop: 16 }}>
                   AI가 생성한 참고 자료이며, 투자 자문이 아니에요. 투자 판단의 책임은 이용자에게 있어요.
                 </div>
                 </div>

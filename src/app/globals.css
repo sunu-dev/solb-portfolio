@@ -87,7 +87,7 @@
   --text-primary: #191F28;
   --text-secondary: #667180;
   --text-body: #4E5968;        /* 본문 톤(primary~secondary 사이). 인라인 #4E5968은 다크 미플립이라 토큰 사용 */
-  --text-tertiary: #707A87;
+  --text-tertiary: #667085;   /* 4.97:1 on white, 4.51:1 on #F2F4F6 (WCAG AA for small text); was #707A87 at 4.35:1 (2026-12-08) */
   --text-disabled: #B0B8C1;
 
   /* Borders */

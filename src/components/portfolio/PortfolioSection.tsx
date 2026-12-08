@@ -677,7 +677,7 @@ export default function PortfolioSection() {
               })}
             </div>
             {/* 지연 시세 안내 */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-tertiary, #707A87)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-tertiary, #667085)', whiteSpace: 'nowrap', flexShrink: 0 }}>
               <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#B0B8C1', display: 'inline-block' }} />
               지연 시세{lastUpdate && ` · ${lastUpdate} 조회`}
             </div>

@@ -136,7 +136,7 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
             background: 'transparent', border: 0, cursor: 'help', font: 'inherit',
           }}
         >
-          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-tertiary, #707A87)' }}>{item.label}</span>
+          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-tertiary, #667085)' }}>{item.label}</span>
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary, #191F28)' }}>{item.displayVal}</span>
           {item.cp != null && (
             <span style={{
@@ -248,7 +248,7 @@ function MarketPopover({ market, ms, now, onClose }: { market: MarketKey; ms: Re
           {status.labelSimple}
         </span>
       </div>
-      <div style={{ fontSize: 11, color: 'var(--text-tertiary, #707A87)', marginBottom: 10 }}>
+      <div style={{ fontSize: 11, color: 'var(--text-tertiary, #667085)', marginBottom: 10 }}>
         다음 일정: <span style={{ fontWeight: 600, color: 'var(--text-primary, #191F28)' }}>{status.nextEvent}</span>
       </div>
 
@@ -263,7 +263,7 @@ function MarketPopover({ market, ms, now, onClose }: { market: MarketKey; ms: Re
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
               <span style={{ fontSize: 12 }}>📅</span>
-              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tertiary, #707A87)', letterSpacing: 0.3 }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tertiary, #667085)', letterSpacing: 0.3 }}>
                 휴장 일정
               </span>
             </div>
@@ -293,7 +293,7 @@ function MarketPopover({ market, ms, now, onClose }: { market: MarketKey; ms: Re
                     }}>
                       {dn}
                     </span>
-                    <span style={{ color: 'var(--text-tertiary, #707A87)', minWidth: 50 }}>
+                    <span style={{ color: 'var(--text-tertiary, #667085)', minWidth: 50 }}>
                       {h.weekdayKr} {md}
                     </span>
                     <span style={{ color: isUrgent ? 'var(--color-danger, #EF4452)' : 'var(--text-primary, #191F28)', fontWeight: isUrgent ? 600 : 500 }}>
@@ -312,14 +312,14 @@ function MarketPopover({ market, ms, now, onClose }: { market: MarketKey; ms: Re
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8, gap: 12 }}>
             <div>
               <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary, #191F28)' }}>{s.label}</div>
-              <div style={{ fontSize: 10, color: 'var(--text-tertiary, #707A87)' }}>{s.note}</div>
+              <div style={{ fontSize: 10, color: 'var(--text-tertiary, #667085)' }}>{s.note}</div>
             </div>
-            <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-tertiary, #707A87)', whiteSpace: 'nowrap' }}>{s.time}</div>
+            <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-tertiary, #667085)', whiteSpace: 'nowrap' }}>{s.time}</div>
           </div>
         ))}
       </div>
       {!isKR && (
-        <div style={{ fontSize: 10, lineHeight: 1.6, color: 'var(--text-tertiary, #707A87)', borderTop: '1px solid var(--border-light, #F2F4F6)', paddingTop: 8, marginTop: 4, maxWidth: 280, wordBreak: 'keep-all' }}>
+        <div style={{ fontSize: 10, lineHeight: 1.6, color: 'var(--text-tertiary, #667085)', borderTop: '1px solid var(--border-light, #F2F4F6)', paddingTop: 8, marginTop: 4, maxWidth: 280, wordBreak: 'keep-all' }}>
           {us.earlyClose && <div style={{ marginBottom: 4, fontWeight: 600, color: 'var(--text-primary, #191F28)' }}>{us.earlyClose}</div>}
           시간은 한국 시간이에요. 현지는 미국 동부 시간이고, 서머타임에는 한 시간 빨라져요. 상태 배지는 정규장 기준이며 휴장·조기 종료일에는 일정이 달라요.
         </div>
@@ -425,6 +425,9 @@ export default function MarketSummary() {
           @media (max-width: 390px) {
             .market-summary-bar { padding-inline: 12px !important; }
           }
+          /* The 22px status buttons get a 44px touch area without making the strip taller (2026-12-08). */
+          .market-status-button { position: relative; }
+          .market-status-button::after { content: ''; position: absolute; inset: -11px -3px; }
         `}</style>
 
         {/* 당일 휴장 뱃지 — 가장 시급한 정보, 상단 바에 유지 */}
@@ -461,7 +464,7 @@ export default function MarketSummary() {
         <div ref={marketStatusRef} className="flex items-center gap-3 shrink-0 ml-auto" style={{ fontSize: '11px', fontWeight: 500, position: 'relative' }}>
           <button
             onClick={() => setActiveMarket(activeMarket === 'KR' ? null : 'KR')}
-            className="flex items-center gap-1.5"
+            className="flex items-center gap-1.5 market-status-button"
             style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px', borderRadius: 6, transition: 'background 0.15s', ...(activeMarket === 'KR' ? { background: 'var(--bg-subtle, #F2F4F6)' } : {}) }}
           >
             <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: krHoliday ? '#8B95A1' : ms.kr.color }} />
@@ -473,7 +476,7 @@ export default function MarketSummary() {
           <div style={{ width: '1px', height: '10px', background: 'var(--border-light, #F2F4F6)' }} />
           <button
             onClick={() => setActiveMarket(activeMarket === 'US' ? null : 'US')}
-            className="flex items-center gap-1.5"
+            className="flex items-center gap-1.5 market-status-button"
             style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px', borderRadius: 6, transition: 'background 0.15s', ...(activeMarket === 'US' ? { background: 'var(--bg-subtle, #F2F4F6)' } : {}) }}
           >
             <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: usHoliday ? '#8B95A1' : ms.us.color }} />

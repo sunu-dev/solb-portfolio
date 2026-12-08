@@ -24,6 +24,14 @@
   .scrolledAway:not(:focus-visible) { transform:translateY(calc(100% + 96px)); opacity:0; pointer-events:none; }
 }
 @media(max-width:767px) and (prefers-reduced-motion:reduce) { .floating { transition:none; } }
+/* Small phones (under 390px): rest half behind the right edge so the button covers no text (2026-12-08 decision B,
+   320px home card and stock detail "고가" were covered). About 30px stays visible and tappable; keyboard focus
+   brings it fully in. 390px and wider keep the full button. */
+@media(max-width:389px) {
+  .floating { transform:translateX(30px); }
+  .floating:focus-visible { transform:none; }
+  .scrolledAway:not(:focus-visible) { transform:translate(30px, calc(100% + 96px)); }
+}
 
 .loadingHeader { display:flex; align-self:flex-start; align-items:center; justify-content:space-between; gap:12px; width:100%; padding:8px 12px 8px 16px; box-sizing:border-box; color:var(--text-body); }
 .loadingHeader p { margin:0; font-size:14px; line-height:1.6; }

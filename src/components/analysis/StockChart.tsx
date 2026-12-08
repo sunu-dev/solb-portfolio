@@ -307,9 +307,11 @@ export default function StockChart({
           to: dataLength - 1,
         });
       } else if (dataLength > 1) {
-        // Leave a few bars of room on both sides so the first and last time labels are not cut in half
-        // (2026-12-08: a 1-day chart at 390px showed ":00" and "15:(").
-        const pad = Math.max(2, Math.ceil(dataLength * 0.05));
+        // Leave room on both sides so the first and last time labels are not cut in half
+        // (2026-12-08: ":00"/"15:(" at 390px, then "9:00" at 320px). Sized in pixels, since a label is
+        // ~36px wide whatever the bar count: half a label is ~18px of the plot (width minus the price scale).
+        const plotWidth = Math.max(120, (containerRef.current?.clientWidth ?? 360) - 64);
+        const pad = Math.max(2, Math.ceil(dataLength * 0.05), Math.ceil(22 * dataLength / plotWidth));
         chart.timeScale().setVisibleLogicalRange({ from: -pad, to: dataLength - 1 + pad });
       } else {
         chart.timeScale().fitContent();
