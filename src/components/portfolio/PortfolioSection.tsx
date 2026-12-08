@@ -291,6 +291,7 @@ export default function PortfolioSection() {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('openWrapped') === '1') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- ?openWrapped=1 deep link from the month-end push opens the review once after mount
       setWrappedChapterId(null);
       setWrappedOpen(true);
       // URL 정리 — 모달 닫고 새로고침해도 다시 안 열리게

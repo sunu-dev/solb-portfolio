@@ -495,7 +495,7 @@ export function generateSummary(
   rsi: number[],
   trend: TrendType,
   cross: 'golden' | 'death' | null,
-  pattern: PatternResult | null
+  _pattern: PatternResult | null // same argument list as the other signal builders; the summary does not use it
 ): SignalSummary {
   const r = rsi.length ? rsi[rsi.length - 1] : 50;
   let cls = 'signal-neutral', icon = '🟡', label = '관망';

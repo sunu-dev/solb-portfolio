@@ -64,6 +64,7 @@ function Book() {
     }, 50);
     return () => {
       clearInterval(timer);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the cleanup must reach the engine the wrapper created after mount, so it reads the latest ref on purpose
       const mountedEngine = engine ?? book.current?.pageFlip();
       // The upstream React wrapper does not dispose the engine on unmount.
       // Defer until React has detached the host; StrictMode rehearsal stays connected.

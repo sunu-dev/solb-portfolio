@@ -29,6 +29,7 @@ export default function AssistantQualityPanel() {
     catch (e) { setError(e instanceof Error ? e.message : '불러오기 실패'); }
     finally { setBusy(false); }
   }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- loads review cases on mount
   useEffect(() => { void load(); }, [load]);
   const update = async (row: Case, status: Case['review_status'], issue: QualityReason | null) => {
     setBusy(true); setError('');

@@ -6,6 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { usePortfolioStore, type MainSection } from '@/store/portfolioStore';
 import { useDarkMode } from '@/hooks/useDarkMode';
 import { Settings, Bell, Search, HelpCircle, LayoutGrid, Sun, Moon } from 'lucide-react';
@@ -33,6 +34,7 @@ interface HeaderProps {
 }
 
 export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
+  const router = useRouter();
   const { currentSection, setCurrentSection, analysisSymbol } = usePortfolioStore(useShallow(state => ({
     currentSection: state.currentSection,
     setCurrentSection: state.setCurrentSection,
@@ -84,7 +86,7 @@ export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
           aria-label={darkMode ? '라이트 모드로 전환' : '다크 모드로 전환'} title={darkMode ? '라이트 모드' : '다크 모드'}>
           {darkMode ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </button>
-        <button type="button" data-tour="help-button" onClick={() => { window.location.href = '/help'; }}
+        <button type="button" data-tour="help-button" onClick={() => router.push('/help')}
           className={`${styles.action} ${styles.help}`} aria-label="도움말" title="도움말"><HelpCircle size={18} aria-hidden="true" /></button>
         <button type="button" className={`${styles.action} ${styles.notification}`} title="알림"
           aria-label={unreadCount > 0 ? `알림, 읽지 않은 알림 ${unreadCount}개` : '알림'}

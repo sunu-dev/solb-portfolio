@@ -140,6 +140,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
     if (!result) return;
     // 제공자에서 인증을 취소한 동의는 다음 로그인이나 다른 계정에 넘기지 않는다.
     try { sessionStorage.removeItem(PENDING_CONSENT_KEY); } catch { /* 저장소를 사용할 수 없어도 복귀는 허용한다. */ }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the OAuth return in the address bar once login status is known; the URL is not available during server render
     setOAuthReturnError(result.failure);
     setShowLogin(true);
     window.history.replaceState(null, '', result.cleanPath);
@@ -149,6 +150,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
     if (authLoading) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('login') !== '1') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads ?login=1 once login status is known, then removes it from the address bar
     if (!user) setShowLogin(true);
     params.delete('login');
     const query = params.toString();
@@ -237,6 +239,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
       localStorage.setItem('solb_onboarded', 'true');
       return;
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- onboarding depends on saved browser state and the server portfolio status, both known only after mount
     setShowOnboarding(true);
   }, [user, authLoading, dbPortfolioStatus]);
 
@@ -265,6 +268,8 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg, #FFFFFF)' }}>
       <UsageTelemetry enabled={hydrated && !authLoading} userId={userId ?? null}
         feature={analysisSymbol ? 'analysis' : currentSection === 'portfolio' ? 'portfolio' : currentSection === 'news' ? 'news' : currentSection === 'insights' ? 'insights' : 'other'} />
+      {/* Keyboard users skip the 12 header buttons and the market strip (2026-12-08). */}
+      <a href="#main-content" className="skip-link">본문으로 건너뛰기</a>
       {/* Shared navigation frame */}
       <Header
         user={user}
@@ -282,7 +287,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
       {/* Main body: content + right sidebar */}
       <div className={`flex flex-1 app-shell ${frameStyles.frame}`}>
         {/* Main content area */}
-        <main className={`main-content ${frameStyles.content}`}>
+        <main id="main-content" tabIndex={-1} className={`main-content ${frameStyles.content}`}>
           {/* 비로그인 방문자 둘러보기 진입(목표 B) — 강제 모달 아닌 디스미스 가능 1줄 배너.
               !authLoading 가드 — 세션 해석 전 로그인 유저에게 한 프레임 깜빡임 노출 차단 */}
           {!user && !authLoading && <GuestTourBanner />}

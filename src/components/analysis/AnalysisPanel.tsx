@@ -116,6 +116,22 @@ const aiReportCache: Record<string, { report: AnalysisReport; timestamp: number 
 const mentorReportCache: Record<string, { report: MentorReport; timestamp: number }> = {};
 const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 
+/** Module caches are written only from click handlers; keeping the writes and clock reads here keeps the
+ *  component body free of impure calls (react-hooks purity/immutability). Returns the stored time. */
+function rememberMentorReport(key: string, report: MentorReport): number {
+  const timestamp = Date.now();
+  mentorReportCache[key] = { report, timestamp };
+  Object.entries(mentorReportCache).sort((a, b) => b[1].timestamp - a[1].timestamp).slice(100).forEach(([stale]) => delete mentorReportCache[stale]);
+  return timestamp;
+}
+function rememberAiReport(symbol: string, report: AnalysisReport) {
+  aiReportCache[symbol] = { report, timestamp: Date.now() };
+}
+/** Whole hours since `at`, for "N시간 전" labels. */
+function hoursSince(at: string | number): number {
+  return (Date.now() - new Date(at).getTime()) / 3600000;
+}
+
 // 캐시 초기화 (계정 전환 시 호출)
 export function clearAnalysisCache() {
   Object.keys(aiReportCache).forEach(k => delete aiReportCache[k]);
@@ -555,9 +571,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
       const quota = acceptQuotaResponse(data, session?.user.id ?? null);
       if (response.ok && data.success && data.report) {
         setMentorReport(data.report);
-        setMentorCachedAt(Date.now());
-        mentorReportCache[responseCacheKey] = { report: data.report, timestamp: Date.now() };
-        Object.entries(mentorReportCache).sort((a,b)=>b[1].timestamp-a[1].timestamp).slice(100).forEach(([key])=>delete mentorReportCache[key]);
+        setMentorCachedAt(rememberMentorReport(responseCacheKey, data.report));
         try {
           const previous = parseInt(localStorage.getItem('solb_ai_usage') || '0', 10) || 0;
           localStorage.setItem('solb_ai_usage', String(previous + 1));
@@ -612,14 +626,10 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
       const freshNewsItems = freshNewsResult.items;
       if (freshNewsItems.length) setTickerNews(freshNewsItems.slice(0, 6));
       // 24시간 이내 뉴스 필터링 + 날짜 레이블
-      const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
-      const recentOnly = (freshNewsItems.length ? freshNewsItems : tickerNews).filter(n => {
-        if (!n.pubDate) return false;
-        return new Date(n.pubDate).getTime() > oneDayAgo;
-      });
+      const recentOnly = (freshNewsItems.length ? freshNewsItems : tickerNews).filter(n => !!n.pubDate && hoursSince(n.pubDate) < 24);
       const newsText = recentOnly.length > 0
         ? recentOnly.slice(0, 5).map(n => {
-            const hoursAgo = Math.round((Date.now() - new Date(n.pubDate).getTime()) / 3600000);
+            const hoursAgo = Math.round(hoursSince(n.pubDate));
             const label = hoursAgo < 1 ? '방금 전' : `${hoursAgo}시간 전`;
             return `[${label}] ${n.title}`;
           }).join('\n')
@@ -676,7 +686,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
       const quota = acceptQuotaResponse(data, session?.user.id ?? null);
       if (resp.ok && data.success && data.report) {
         setAiReport(data.report);
-        if (symbol) aiReportCache[symbol] = { report: data.report, timestamp: Date.now() };
+        if (symbol) rememberAiReport(symbol, data.report);
         try {
           const prev = parseInt(localStorage.getItem('solb_ai_usage') || '0', 10) || 0;
           localStorage.setItem('solb_ai_usage', String(prev + 1));

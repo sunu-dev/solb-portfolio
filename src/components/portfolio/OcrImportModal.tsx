@@ -480,6 +480,8 @@ export default function OcrImportModal({ onClose }: Props) {
           {step === 'loading' && (
             <div style={{ textAlign: 'center', padding: '40px 0' }}>
               {preview && (
+                // A local blob: preview of the user's screenshot; next/image cannot optimize blob URLs.
+                // eslint-disable-next-line @next/next/no-img-element
                 <img src={preview} alt="업로드된 이미지" style={{ width: '100%', maxHeight: 200, objectFit: 'contain', borderRadius: 12, marginBottom: 24, opacity: 0.6 }} />
               )}
               <ScanLine size={30} color="var(--brand-primary)" aria-hidden="true" style={{ marginBottom: 12 }} />
@@ -498,6 +500,8 @@ export default function OcrImportModal({ onClose }: Props) {
           {step === 'review' && (
             <div>
               {preview && (
+                // A local blob: preview of the user's screenshot; next/image cannot optimize blob URLs.
+                // eslint-disable-next-line @next/next/no-img-element
                 <img src={preview} alt="업로드된 이미지" style={{ width: '100%', maxHeight: 140, objectFit: 'contain', borderRadius: 12, marginBottom: 16, border: '1px solid var(--border-light, #F2F4F6)' }} />
               )}
 
@@ -696,6 +700,8 @@ export default function OcrImportModal({ onClose }: Props) {
           {step === 'error' && errorDetail && (
             <div style={{ padding: '8px 0' }}>
               {preview && (
+                // A local blob: preview of the user's screenshot; next/image cannot optimize blob URLs.
+                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={preview}
                   alt="업로드 이미지 미리보기"

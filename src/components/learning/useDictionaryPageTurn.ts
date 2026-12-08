@@ -8,6 +8,8 @@ import { printDictionaryPaper } from '@/lib/dictionaryPaper';
 import type { createDictionaryLeaf } from '@/lib/dictionaryLeafRenderer';
 
 /** Animate only a temporary visual copy; storage and accessible content stay in React. */
+/* eslint-disable react-hooks/immutability -- the hook styles the canvas and snapshot elements it is given
+   (opacity, background) frame by frame; that imperative DOM drawing is its job and never touches React state. */
 export function useDictionaryPageTurn(page: RefObject<HTMLElement | null>, canvas: RefObject<HTMLCanvasElement | null>, snapshot: RefObject<HTMLDivElement | null>) {
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
@@ -25,6 +27,7 @@ export function useDictionaryPageTurn(page: RefObject<HTMLElement | null>, canva
     locked.current = false;
   };
   useEffect(() => { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) void dictionaryCaptureFont().catch(() => undefined); }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount-only cleanup; cleanup works through refs, so the first instance is enough
   useEffect(() => () => { sequence.current++; cleanup(); }, []); // refs own the transient drawing resources
 
   const turn = async (commit: () => void, reverse: boolean) => {

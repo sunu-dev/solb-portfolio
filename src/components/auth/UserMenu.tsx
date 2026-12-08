@@ -60,6 +60,8 @@ export default function UserMenu({ user, onSignOut }: UserMenuProps) {
         style={{ border: 'none', overflow: 'hidden', background: avatarUrl ? 'transparent' : 'var(--bg-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
         {avatarUrl ? (
+          // Kakao profile photos come from per-user CDN hosts and are already 28px-sized; next/image would need every host allow-listed.
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={avatarUrl}
             alt={name}

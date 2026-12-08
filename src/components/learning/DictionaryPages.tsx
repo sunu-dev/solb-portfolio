@@ -22,6 +22,9 @@ export default function DictionaryPages({ children, label, resetKey, spread = fa
   const press = useRef<{ x: number; y: number } | null>(null);
   const flow = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
+  // Back to the first page when the content changes, during render so the old page never flashes.
+  const [pageKey, setPageKey] = useState(resetKey);
+  if (pageKey !== resetKey) { setPageKey(resetKey); setPage(0); }
   const [layout, setLayout] = useState({ width: 1, count: 1, visible: 1 });
   useLayoutEffect(() => {
     const view = viewport.current, content = flow.current;
@@ -48,7 +51,6 @@ export default function DictionaryPages({ children, label, resetKey, spread = fa
     measure();
     return () => { cancelAnimationFrame(frame); resize.disconnect(); mutation.disconnect(); document.fonts?.removeEventListener('loadingdone', measure); };
   }, [spread]);
-  useLayoutEffect(() => { setPage(0); }, [resetKey]);
   useLayoutEffect(() => {
     const target = flow.current?.querySelector<HTMLElement>(`[data-book-entry="${CSS.escape(jump?.id ?? '')}"]`);
     if (!target || !flow.current || !jump) return;

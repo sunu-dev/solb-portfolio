@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { usePortfolioStore } from '@/store/portfolioStore';
-import { STOCK_KR } from '@/config/constants';
 import type { Alert } from '@/utils/alertsEngine';
 import { X } from 'lucide-react';
 import BottomSheet from '@/components/common/BottomSheet';

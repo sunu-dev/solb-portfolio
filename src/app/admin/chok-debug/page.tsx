@@ -60,6 +60,7 @@ export default function ChokDebugPage() {
     }
   }
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- loads admin data once the admin check passes
   useEffect(() => { if (isAdmin) fetchDebug(); }, [isAdmin]);
 
   if (loading) return <div style={{ padding: 40 }}>로딩…</div>;

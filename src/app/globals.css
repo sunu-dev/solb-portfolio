@@ -769,6 +769,10 @@ code, pre, kbd, samp, .font-mono {
 .home-stack > * { min-width: 0; margin-top: 0; margin-bottom: 0; }
 /* A widget wrapper whose cards all rendered nothing must not add a gap (2026-12-08: 24px of blank space on the empty home). */
 .home-stack > :empty { display: none; }
+/* "본문으로 건너뛰기": hidden until it gets keyboard focus, then shown at the top-left (same look as /about). */
+.skip-link { position: fixed; top: 12px; left: 16px; z-index: 100; padding: 10px 14px; border-radius: 10px; background: var(--text-primary); color: var(--surface); font-size: 14px; font-weight: 600; text-decoration: none; transform: translateY(-200%); }
+.skip-link:focus { transform: translateY(0); outline: 2px solid var(--brand-highlight, #F4CD58); outline-offset: 2px; }
+#main-content:focus { outline: none; }
 
 /* ==========================================
    Dark mode overrides for inline-styled elements

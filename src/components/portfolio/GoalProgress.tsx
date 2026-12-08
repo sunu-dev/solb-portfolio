@@ -36,7 +36,7 @@ function ProgressBar({ current, target, color }: { current: number; target: numb
   );
 }
 
-export default function GoalProgress({ stocks, currency, usdKrw }: GoalProgressProps) {
+export default function GoalProgress({ stocks }: GoalProgressProps) {
   // Filter stocks with both position and target
   const goalStocks = stocks.filter(s => s.avgCost > 0 && s.shares > 0 && s.targetReturn > 0 && s.currentPrice > 0);
 
@@ -86,7 +86,6 @@ export default function GoalProgress({ stocks, currency, usdKrw }: GoalProgressP
           })
           .map(stock => {
             const pnlPct = ((stock.currentPrice - stock.avgCost) / stock.avgCost) * 100;
-            const progress = (pnlPct / stock.targetReturn) * 100;
             const isGain = pnlPct >= 0;
             const isAchieved = pnlPct >= stock.targetReturn;
             const kr = STOCK_KR[stock.symbol] || stock.symbol;

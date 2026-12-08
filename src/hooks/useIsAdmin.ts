@@ -16,32 +16,34 @@ import { useAuth } from '@/hooks/useAuth';
  */
 export function useIsAdmin(): { isAdmin: boolean; loading: boolean } {
   const { user, loading: authLoading } = useAuth();
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [loading, setLoading] = useState(true);
+  // The answer is kept per account; a signed-out or different account never reuses it.
+  const [checked, setChecked] = useState<{ userId: string; isAdmin: boolean } | null>(null);
+  const userId = user?.id ?? null;
 
   useEffect(() => {
-    if (authLoading) return;
-    if (!user) { setIsAdmin(false); setLoading(false); return; }
+    if (authLoading || !userId) return;
 
     let cancelled = false;
     (async () => {
+      let isAdmin = false;
       try {
         const token = (await supabase.auth.getSession()).data.session?.access_token;
-        if (!token) { if (!cancelled) { setIsAdmin(false); setLoading(false); } return; }
-        const r = await fetch('/api/me/admin', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const json = await r.json().catch(() => ({}));
-        if (!cancelled) setIsAdmin(!!json?.isAdmin);
-      } catch {
-        if (!cancelled) setIsAdmin(false);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+        if (token) {
+          const r = await fetch('/api/me/admin', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const json = await r.json().catch(() => ({}));
+          isAdmin = !!json?.isAdmin;
+        }
+      } catch { /* treated as not admin */ }
+      if (!cancelled) setChecked({ userId, isAdmin });
     })();
 
     return () => { cancelled = true; };
-  }, [user, authLoading]);
+  }, [userId, authLoading]);
 
-  return { isAdmin, loading: loading || authLoading };
+  if (authLoading) return { isAdmin: false, loading: true };
+  if (!userId) return { isAdmin: false, loading: false };
+  const done = checked?.userId === userId;
+  return { isAdmin: done ? checked.isAdmin : false, loading: !done };
 }

@@ -78,6 +78,7 @@ export default function ListingsPanel() {
     }
   }, [filterStatus, filterExchange, search]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reloads listings when a filter changes
   useEffect(() => { fetchListings(); }, [fetchListings]);
 
   async function patchListing(symbol: string, payload: Partial<{ status: string; kr_name: string; notes: string }>) {

@@ -120,10 +120,6 @@ export default function ApiStatsPanel() {
   const [error, setError] = useState('');
   const [hours, setHours] = useState(24);
 
-  useEffect(() => {
-    fetchStats();
-  }, [hours]); // eslint-disable-line react-hooks/exhaustive-deps
-
   async function fetchStats() {
     setLoading(true);
     try {
@@ -148,6 +144,12 @@ export default function ApiStatsPanel() {
       setLoading(false);
     }
   }
+
+  // Declared after fetchStats so the effect does not read it before its declaration.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads stats on mount and when the period changes; the loading flag starts with the request
+    fetchStats();
+  }, [hours]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-secondary)' }}>API 통계 로딩 중...</div>;
   if (error) return <div style={{ padding: 40, textAlign: 'center', color: '#EF4452' }}>{error}</div>;
