@@ -243,7 +243,6 @@ export default function CohortReference({ onStartQuiz }: Props = {}) {
                   </div>
                   <span style={{
                     fontSize: 11,
-                    fontFamily: "'SF Mono', monospace",
                     fontVariantNumeric: 'tabular-nums',
                     color: 'var(--text-tertiary, #B0B8C1)',
                     minWidth: 70,
@@ -257,7 +256,7 @@ export default function CohortReference({ onStartQuiz }: Props = {}) {
                       fontWeight: 700,
                       padding: '2px 6px',
                       borderRadius: 6,
-                      fontFamily: "'SF Mono', monospace",
+                      fontVariantNumeric: 'tabular-nums',
                       background: 'var(--surface)',
                       color: 'var(--text-secondary)',
                     }}>
@@ -309,7 +308,7 @@ export default function CohortReference({ onStartQuiz }: Props = {}) {
                       <span style={{
                         fontSize: 13, fontWeight: 700,
                         color: 'var(--text-primary, #191F28)',
-                        fontFamily: "'SF Mono', monospace",
+                        fontVariantNumeric: 'tabular-nums',
                       }}>
                         {kr}
                       </span>

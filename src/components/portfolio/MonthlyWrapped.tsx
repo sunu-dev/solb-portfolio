@@ -201,7 +201,7 @@ export default function MonthlyWrapped({ isOpen, onClose, chapterId }: Props) {
           </div>
           <div style={{
             fontSize: 22, fontWeight: 700, color: 'rgba(255,255,255,0.9)',
-            marginTop: 6, fontFamily: "'SF Mono', monospace",
+            marginTop: 6, fontVariantNumeric: 'tabular-nums',
           }}>
             {signedPct(change.pct, 2)}
           </div>
@@ -229,7 +229,7 @@ export default function MonthlyWrapped({ isOpen, onClose, chapterId }: Props) {
           <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.85)', marginTop: 4 }}>
             {view.mover.symbol}
           </div>
-          <div style={{ fontSize: 28, fontWeight: 800, color: '#FFFFFF', marginTop: 16, fontFamily: "'SF Mono', monospace" }}>
+          <div style={{ fontSize: 28, fontWeight: 800, color: '#FFFFFF', marginTop: 16, fontVariantNumeric: 'tabular-nums' }}>
             {signedPct(view.mover.pct, 2)}
           </div>
           {note('그 달 주가만 비교한 변화예요.')}
@@ -242,10 +242,10 @@ export default function MonthlyWrapped({ isOpen, onClose, chapterId }: Props) {
       content: (
         <>
           {label(view.bestDay.pct < 0 ? '기록 중 평가금액이 가장 적게 줄어든 날' : '기록 중 평가금액이 가장 많이 늘어난 날')}
-          <div style={{ fontSize: 32, fontWeight: 800, color: '#FFFFFF', marginTop: 12, fontFamily: "'SF Mono', monospace" }}>
+          <div style={{ fontSize: 32, fontWeight: 800, color: '#FFFFFF', marginTop: 12, fontVariantNumeric: 'tabular-nums' }}>
             {koreanDayLabel(view.bestDay.date)}
           </div>
-          <div style={{ fontSize: 36, fontWeight: 800, color: '#FFFFFF', marginTop: 16, fontFamily: "'SF Mono', monospace" }}>
+          <div style={{ fontSize: 36, fontWeight: 800, color: '#FFFFFF', marginTop: 16, fontVariantNumeric: 'tabular-nums' }}>
             {signedPct(view.bestDay.pct, 2)}
           </div>
           {view.bestDay.amountKrw !== null && (
@@ -263,7 +263,7 @@ export default function MonthlyWrapped({ isOpen, onClose, chapterId }: Props) {
       content: (
         <>
           {label(view.memo.title)}
-          <div style={{ fontSize: 64, fontWeight: 800, color: '#FFFFFF', marginTop: 12, fontFamily: "'SF Mono', monospace" }}>
+          <div style={{ fontSize: 64, fontWeight: 800, color: '#FFFFFF', marginTop: 12, fontVariantNumeric: 'tabular-nums' }}>
             {view.memo.value}일
           </div>
           <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.85)', marginTop: 8 }}>

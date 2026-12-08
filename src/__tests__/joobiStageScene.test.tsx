@@ -29,7 +29,7 @@ describe('Joobi stage scenes', () => {
 
   it('uses the chosen portrait as is for characters without a rig', () => {
     const html = renderToStaticMarkup(createElement(JoobiStageScene, { stage: 'writing', character: 'dog' }));
-    expect(html).toContain('dog-avatar-v1.png');
+    expect(html).toContain('dog-384.webp');
     expect(html).not.toContain('clip-path');
   });
 

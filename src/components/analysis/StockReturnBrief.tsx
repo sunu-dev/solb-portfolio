@@ -35,10 +35,11 @@ interface Props {
 }
 const date = (time: number) =>
   new Date(time).toLocaleString("ko-KR", {
-    month: "numeric",
+    month: "long",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
   });
 export default function StockReturnBrief(props: Props) {
   const { history, ready } = useDiscoveryHistory(props.owner);

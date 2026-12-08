@@ -41,12 +41,12 @@ describe('종목 상세 가격과 기준', () => {
     expect(us).toContain('+$12.50');
     expect(us).toContain('1,330.125원');
     expect(us).toContain('+12.50%');
-    expect(us).toMatch(/11\. 26\. 20:00/);
+    expect(us).toMatch(/11월 26일 20:00/);
     expect(us).toContain('미국 동부시간');
     const kr = quoteHtml({ c: 92500, pc: 95500, t: stamp * 1000 }, 'KRW');
     expect(kr).toContain('92,500원');
     expect(kr).toContain('−3,000원');
-    expect(kr).toMatch(/11\. 27\. 10:00/);
+    expect(kr).toMatch(/11월 27일 10:00/);
     expect(kr).toContain('한국시간');
   });
 
@@ -67,7 +67,7 @@ describe('종목 상세 가격과 기준', () => {
     const fromDaily = selectDetailPrice({ c: 100, pc: 80, t: friday }, daily, 'USD');
     expect(fromDaily).toMatchObject({ source: 'daily', price: 97, change: undefined });
     const html = renderToStaticMarkup(<StockDetailQuote quote={fromDaily} currency="USD" fx={{ rate: 1400, stale: true }} loading={false} onRetry={() => {}} />);
-    expect(html).toContain('일별 차트 가격'); expect(html).toContain('11. 30.');
+    expect(html).toContain('일별 차트 가격'); expect(html).toContain('11월 30일');
     expect(html).not.toContain('09:30'); expect(html).not.toContain('종가 대비');
     expect(html).not.toContain('135,800원'); expect(html).toContain('환율을 확인하지 못했어요');
     expect(selectDetailPrice({ c: -20 }, daily, 'USD')?.price).toBe(97);

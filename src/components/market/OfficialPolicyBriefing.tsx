@@ -2,7 +2,7 @@
 import type { OfficialPolicyFeed } from '@/lib/marketCause/officialTypes';
 import readingUI from '../ui/ReadingUI.module.css';
 import styles from './OfficialPolicyBriefing.module.css';
-const date = (at: string) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(at));
+const date = (at: string) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
 
 export default function OfficialPolicyBriefing({ feed, market }: { feed?: OfficialPolicyFeed; market?: 'kr' | 'us' }) {
   if (!feed) return null;

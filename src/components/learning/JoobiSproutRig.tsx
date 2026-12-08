@@ -4,10 +4,14 @@ type Part = 'body' | 'leftLeaf' | 'rightLeaf' | 'face' | 'eyes' | 'leftEye' | 'r
 export type SproutRigClasses = Partial<Record<Part, string>>;
 
 export const SPROUT_IMAGE = '/illustrations/joobi/sprout-avatar-v1.png';
+/** SVG <image> skips Next's image optimizer, so the rig uses a 384px WebP of the same portrait (largest use is
+ *  128px). The original 1254px PNG is 827KB and was downloaded on every first visit (2026-12-08). */
+export const SPROUT_RIG_IMAGE = '/illustrations/joobi/sprout-rig-384.webp';
 
 export default function JoobiSproutRig({ id, classes }: { id: string; classes: SproutRigClasses }) {
   const ref = (name: string) => `url(#${id}-${name})`;
-  const portrait = <image href={SPROUT_IMAGE} width="1254" height="1254" />;
+  // Drawn in the original 1254-unit space so the clip paths and face still line up.
+  const portrait = <image href={SPROUT_RIG_IMAGE} width="1254" height="1254" />;
   return <>
     <defs>
       <clipPath id={`${id}-body`}><path d="M0 480L560 480L650 460L760 465L1254 480V1254H0Z" /></clipPath>

@@ -232,7 +232,7 @@ export default function TradePatternMirror() {
             fontWeight: 700,
             padding: '3px 8px',
             borderRadius: 10,
-            fontFamily: "'SF Mono', monospace",
+            fontVariantNumeric: 'tabular-nums',
             background: stats.confidence === 'low'
               ? 'var(--color-warning-bg, rgba(255,149,0,0.08))'
               : stats.confidence === 'medium'
@@ -344,7 +344,6 @@ export default function TradePatternMirror() {
                 <span style={{
                   fontSize: 11,
                   color: 'var(--text-tertiary, #B0B8C1)',
-                  fontFamily: "'SF Mono', monospace",
                   fontVariantNumeric: 'tabular-nums',
                 }}>
                   {e.count}건
@@ -352,7 +351,6 @@ export default function TradePatternMirror() {
                 <span style={{
                   fontSize: 12,
                   fontWeight: 700,
-                  fontFamily: "'SF Mono', monospace",
                   fontVariantNumeric: 'tabular-nums',
                   minWidth: 56,
                   textAlign: 'right',
@@ -451,7 +449,6 @@ function StatCard({
           fontSize: 18,
           fontWeight: 800,
           color: valueColor,
-          fontFamily: "'SF Mono', 'JetBrains Mono', monospace",
           fontVariantNumeric: 'tabular-nums',
           letterSpacing: '-0.02em',
         }}
@@ -508,13 +505,12 @@ function DecisionHighlight({
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 4 }}>
         <span style={{
           fontSize: 13, fontWeight: 700, color: 'var(--text-primary, #191F28)',
-          fontFamily: "'SF Mono', monospace",
+          fontVariantNumeric: 'tabular-nums',
         }}>
           {decision.symbol}
         </span>
         <span style={{
           fontSize: 14, fontWeight: 800, color,
-          fontFamily: "'SF Mono', monospace",
           fontVariantNumeric: 'tabular-nums',
         }}>
           {pct >= 0 ? '+' : ''}{pct.toFixed(1)}%

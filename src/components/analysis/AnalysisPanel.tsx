@@ -889,7 +889,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                       <BarChart3 size={18} aria-hidden="true" />
                       <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>주비 AI 분석</span>
                       <span style={{ fontSize: 12, color: '#B0B8C1', marginLeft: 'auto' }}>
-                        {new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric' })} 기준
+                        {new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })} 기준
                       </span>
                     </div>
 

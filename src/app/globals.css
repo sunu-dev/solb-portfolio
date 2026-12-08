@@ -602,9 +602,12 @@ code, pre, kbd, samp, .font-mono {
 .health-summary-movers button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .health-summary-movers > span { flex: none; }
 @container (max-width: 360px) {
-  .health-summary { column-gap: 6px !important; padding: 4px 10px !important; }
+  /* Phones: the top and bottom movers get their own line instead of both being cut ("↑…", "↓S&P500E…", 2026-12-08). */
+  .health-summary { column-gap: 6px !important; padding: 4px 10px !important; flex-wrap: wrap !important; }
   .health-summary-reason { display: none; }
-  .health-summary-movers { max-width: none; flex: 1; justify-content: flex-end; gap: 4px !important; }
+  .health-summary-movers { order: 3; flex: 1 0 100%; max-width: none; margin-left: 0 !important; justify-content: flex-start; gap: 8px !important; border-top: 1px solid var(--border-light); }
+  .health-summary-movers > span { display: none; }
+  .health-summary-movers button { padding-inline: 0 !important; }
   .health-summary button { min-height: 36px !important; }
 }
 .stock-actions-toggle, .stock-action-label, .stock-alert-dot { display: none; }

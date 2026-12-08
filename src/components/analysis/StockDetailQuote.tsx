@@ -42,7 +42,7 @@ export default function StockDetailQuote({ quote, currency, fx, loading, onRetry
   const provider = quote?.source === 'quote' ? quote.provider : 'Yahoo Finance';
   const zoneLabel = currency === 'KRW' ? '한국시간' : '미국 동부시간';
   const when = quote?.at && new Intl.DateTimeFormat('ko-KR', {
-    timeZone: stockQuoteZone(currency), year: 'numeric', month: 'numeric', day: 'numeric',
+    timeZone: stockQuoteZone(currency), year: 'numeric', month: 'long', day: 'numeric',
     ...(daily ? {} : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
   }).format(quote.at);
   return <section id="anchor-overview" className={styles.quote} aria-label="종목 가격" data-price-source={quote?.source ?? 'missing'}>

@@ -2,6 +2,7 @@
 import { useNow } from '@/hooks/useNow';
 import { useEconomicEvents } from '@/hooks/useEconomicEvents';
 import { ECON_EXPLAIN, eventTime, kstDay, recentResults, inUserPortfolio } from '@/lib/economicEvents';
+import { dayLabelKo } from '@/utils/koreanDate';
 import type { EconomicEvent } from '@/lib/economicEvents';
 import { EventDefinition, ImpactPath } from './EventLearning';
 import styles from './EconomicCalendar.module.css';
@@ -37,11 +38,11 @@ export default function EconomicHighlights({ compact = false }: { compact?: bool
     {!data && !error && <p className={styles.muted} role="status">공식 일정과 발표 결과를 확인하고 있어요…</p>}
     {error && <p className={styles.muted}>{error} <button className={styles.link} onClick={retry}>다시 시도</button></p>}
     {recent.map(event=><article key={event.key} className={styles.row}>
-      <div className={styles.meta}><span className={styles.badge}>결과 확인</span><span>{kstDay(event.at).slice(5).replace('-','/')} · {event.title}</span></div>
+      <div className={styles.meta}><span className={styles.badge}>결과 확인</span><span>{dayLabelKo(kstDay(event.at))} · {event.title}</span></div>
       {compact ? <><EventDefinition kind={event.kind} compact /><p className={styles.title}>{event.result!.headline}</p><p className={styles.summary}>{event.result?.meaning || ECON_EXPLAIN[event.kind].why}</p><button className={styles.link} onClick={()=>openEconomicCalendar(event.key)}>내 주식까지 이어지는 과정 ›</button></> : <EventExplanation event={event} symbols={symbols} />}
     </article>)}
     {data && !recent.length && <p className={styles.muted}>최근 7일간 확인된 새 발표 결과가 없어요. 예정된 일정을 먼저 살펴보세요.</p>}
-    {upcoming.map(event=><button key={event.key} className={styles.upcoming} onClick={()=>openEconomicCalendar(event.key)}>{kstDay(event.at).slice(5).replace('-','/')} · {event.title}<span className={styles.muted} style={{display:'block'}}>{eventTime(event)}</span></button>)}
+    {upcoming.map(event=><button key={event.key} className={styles.upcoming} onClick={()=>openEconomicCalendar(event.key)}>{dayLabelKo(kstDay(event.at))} · {event.title}<span className={styles.muted} style={{display:'block'}}>{eventTime(event)}</span></button>)}
     {data && !compact && <p className={styles.muted}>한국시간 기준 · 확인된 결과만 표시해요. {data.warnings.length>0 && '일부 자료는 확인 중이에요. 일정에서 상태를 볼 수 있어요.'}</p>}
   </section>;
 }

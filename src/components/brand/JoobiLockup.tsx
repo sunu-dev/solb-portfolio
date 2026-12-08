@@ -93,7 +93,7 @@ export default function JoobiLockup({ variant = 'header', greet = false }: Props
         <path className="joobi-lockup__line" d="M7 31 L15 20 L22 24 L33 10" pathLength="1" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
         <circle className="joobi-lockup__tip" cx="33" cy="10" r="3.2" fill="currentColor" />
         {greet && <g ref={guestRef} className={styles.guest}>
-          <image href={character.image} x="-8" y="-16" width="16" height="16" />
+          <image href={character.svgImage} x="-8" y="-16" width="16" height="16" />
         </g>}
       </svg>
       </span>

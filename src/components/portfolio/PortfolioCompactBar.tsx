@@ -327,13 +327,13 @@ function FocusLabel({ item, totalValue, mode }: { item: Item; totalValue: number
   const tickerStr = item.isOthers ? '기타' : item.symbol;
   return (
     <span>
-      <strong style={{ color: 'var(--text-primary, #191F28)', fontFamily: "'SF Mono', monospace" }}>
+      <strong style={{ color: 'var(--text-primary, #191F28)', fontVariantNumeric: 'tabular-nums' }}>
         {tickerStr}
       </strong>
       {' · '}
       <span style={{ opacity: 0.7 }}>{name}</span>
       {' · '}
-      <span style={{ fontFamily: "'SF Mono', monospace", fontVariantNumeric: 'tabular-nums' }}>
+      <span style={{ fontVariantNumeric: 'tabular-nums' }}>
         비중 {widthPct.toFixed(1)}% · {mode === 'pnl' ? '수익률' : '오늘'}{' '}
         <span style={{
           color: pct >= 0 ? 'var(--color-gain, #EF4452)' : 'var(--color-loss, #3182F6)',
@@ -366,7 +366,7 @@ function DefaultLabel({ items, mode }: { items: Item[]; mode: 'pnl' | 'today' })
   const worstPct = worst ? (mode === 'pnl' ? worst.pnlPct : worst.todayPct) : 0;
 
   return (
-    <span style={{ fontFamily: "'SF Mono', monospace", fontVariantNumeric: 'tabular-nums' }}>
+    <span style={{ fontVariantNumeric: 'tabular-nums' }}>
       <span style={{ opacity: 0.7 }}>가중 평균</span>{' '}
       <span style={{
         fontWeight: 700,

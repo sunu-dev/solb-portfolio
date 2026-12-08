@@ -11,7 +11,7 @@ const koreanTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
 });
 const koreanDate = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric', day: 'numeric',
+  timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric',
 });
 
 function briefTime(at: string, format: Intl.DateTimeFormat) {

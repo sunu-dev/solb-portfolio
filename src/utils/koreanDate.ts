@@ -82,3 +82,11 @@ export function formatTimeKo(input: DateInput): string {
   const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
   return `${ampm} ${h12}:${m}`;
 }
+
+/** "2026-12-08" (a calendar day, not a moment) → "12월 8일"; with `year`, "2026년 12월 8일". Other input is returned as is. */
+export function dayLabelKo(day: string, { year = false } = {}): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
+  if (!match) return day;
+  const label = `${Number(match[2])}월 ${Number(match[3])}일`;
+  return year ? `${match[1]}년 ${label}` : label;
+}

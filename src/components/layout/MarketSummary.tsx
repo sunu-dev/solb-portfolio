@@ -289,7 +289,7 @@ function MarketPopover({ market, ms, now, onClose }: { market: MarketKey; ms: Re
                     <span style={{
                       fontWeight: 700, minWidth: 32,
                       color: isUrgent ? 'var(--color-danger, #EF4452)' : 'var(--text-primary, #191F28)',
-                      fontFamily: "'SF Mono', monospace",
+                      fontVariantNumeric: 'tabular-nums',
                     }}>
                       {dn}
                     </span>

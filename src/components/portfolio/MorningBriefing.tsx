@@ -284,7 +284,6 @@ export default function MorningBriefing({ onClose }: { onClose?: () => void } = 
             <span style={{
               fontSize: 20, fontWeight: 750,
               color: data.deltaVsYesterday.delta >= 0 ? 'var(--color-gain, #EF4452)' : 'var(--color-loss, #3182F6)',
-              fontFamily: "'SF Mono', monospace",
               fontVariantNumeric: 'tabular-nums',
             }}>
               {data.deltaVsYesterday.delta >= 0 ? '+' : '-'}{fmtMoney(data.deltaVsYesterday.delta)}
@@ -314,7 +313,7 @@ export default function MorningBriefing({ onClose }: { onClose?: () => void } = 
                 display: 'inline-flex', alignItems: 'baseline', gap: 6,
               }}
             >
-              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary, #191F28)', fontFamily: "'SF Mono', monospace" }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary, #191F28)', fontVariantNumeric: 'tabular-nums' }}>
                 {data.biggestMove.symbol}
               </span>
               <span style={{ fontSize: 11, color: 'var(--text-tertiary, #B0B8C1)' }}>
@@ -323,7 +322,6 @@ export default function MorningBriefing({ onClose }: { onClose?: () => void } = 
               <span style={{
                 fontSize: 14, fontWeight: 800,
                 color: data.biggestMove.dp >= 0 ? 'var(--color-gain, #EF4452)' : 'var(--color-loss, #3182F6)',
-                fontFamily: "'SF Mono', monospace",
                 fontVariantNumeric: 'tabular-nums',
               }}>
                 {data.biggestMove.dp >= 0 ? '+' : ''}{data.biggestMove.dp.toFixed(2)}%
@@ -375,7 +373,7 @@ export default function MorningBriefing({ onClose }: { onClose?: () => void } = 
                 lineHeight: 1.7, wordBreak: 'keep-all',
               }}>
                 {data.latestNote.emoji}{' '}
-                <span style={{ fontFamily: "'SF Mono', monospace", fontWeight: 700, color: 'var(--text-primary, #191F28)' }}>
+                <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'var(--text-primary, #191F28)' }}>
                   {data.latestNote.symbol}
                 </span>
                 {' · '}

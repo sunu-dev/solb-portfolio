@@ -113,7 +113,7 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
         </div>
         <span style={{
           fontSize: 11, fontWeight: 700,
-          fontFamily: "'SF Mono', monospace",
+          fontVariantNumeric: 'tabular-nums',
           color: time.isFinalWeek
             ? '#fff'
             : 'var(--text-tertiary, #B0B8C1)',
@@ -185,7 +185,7 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
         <span className="tabular-nums" style={{
           fontSize: 32, fontWeight: 800,
           color: isGain ? 'var(--color-gain, #EF4452)' : 'var(--color-loss, #3182F6)',
-          fontFamily: "'SF Mono', monospace",
+          fontVariantNumeric: 'tabular-nums',
           letterSpacing: '-0.02em', lineHeight: 1,
         }}>
           {isGain ? '+' : '-'}{fmt(stats.totalAbsReturn)}
@@ -193,7 +193,7 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
         <span className="tabular-nums" style={{
           fontSize: 14, fontWeight: 700,
           color: isGain ? 'var(--color-gain, #EF4452)' : 'var(--color-loss, #3182F6)',
-          fontFamily: "'SF Mono', monospace",
+          fontVariantNumeric: 'tabular-nums',
         }}>
           ({isGain ? '+' : ''}{stats.totalPctReturn.toFixed(2)}%)
         </span>
@@ -201,7 +201,7 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
           <span style={{
             fontSize: 11, fontWeight: 600,
             color: 'var(--text-tertiary, #B0B8C1)',
-            fontFamily: "'SF Mono', monospace",
+            fontVariantNumeric: 'tabular-nums',
           }}>
             {deltaPct >= 0 ? '↑' : '↓'} 어제 마감보다 {deltaPct >= 0 ? '+' : ''}{deltaPct.toFixed(2)}%p
           </span>
@@ -242,7 +242,7 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
             <div style={{ fontSize: 10, color: 'var(--text-tertiary, #B0B8C1)', fontWeight: 600 }}>
               연속으로 메모한 날
             </div>
-            <div style={{ fontSize: 13, fontWeight: 700, fontFamily: "'SF Mono', monospace" }}>
+            <div style={{ fontSize: 13, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
               {stats.memoStreak}일
             </div>
           </div>

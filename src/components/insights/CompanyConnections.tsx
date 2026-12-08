@@ -9,6 +9,7 @@ import { eventTime, type EconomicEvent } from '@/lib/economicEvents';
 import { openEconomicCalendar } from '@/components/economy/EconomicHighlights';
 import ReadingText from '@/components/common/ReadingText';
 import styles from './PersonalMarketReport.module.css';
+import { dayLabelKo } from '@/utils/koreanDate';
 
 const dateLabel = (at: string) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' }).format(new Date(at));
 
@@ -45,7 +46,7 @@ export default function CompanyConnections({ connections, events, now }: {
           <button type="button" className={styles.textButton} onClick={() => openStock(stock.symbol)}>{connection.name} 알아보기<ChevronRight size={16} aria-hidden="true" /></button>
           {evidence && <a href={evidence.source.url} target="_blank" rel="noopener noreferrer">사업 자료 원문<span className="sr-only"> (새 창)</span><ArrowUpRight size={14} aria-hidden="true" /></a>}
         </div>
-        {evidence && <p className={styles.meta}>{evidence.source.period} 자료 · {evidence.source.reviewedAt} 근거 확인<br />사업 자료로 정리한 점검 경로이며, 이번 발표의 실적 영향이 확인됐다는 뜻은 아니에요.</p>}
+        {evidence && <p className={styles.meta}>{evidence.source.period} 자료 · {dayLabelKo(evidence.source.reviewedAt, { year: true })} 근거 확인<br />사업 자료로 정리한 점검 경로이며, 이번 발표의 실적 영향이 확인됐다는 뜻은 아니에요.</p>}
       </div>
     </details>;
   }

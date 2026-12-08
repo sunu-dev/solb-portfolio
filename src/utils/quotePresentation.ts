@@ -10,6 +10,7 @@ export function quoteTimestamp(timestamp: number | null | undefined): string | n
   const date = new Date(timestamp < 1e12 ? timestamp * 1000 : timestamp);
   if (Number.isNaN(date.getTime())) return null;
   return new Intl.DateTimeFormat('ko-KR', {
-    timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    // One date style across the app: "12월 8일 15:30" (2026-12-08).
+    timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(date);
 }

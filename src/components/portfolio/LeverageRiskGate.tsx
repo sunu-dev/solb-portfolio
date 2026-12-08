@@ -76,7 +76,7 @@ export default function LeverageRiskGate({ isOpen, symbol, name, onConfirm, onCa
           <h2 className={readingUI.sectionTitle} id="leverage-risk-title" style={{ color: 'var(--text-primary, #191F28)' }}>
             {name || symbol}
           </h2>
-          <div style={{ fontSize: 12, color: 'var(--text-tertiary, #8B95A1)', marginTop: 2, fontFamily: '"SF Mono", Menlo, monospace' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-tertiary, #8B95A1)', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
             {symbol}
           </div>
         </div>

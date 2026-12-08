@@ -16,6 +16,7 @@ import StockPriceDrivers from './StockPriceDrivers';
 import InstrumentExplorationEntry from '../explore/InstrumentExplorationEntry';
 import type { ExplorationReadingState } from '../explore/ContextExploration';
 import DepositionOverview from './DepositionOverview';
+import { dayLabelKo } from '@/utils/koreanDate';
 
 export default function StockCompanyOverview({ symbol, name, profile, onRetry, exploration, onExplorationChange, onOpenStock }: {
   symbol: string; name: string; profile?: SectorProfile; onRetry?: () => void;
@@ -99,7 +100,7 @@ export default function StockCompanyOverview({ symbol, name, profile, onRetry, e
       {story && business.origin !== 'engine' && !restricted && <details><summary className={readingUI.disclosure}>생활 속 예로 이해하기</summary><p>{story.example}</p><small>이해를 돕기 위한 가상 상황이에요.</small></details>}
       {sector && !restricted && <p className={styles.businessLabel}>{sector.name} · {classification.basis === 'reviewed' ? '확인한 사업 분야' : '거래소·자료 제공처의 업종'}</p>}
       {business.origin === 'engine' && business.sourcePublishedAt && <p className={styles.businessLabel}>사업 자료 {business.sourcePublishedAt.slice(0, 10).replaceAll('-', '. ')} 발표 기준</p>}
-      {sources.length > 0 && <section className={styles.sourceList} aria-label="사업 설명의 근거"><h4>사업 설명의 근거</h4>{sources.map(source => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer">{source.label}{'reviewedAt' in source ? ` · ${source.reviewedAt} 확인` : ''} ↗<span className="sr-only"> (새 창)</span></a>)}</section>}
+      {sources.length > 0 && <section className={styles.sourceList} aria-label="사업 설명의 근거"><h4>사업 설명의 근거</h4>{sources.map(source => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer">{source.label}{'reviewedAt' in source && source.reviewedAt ? ` · ${dayLabelKo(source.reviewedAt, { year: true })} 확인` : ''} ↗<span className="sr-only"> (새 창)</span></a>)}</section>}
       {art && <details className={styles.industryVisual}><summary className={readingUI.disclosure}>산업 그림으로 살펴보기</summary><div className={styles.artwork}>
         <SectorArtworkView key={art.id} id={art.id} art={art.artwork} />
         <p className={styles.artNote}>산업을 설명하는 대표 장면이에요. 이 회사의 실제 설비는 아니에요.</p>

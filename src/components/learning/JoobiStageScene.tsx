@@ -86,7 +86,7 @@ export default function JoobiStageScene({ stage, size = 60, character: shown }: 
       <g className={styles.actor}>
         {character === 'sprout'
           ? <JoobiSproutRig id={id} classes={styles} />
-          : <image href={getJoobiCharacter(character).image} width="1254" height="1254" />}
+          : <image href={getJoobiCharacter(character).svgImage} width="1254" height="1254" />}
       </g>
       <g className={styles.props}>{PROPS[stage]}</g>
     </svg>

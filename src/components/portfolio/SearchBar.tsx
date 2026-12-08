@@ -421,7 +421,7 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: 12, color: '#8B95A1', marginTop: 2, fontFamily: '"SF Mono", Menlo, monospace', letterSpacing: 0.2, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ fontSize: 12, color: '#8B95A1', marginTop: 2, fontVariantNumeric: 'tabular-nums', letterSpacing: 0.2, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {item.symbol}
                     {item.isNewListing && (
                       <span style={{ fontSize: 10, color: '#FF9500', marginLeft: 6, fontFamily: 'system-ui' }}>· 데이터 제한</span>

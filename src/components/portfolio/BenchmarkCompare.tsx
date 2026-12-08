@@ -61,7 +61,7 @@ export default function BenchmarkCompare() {
           padding: '3px 8px', borderRadius: 10,
           background: 'var(--surface, #fff)',
           color: 'var(--text-tertiary, #B0B8C1)',
-          fontFamily: "'SF Mono', monospace",
+          fontVariantNumeric: 'tabular-nums',
         }}>
           일일 변동 비교
         </span>
@@ -74,7 +74,6 @@ export default function BenchmarkCompare() {
           <span className="tabular-nums" style={{
             fontWeight: 700,
             color: data.myTodayPct >= 0 ? '#EF4452' : '#3182F6',
-            fontFamily: "'SF Mono', monospace",
             fontVariantNumeric: 'tabular-nums',
           }}>
             {data.myTodayPct >= 0 ? '+' : ''}{data.myTodayPct.toFixed(2)}%
@@ -98,7 +97,6 @@ export default function BenchmarkCompare() {
           <span className="tabular-nums" style={{
             fontWeight: 700,
             color: data.spTodayPct >= 0 ? '#EF4452' : '#3182F6',
-            fontFamily: "'SF Mono', monospace",
             fontVariantNumeric: 'tabular-nums',
           }}>
             {data.spTodayPct >= 0 ? '+' : ''}{data.spTodayPct.toFixed(2)}%
@@ -137,7 +135,6 @@ export default function BenchmarkCompare() {
           <span className="tabular-nums" style={{
             fontSize: 14, fontWeight: 800,
             color: isWinning ? '#EF4452' : isLosing ? '#3182F6' : 'var(--text-primary, #191F28)',
-            fontFamily: "'SF Mono', monospace",
             fontVariantNumeric: 'tabular-nums',
           }}>
             {data.alpha >= 0 ? '+' : ''}{data.alpha.toFixed(2)}%p
@@ -157,7 +154,6 @@ export default function BenchmarkCompare() {
           fontSize: 11,
           color: 'var(--text-tertiary, #B0B8C1)',
           textAlign: 'center',
-          fontFamily: "'SF Mono', monospace",
           fontVariantNumeric: 'tabular-nums',
         }}>
           내 누적 손익 {data.cumulativeReturn >= 0 ? '+' : ''}{data.cumulativeReturn.toFixed(2)}%
