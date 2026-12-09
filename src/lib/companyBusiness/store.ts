@@ -1,6 +1,7 @@
 import { getServiceClient, requireServiceClient } from '../supabaseServer';
 import { getStoredIndustry } from '../storedIndustry';
-import type { BusinessPort, BusinessSnapshot, BusinessPublicProfile } from './types';
+import type { BusinessPort, BusinessSnapshot, BusinessPublicProfile, BusinessAiReviewRecord, BusinessApprovalKind } from './types';
+import type { RecheckPort, RecheckTarget } from './recheck';
 import { evidenceHash, hash, publicProjection } from './validation';
 export function createBusinessPort(market: 'US' | 'KR' | 'all', symbol?: string): BusinessPort {
   const db = requireServiceClient();
@@ -16,6 +17,35 @@ export function createBusinessPort(market: 'US' | 'KR' | 'all', symbol?: string)
     },
   };
 }
+/** Database refusals are our own fixed messages ('ai review binding mismatch', …); anything else is reported generically. */
+const refusal = (message: unknown) => typeof message === 'string' && /^[a-z][a-z ]{2,60}$/.test(message) ? message.replaceAll(' ', '_') : 'unavailable';
+/** CLI batch publication under the 2026-12-09 AI-review policy. The database recomputes both fingerprints and refuses on mismatch. */
+export async function publishBusinessWithAiReview(symbol: string, snapshot: BusinessSnapshot, record: BusinessAiReviewRecord): Promise<{ approvedAt: string }> {
+  const { data, error } = await requireServiceClient().rpc('publish_company_business_ai', {
+    p_symbol: symbol, p_snapshot: { evidence: snapshot.evidence, draft: snapshot.draft, review: snapshot.review }, p_review_record: record });
+  if (error) throw new Error('business_publish_' + refusal(error.message));
+  const result = data as { symbol?: string; draftHash?: string; approvedAt?: string } | null;
+  if (result?.symbol !== symbol || result.draftHash !== record.draftHash || typeof result.approvedAt !== 'string') throw new Error('business_publish_unconfirmed');
+  return { approvedAt: result.approvedAt };
+}
+/** Daily recheck access through service-role RPCs only; the private tables stay closed to every API role. */
+export function createBusinessRecheckPort(): RecheckPort {
+  const db = requireServiceClient();
+  return {
+    async list(limit) {
+      const { data, error } = await db.rpc('list_company_business_rechecks', { p_limit: limit });
+      if (error || !Array.isArray(data)) throw new Error('business_recheck_unavailable');
+      return data as RecheckTarget[];
+    },
+    async record(target, outcome, latestDocumentId) {
+      const { data, error } = await db.rpc('record_company_business_recheck', { p_symbol: target.symbol, p_document_id: target.documentId,
+        p_outcome: outcome, p_latest_document_id: latestDocumentId ?? null });
+      if (error || typeof data !== 'string') throw new Error('business_recheck_record_failed');
+      return data;
+    },
+  };
+}
+const APPROVAL_KINDS: readonly (BusinessApprovalKind | undefined)[] = ['editorial', 'ai-review'];
 type BusinessRow = { withheld?: boolean; snapshot?: unknown; approval?: { kind?: string; draftHash?: string; evidenceHash?: string } } | null;
 const BUSINESS_READ_BUDGET_MS = 3000, BUSINESS_READ_HEDGE_MS = 350;
 /** 읽기 전용 호출 하나가 몇 초씩 멈추는 일이 있다(2026-11-11 실측: 60회 중 1회 2.7초, 중앙값 0.1초).
@@ -56,7 +86,7 @@ export async function readPublishedBusiness(symbol: string, now = new Date().toI
     if (data.withheld === true) return { status: 'withheld' };
     const snapshot = data.snapshot as BusinessSnapshot;
     if (!snapshot?.evidence || !snapshot.draft || !snapshot.review || snapshot.evidence.identity.symbol !== resolved.symbol
-      || data.approval?.kind !== 'editorial' || data.approval?.draftHash !== hash(snapshot.draft)
+      || !APPROVAL_KINDS.includes(data.approval?.kind as BusinessApprovalKind) || data.approval?.draftHash !== hash(snapshot.draft)
       || data.approval?.evidenceHash !== evidenceHash(snapshot.evidence)) return { status: 'withheld' };
     return { status: 'published', profile: publicProjection(snapshot.evidence, snapshot.draft, snapshot.review, now) };
   } catch { return { status: 'unavailable' }; }

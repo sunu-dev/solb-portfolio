@@ -6,9 +6,10 @@ import type { BusinessDraft, BusinessEvidence, BusinessReview } from './types';
 import { claudeJsonSchema } from '../claudeJsonSchema';
 
 // Direct Anthropic API: use the user's Console credits, never a gateway fallback.
-// Standard text tariff verified 2026-11-03 against platform.claude.com/docs/en/about-claude/pricing.
+// Standard text tariff verified 2026-11-03 and again 2026-12-09 against platform.claude.com/docs/en/models/haiku-5-5/overview
+// ($0.10 / $0.50 per MTok up to 100K-token prompts, 5x above; 1h cache write $0.20, read $0.01).
 // Costs use the existing shared ledger's integer USD micro-units. Recheck before expiry.
-export const BUSINESS_CLAUDE_TARIFF = { model: 'claude-haiku-5-5', expiresAt: '2026-11-30T00:00:00Z' } as const;
+export const BUSINESS_CLAUDE_TARIFF = { model: 'claude-haiku-5-5', expiresAt: '2027-03-31T00:00:00Z' } as const;
 const MAX_OUTPUT = 4096;
 type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
 export function estimateBusinessClaudeCost(usage: Usage): number | null {
@@ -47,7 +48,7 @@ export function createClaudeBusinessModel(apiKey: string, budget: BudgetPort): B
     try { return JSON.parse(result.value.text) as unknown; } catch { throw new Error('business_model_invalid_json'); }
   }
   return {
-    draft: (key: string, e: BusinessEvidence, repair?: { draft: BusinessDraft; feedback: BusinessReview }) => invoke(key, 'draft', businessPrompt(e, undefined, repair)),
+    draft: (key: string, e: BusinessEvidence, repair?: { draft: BusinessDraft; feedback: BusinessReview }, issues?: string[]) => invoke(key, 'draft', businessPrompt(e, undefined, repair, issues)),
     review: (key, e, draft) => invoke(key, 'review', businessPrompt(e, draft)),
   };
 }

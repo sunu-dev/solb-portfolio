@@ -97,7 +97,18 @@ describe('official source discovery',()=>{
   const details=Array.from({length:15},(_,i)=>`<p>Product ${i}: our customers use subscription services and business services. These customers pay fees for products and services; revenue includes subscription fees from business customers.</p>`).join('');
   const selected=selectBusinessPassages(`<h1>Item 1. Business</h1><p>${intro}</p><p>1 Source note about third-party website audience comparisons, collected during the prior year for management research.</p>${details}<h2>Item 1A. Risk Factors</h2>`);
   expect(selected).toHaveLength(12);expect(selected.find(p=>p.role==='overview')?.text).toBe(intro);
-  expect(selected.filter(p=>p.role==='overview')).toHaveLength(1);
+  // The opening paragraphs (up to 3) may all serve as the overview; the first one is the introduction.
+  expect(selected.filter(p=>p.role==='overview').length).toBeLessThanOrEqual(3);
+ });
+ it('skips reading notes and definitions when choosing overview paragraphs (2026-12-09 sample: DD, RDVT)',()=>{
+  const note='The following description of our business should be read in conjunction with the consolidated financial statements included elsewhere in this report.';
+  const intro='We connect people who are looking for a car with sellers through our online marketplace. Buyers compare the available cars before contacting a seller.';
+  const details=Array.from({length:4},(_,i)=>`<p>Product ${i}: our customers use subscription services and business services. These customers pay fees for products and services; revenue includes subscription fees.</p>`).join('');
+  const selected=selectBusinessPassages(`<h1>Item 1 — Business</h1><p>${note}</p><p>${intro}</p>${details}<h2>Item 1 B. Unresolved Staff Comments</h2><p>None of the above should be selected because it follows the end heading of the section.</p>`);
+  const overview=selected.filter(p=>p.role==='overview');
+  expect(overview[0].text).toBe(intro);
+  expect(overview.some(p=>p.text===note)).toBe(false);
+  expect(selected.some(p=>p.text.startsWith('None of the above'))).toBe(false);
  });
  it('maps exact SEC ticker and DART stock code without fuzzy company-name joins',()=>{expect(parseSecDirectory({fields:['cik','name','ticker','exchange'],data:[[123,'Test','TEST','NYSE']]})).toEqual([{symbol:'TEST',issuerId:'0000000123',name:'Test'}]);expect(parseDartDirectory('<result><list><corp_code>00123456</corp_code><corp_name>테스트</corp_name><stock_code>123456</stock_code></list></result>')[0].issuerId).toBe('00123456');});
  it('refuses ambiguous mappings before any request',async()=>{const transport=vi.fn();const row={symbol:'TEST',name:'Test',issuerId:'0000000123'};await expect(collectSecBusiness('TEST',[row,row],{transport,now:()=>now,pause:async()=>{}})).rejects.toThrow('issuer_ambiguous');expect(transport).not.toHaveBeenCalled();});
@@ -108,4 +119,36 @@ describe('official source discovery',()=>{
  it('continues after self-closing hidden cells in real filing layouts',()=>{const p=selectBusinessPassages(`<h1>Item 1. Business</h1><table><tr><td style="display:none"/></tr></table><input hidden><p>${passage}</p><p>Our products and subscription services provide software for customers who manage business operations in multiple offices. These enterprise customers subscribe to use the platform and receive support for their everyday business.</p><h2>Item 1A. Risk Factors</h2>`);expect(p).toHaveLength(2);});
  it('does not replace the business section with hypothetical risks',()=>{expect(()=>selectBusinessPassages(`<h1>Item 1A. Risk Factors</h1><p>${passage}</p>`)).toThrow('business_section_unconfirmed');});
  it('bounds zip allocation and does not extract traversal entries',()=>{const good=zipSync({'CORPCODE.xml':strToU8('<result>test</result>')});expect(boundedZip(good)['CORPCODE.xml']).toBeDefined();expect(()=>boundedZip(good,2)).toThrow('dart_zip_limit');const traversal=zipSync({'../secret.xml':strToU8('test')});expect(Object.keys(boundedZip(traversal))).toEqual([]);});
+});
+
+describe('draft retry hints and display names (2026-12-09 sample)', () => {
+  it('names the company in normal capitals without filing suffixes, or by its Korean name', async () => {
+    const { businessDisplayName } = await import('@/lib/companyBusiness/model');
+    expect(businessDisplayName('ALTG', 'ALTA EQUIPMENT GROUP INC.')).toBe('Alta Equipment Group');
+    expect(businessDisplayName('CPSH', 'CPS TECHNOLOGIES CORP/DE/')).toBe('CPS Technologies');
+    expect(businessDisplayName('NVDA', 'NVIDIA CORP')).toBe('엔비디아');
+    expect(businessDisplayName('CWEN', 'Clearway Energy, Inc.')).toBe('Clearway Energy');
+    expect(businessDisplayName('TAK', 'TAKEDA PHARMACEUTICAL CO LTD')).toBe('Takeda Pharmaceutical');
+    expect(businessDisplayName('AJG', 'ARTHUR J. GALLAGHER & CO')).toBe('Arthur J. Gallagher & CO');
+  });
+  it('turns validation codes into rules the next attempt can follow', async () => {
+    const { draftIssueHints } = await import('@/lib/companyBusiness/model');
+    const hints = draftIssueHints(['invalid_text:revenue', 'summary_overview_required', 'invalid_quote:watch'],
+      { passages: [{ id: 'p3', text: 'x', hash: 'h', role: 'overview' }, { id: 'p9', text: 'y', hash: 'h', role: 'detail' }] } as never);
+    expect(hints.join('\n')).toMatch(/revenue: 35-220/);
+    expect(hints.join('\n')).toContain('overview passage (p3)');
+    expect(hints.join('\n')).toMatch(/watch: every quote must be an exact substring/);
+  });
+});
+
+it('joins line-by-line filing blocks back into sentences (2026-12-09: General Mills)', async () => {
+  const { selectBusinessPassages } = await import('@/lib/companyBusiness/sources');
+  const lines = ['For 160 years, General Mills has been making food the world loves. We are a leading global manufacturer and marketer of branded',
+    'consumer foods with more than 100 brands in 100 countries across six continents. In addition to our consolidated operations, we have',
+    '50 percent interests in two strategic joint ventures that manufacture and market food products sold in approximately 120 countries.',
+    'We sell our products to grocery stores, mass merchandisers, membership stores and other customers who resell them to consumers.',
+    'Our customers buy our branded products and we earn revenue from the sale of products and services to these business customers.'];
+  const selected = selectBusinessPassages(`<h1>Item 1. Business</h1>${lines.map(line => `<div>${line}</div>`).join('')}<h2>Item 1A. Risk Factors</h2>`);
+  expect(selected[0].text).toBe(lines.slice(0, 3).join(' '));
+  expect(selected[0].role).toBe('overview');
 });

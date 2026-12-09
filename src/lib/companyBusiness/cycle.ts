@@ -1,5 +1,5 @@
 import type { BusinessEvidence, BusinessPort, BusinessSnapshot } from './types';
-import type { BusinessModel } from './model';
+import { draftIssueHints, type BusinessModel } from './model';
 import { evidenceHash, evidenceReasons, hash, validateDraft, validateReview, reviewFeedback } from './validation';
 export interface CycleResult { status: 'idle' | 'stale_worker' | 'held' | 'approval_pending' | 'unchanged'; symbol?: string; reason?: string }
 /** One bounded job. Checkpointing a draft before review avoids paying to regenerate it after a review outage. */
@@ -27,7 +27,10 @@ export async function runBusinessCycle(input: { owner: string; port: BusinessPor
     if (feedback && !feedback.identityMatches) throw new Error('business_identity_review_failed');
     if (feedback && (!Number.isSafeInteger(snapshot.repair?.attempts) || snapshot.repair!.attempts < 0 || snapshot.repair!.attempts >= 2)) throw new Error('business_repair_limit');
     if (!snapshot.draft || !validateDraft(snapshot.draft, evidence, now).draft || feedback) {
-      const result = validateDraft(await model.draft(base + ':draft', evidence, feedback ? { draft: snapshot.draft!, feedback } : undefined), evidence, now);
+      const repairInput = feedback ? { draft: snapshot.draft!, feedback } : undefined;
+      let result = validateDraft(await model.draft(base + ':draft', evidence, repairInput), evidence, now);
+      // One retry in the same cycle with the broken rules spelled out; otherwise the next cycle repeated the mistake.
+      if (!result.draft) result = validateDraft(await model.draft(base + ':draft-fix', evidence, repairInput, draftIssueHints(result.reasons, evidence)), evidence, now);
       if (!result.draft) throw new Error('business_draft_rejected:' + result.reasons.join(','));
       snapshot.draft = result.draft;
       snapshot.review = null;

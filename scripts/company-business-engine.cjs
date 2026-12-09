@@ -56,16 +56,16 @@ async function main(){const action=process.argv[2]??'status',symbol=process.argv
  }
  if(action==='run'){const result=await lib('worker').runBusinessWorker(symbol);fs.writeFileSync(path.join(out,'last-worker.json'),JSON.stringify({checkedAt:new Date().toISOString(),...result},null,2));console.log(JSON.stringify(result));return;}
  if(action==='verify'){
-  const migration=['20261101_company_business_engine.sql','20261101_company_business_improvement.sql'].map(f=>fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8')).join('\n');
+  const migration=['20261101_company_business_engine.sql','20261101_company_business_improvement.sql','20261209000100_company_business_ai_publication.sql'].map(f=>fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8')).join('\n');
   const expected=[...new Map([...migration.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\([\s\S]*? AS \$\$([\s\S]*?)\$\$;/g)].map(m=>[m[1],{name:m[1],hash:crypto.createHash('md5').update(m[2]).digest('hex')}])).values()];
-  if(expected.length!==7)throw new Error('Expected seven functions');
+  if(expected.length!==10)throw new Error('Expected ten functions');
   const actual=await query(`select p.proname as name,md5(p.prosrc) as hash,has_function_privilege('anon',p.oid,'EXECUTE') as anon,has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated,has_function_privilege('service_role',p.oid,'EXECUTE') as service from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in (${expected.map(r=>literal(r.name)).join(',')})`,true);
-  if(actual.length!==7||expected.some(e=>!actual.some(a=>a.name===e.name&&a.hash===e.hash&&!a.anon&&!a.authenticated&&a.service)))throw new Error('Production function or permissions mismatch');
+  if(actual.length!==10||expected.some(e=>!actual.some(a=>a.name===e.name&&a.hash===e.hash&&!a.anon&&!a.authenticated&&a.service)))throw new Error('Production function or permissions mismatch');
   const tables=await query("select c.relname,c.relrowsecurity,has_table_privilege('anon',c.oid,'SELECT') as anon,has_table_privilege('authenticated',c.oid,'SELECT') as authenticated from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='company_business_private' and c.relkind='r'",true);
   if(tables.length!==4||tables.some(t=>!t.relrowsecurity||t.anon||t.authenticated))throw new Error('Production table isolation mismatch');
   const result={checkedAt:new Date().toISOString(),functions:actual,tables};fs.writeFileSync(path.join(out,'production-schema-verified.json'),JSON.stringify(result,null,2));console.log(JSON.stringify({functions:actual.length,privateTables:tables.length,matched:true}));return;
  }
- if(action==='apply'){for(const f of ['20261101_company_business_engine.sql','20261101_company_business_improvement.sql'])await query(fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8'),true);}
+ if(action==='apply'){for(const f of ['20261101_company_business_engine.sql','20261101_company_business_improvement.sql','20261209000100_company_business_ai_publication.sql'])await query(fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8'),true);}
  else if(action==='seed'){const rows=lib('inventory').businessInventory();let inserted=0;for(let at=0;at<rows.length;at+=500){const r=await query(`select public.seed_company_business(${json(rows.slice(at,at+500))}) as n`,true);inserted+=r[0].n;}console.log(JSON.stringify({inserted,total:rows.length}));}
  else if(action==='job-limit'){
   const count=Number(symbol);if(!Number.isInteger(count)||count<1||count>20)throw new Error('Invalid job limit');

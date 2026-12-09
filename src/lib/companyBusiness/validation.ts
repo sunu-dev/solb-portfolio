@@ -12,13 +12,27 @@ export function evidenceHash(e: BusinessEvidence): string {
   // Re-observing the same document does not change the draft or trigger a paid generation.
   return hash([BUSINESS_POLICY, e.identity.symbol, e.identity.issuerId, e.documentId, e.url, e.publishedAt, e.contentHash ?? e.bodyHash, e.passages]);
 }
+const DAY_MS = 86400000;
+/** A published explanation is valid while its report is still the issuer's latest annual filing, confirmed at least
+ * this often (daily recheck job), and never past publishedAt + SOURCE_PERIOD_DAYS. Mirrored in SQL source_fresh(). */
+export const SOURCE_RECHECK_DAYS = 14, SOURCE_PERIOD_DAYS = 550;
+/** The database sets sourceCheckedAt with its own clock; tolerate small server clock differences. */
+const CHECK_CLOCK_SKEW_MS = 5 * 60000;
+export const lastSourceCheck = (e: BusinessEvidence): string => e.sourceCheckedAt ?? e.retrievedAt;
+export function businessValidUntil(e: BusinessEvidence): string {
+  return new Date(Math.min(date(lastSourceCheck(e)) + SOURCE_RECHECK_DAYS * DAY_MS, date(e.publishedAt) + SOURCE_PERIOD_DAYS * DAY_MS)).toISOString();
+}
 export function evidenceReasons(e: BusinessEvidence, now: string): string[] {
   const reasons: string[] = [], clock = date(now), identity = e?.identity;
   if (!identity || !/^[A-Z0-9^.=\-]{1,32}$/.test(identity.symbol) || !identity.name?.trim()) return ['invalid_identity'];
+  // The recheck re-confirms the issuer's ticker together with its latest filing, so identity shares the source check window.
+  const retrieved = date(e.retrievedAt), checked = e.sourceCheckedAt === undefined ? retrieved : date(e.sourceCheckedAt);
   if (!Number.isFinite(clock) || !Number.isFinite(date(identity.verifiedAt)) || date(identity.verifiedAt) > clock
-    || clock - date(identity.verifiedAt) > 8 * 86400000) reasons.push('identity_expired');
-  if (!Number.isFinite(date(e.publishedAt)) || date(e.publishedAt) > clock || clock - date(e.publishedAt) > 550 * 86400000) reasons.push('source_period_invalid');
-  if (!Number.isFinite(date(e.retrievedAt)) || date(e.retrievedAt) > clock || clock - date(e.retrievedAt) > 8 * 86400000) reasons.push('source_check_expired');
+    || clock - Math.max(date(identity.verifiedAt), Number.isFinite(checked) ? checked : -Infinity) > SOURCE_RECHECK_DAYS * DAY_MS) reasons.push('identity_expired');
+  if (!Number.isFinite(date(e.publishedAt)) || date(e.publishedAt) > clock || clock - date(e.publishedAt) > SOURCE_PERIOD_DAYS * DAY_MS) reasons.push('source_period_invalid');
+  if (!Number.isFinite(retrieved) || retrieved > clock || !Number.isFinite(checked) || checked < retrieved
+    || checked > clock + (e.sourceCheckedAt === undefined ? 0 : CHECK_CLOCK_SKEW_MS)
+    || clock - checked > SOURCE_RECHECK_DAYS * DAY_MS) reasons.push('source_check_expired');
   if (identity.provider === 'sec') {
     const prefix = `https://www.sec.gov/Archives/edgar/data/${Number(identity.issuerId)}/${e.documentId.replaceAll('-', '')}/`;
     if (identity.market !== 'US' || !/^\d{10}$/.test(identity.issuerId) || !/^\d{10}-\d{2}-\d{6}$/.test(e.documentId)
@@ -63,10 +77,12 @@ export function validateDraft(value: unknown, evidence: BusinessEvidence, now: s
   return { draft: reasons.length ? null : value as unknown as BusinessDraft, reasons };
 }
 export function validateReview(value: unknown, draft: BusinessDraft, evidence: BusinessEvidence): { review: BusinessReview | null; reasons: string[] } {
+  // Separate labels: an ordinary content rejection was reported as a binding failure (2026-12-09 sample: 20 of 21).
   if (!rec(value) || !exact(value, ['policy', 'draftHash', 'evidenceHash', 'checks', 'identityMatches', 'noUnsupportedClaims'])
     || value.policy !== BUSINESS_POLICY || value.draftHash !== hash(draft) || value.evidenceHash !== evidenceHash(evidence)
-    || value.identityMatches !== true || value.noUnsupportedClaims !== true || !Array.isArray(value.checks)
-    || value.checks.length !== BUSINESS_FIELDS.length) return { review: null, reasons: ['review_binding_or_identity_invalid'] };
+    || !Array.isArray(value.checks) || value.checks.length !== BUSINESS_FIELDS.length) return { review: null, reasons: ['review_binding_invalid'] };
+  if (value.identityMatches !== true) return { review: null, reasons: ['review_identity_mismatch'] };
+  if (value.noUnsupportedClaims !== true) return { review: null, reasons: ['review_unsupported_claims'] };
   const seen = new Set();
   for (const check of value.checks) {
     if (!rec(check) || !exact(check, ['field', 'supported', 'complete', 'beginnerFriendly', 'issue'])
@@ -93,11 +109,11 @@ export function reviewFeedback(value: unknown, draft: BusinessDraft, evidence: B
   }
   return value as unknown as BusinessReview;
 }
-/** The independent editorial approval is checked by the repository; model output cannot grant it. */
+/** The approval (editorial or bound AI review) is checked by the repository; model output alone cannot grant it. */
 export function publicProjection(e: BusinessEvidence, d: BusinessDraft, r: BusinessReview, now: string): BusinessPublicProfile {
   if (!validateDraft(d, e, now).draft || !validateReview(r, d, e).review) throw new Error('business_publication_rejected');
   return { policy: BUSINESS_POLICY, version: hash(d), symbol: e.identity.symbol, name: e.identity.name,
     summary: d.sections.summary.text, customers: d.sections.customers.text, revenue: d.sections.revenue.text, watch: d.sections.watch.text,
-    sources: [{ label: e.title, url: e.url, reviewedAt: e.retrievedAt.slice(0, 10) }], sourcePublishedAt: e.publishedAt,
-    checkedAt: e.retrievedAt, validUntil: new Date(Math.min(date(e.retrievedAt) + 8 * 86400000, date(e.publishedAt) + 550 * 86400000)).toISOString() };
+    sources: [{ label: e.title, url: e.url, reviewedAt: lastSourceCheck(e).slice(0, 10) }], sourcePublishedAt: e.publishedAt,
+    checkedAt: lastSourceCheck(e), validUntil: businessValidUntil(e) };
 }

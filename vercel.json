@@ -92,6 +92,10 @@
       "schedule": "20 0 * * *"
     },
     {
+      "path": "/api/cron/company-business-recheck",
+      "schedule": "40 15 * * *"
+    },
+    {
       "path": "/api/cron/assistant-quality-retention",
       "schedule": "15 19 * * *"
     }

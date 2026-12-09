@@ -10,6 +10,9 @@ export interface BusinessEvidence {
   publishedAt: string; retrievedAt: string; bodyHash: string;
   /** Full document with executable scripts removed; bodyHash retains the original bytes. */
   contentHash?: string;
+  /** Last confirmation that this report is still the issuer's latest annual filing (daily recheck or a check right
+   * before publication). Falls back to retrievedAt. Not part of evidenceHash, so refreshing it never changes a fingerprint. */
+  sourceCheckedAt?: string;
   passages: { id: string; text: string; hash: string; role?: 'overview' | 'detail' }[];
 }
 export interface CitedStatement { text: string; citations: { passageId: string; quote: string }[] }
@@ -32,6 +35,17 @@ export interface BusinessSnapshot {
   evidence: BusinessEvidence | null; draft: BusinessDraft | null; review: BusinessReview | null;
   repair?: { attempts: number; feedback: BusinessReview | null };
 }
+/** 2026-12-09 policy: automated engine checks + an independent AI strict review by a different agent than the drafter.
+ * Stored as its own kind; it is never recorded as a human editorial approval. */
+export const AI_REVIEW_POLICY_DATE = '2026-12-09';
+export interface BusinessAiReviewRecord {
+  kind: 'ai-review'; symbol: string; evidenceHash: string; draftHash: string;
+  /** Identifiers of the drafting and reviewing agents; they must differ. */
+  drafter: string; reviewer: string;
+  policyDate: typeof AI_REVIEW_POLICY_DATE;
+  engineChecks: { draft: true; review: true };
+}
+export type BusinessApprovalKind = 'editorial' | 'ai-review';
 export type BusinessState = 'queued' | 'collecting' | 'review_pending' | 'approval_pending' | 'published' | 'blocked';
 export interface BusinessJob {
   symbol: string; owner: string; fence: number; snapshot: BusinessSnapshot;

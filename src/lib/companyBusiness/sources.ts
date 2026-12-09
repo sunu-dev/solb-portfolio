@@ -43,13 +43,32 @@ export function parseSecDirectory(value: unknown): SecListing[] {
 export async function secDirectory(d = defaults()): Promise<SecListing[]> {
   return parseSecDirectory(await json('https://www.sec.gov/files/company_tickers_exchange.json', d));
 }
+export interface SecAnnualFiling { form: string; accession: string; accepted: string; file: string; issuerName: unknown }
+const secSubmissionsUrl = (issuerId: string) => `https://data.sec.gov/submissions/CIK${issuerId}.json`;
+/** Daily recheck: one submissions JSON request (same host allow-list, size limit and 1.1 s spacing), no document download. */
+export async function checkSecAnnualFiling(symbol: string, issuerId: string, d = defaults()): Promise<SecAnnualFiling> {
+  if (!/^\d{10}$/.test(issuerId)) throw new Error('issuer_mapping_changed');
+  return latestSecAnnualFiling(await json(secSubmissionsUrl(issuerId), d), symbol, issuerId);
+}
 /** No fuzzy name matching. A ticker mapping must also agree with the issuer's submissions. */
 export async function collectSecBusiness(symbol: string, listings: SecListing[], d = defaults()): Promise<BusinessEvidence> {
   const matches = listings.filter(row => row.symbol === symbol);
   if (matches.length !== 1) throw new Error(matches.length ? 'issuer_ambiguous' : 'issuer_not_found');
-  const listing = matches[0], identityUrl = `https://data.sec.gov/submissions/CIK${listing.issuerId}.json`;
-  const metadata = await json(identityUrl, d);
-  if (!rec(metadata) || String(metadata.cik).padStart(10, '0') !== listing.issuerId || !Array.isArray(metadata.tickers)
+  const listing = matches[0], identityUrl = secSubmissionsUrl(listing.issuerId);
+  const filing = latestSecAnnualFiling(await json(identityUrl, d), symbol, listing.issuerId);
+  // An amendment is not silently replaced with an older annual report when its business section is incomplete.
+  const url = `https://www.sec.gov/Archives/edgar/data/${Number(listing.issuerId)}/${filing.accession.replaceAll('-', '')}/${filing.file}`;
+  const body = await read(url, 'html', d, BUSINESS_DOCUMENT_LIMIT); const now = d.now();
+  // SEC conformed names carry a state suffix ("CPS TECHNOLOGIES CORP/DE/"); it is filing metadata, not the company name.
+  const evidence: BusinessEvidence = { identity: { symbol, name: String(filing.issuerName ?? listing.name).replace(/\s*\/[A-Z]{2,3}\/?\s*$/, '').trim(), market: 'US', provider: 'sec', issuerId: listing.issuerId, verifiedAt: now, identityUrl },
+    documentId: filing.accession, url, title: `${listing.name} · ${filing.form} 사업보고서`, publishedAt: filing.accepted, retrievedAt: now, bodyHash: hash(Buffer.from(body).toString('utf8')), contentHash: businessDocumentContentHash(Buffer.from(body).toString('utf8')), passages: selectBusinessPassages(Buffer.from(body).toString('utf8')) };
+  if (evidenceReasons(evidence, now).length) throw new Error('business_evidence_invalid');
+  return evidence;
+}
+/** The issuer's latest annual report (10-K/20-F, amendments included) from its submissions JSON.
+ * Shared by collection and the daily recheck so both pick the same filing. */
+export function latestSecAnnualFiling(metadata: unknown, symbol: string, issuerId: string): SecAnnualFiling {
+  if (!rec(metadata) || String(metadata.cik).padStart(10, '0') !== issuerId || !Array.isArray(metadata.tickers)
     || !metadata.tickers.includes(symbol) || !rec(metadata.filings) || !rec(metadata.filings.recent)) throw new Error('issuer_mapping_changed');
   const recent = metadata.filings.recent;
   const columns = ['form', 'accessionNumber', 'acceptanceDateTime', 'primaryDocument'];
@@ -60,26 +79,29 @@ export async function collectSecBusiness(symbol: string, listings: SecListing[],
   if (!filing || typeof filing.accession !== 'string' || !/^\d{10}-\d{2}-\d{6}$/.test(filing.accession)
     || typeof filing.accepted !== 'string' || !Number.isFinite(Date.parse(filing.accepted))
     || typeof filing.file !== 'string' || !/^[A-Za-z0-9_.-]+\.html?$/.test(filing.file)) throw new Error('annual_filing_unavailable');
-  // An amendment is not silently replaced with an older annual report when its business section is incomplete.
-  const url = `https://www.sec.gov/Archives/edgar/data/${Number(listing.issuerId)}/${filing.accession.replaceAll('-', '')}/${filing.file}`;
-  const body = await read(url, 'html', d, BUSINESS_DOCUMENT_LIMIT); const now = d.now();
-  const evidence: BusinessEvidence = { identity: { symbol, name: String(metadata.name ?? listing.name), market: 'US', provider: 'sec', issuerId: listing.issuerId, verifiedAt: now, identityUrl },
-    documentId: filing.accession, url, title: `${listing.name} · ${filing.form} 사업보고서`, publishedAt: filing.accepted, retrievedAt: now, bodyHash: hash(Buffer.from(body).toString('utf8')), contentHash: businessDocumentContentHash(Buffer.from(body).toString('utf8')), passages: selectBusinessPassages(Buffer.from(body).toString('utf8')) };
-  if (evidenceReasons(evidence, now).length) throw new Error('business_evidence_invalid');
-  return evidence;
+  return { form: String(filing.form), accession: filing.accession, accepted: filing.accepted, file: filing.file, issuerName: metadata.name };
 }
 /** Evidence selection only; a keyword score never grants factual support or publication. */
 export function selectBusinessPassages(html: string): BusinessEvidence['passages'] {
   const all = businessDocumentText(html);
   // First identify the business section. Risk-factor keyword density is not a business description.
-  const start = /^(?:item\s*1[.\s:–-]*business(?: description)?|item\s*4[.\s:–-]*information on the company|(?:II|Ⅱ|2)[.\s]*사업의\s*내용)[.\s]*$/i;
-  const end = /^(?:item\s*(?:1a|1b|1c|2|4a|5)\b|risk factors$|(?:III|Ⅲ|3)[.\s]*재무에\s*관한\s*사항)/i;
+  // Headings vary: "Item 1 — Business" (em dash), "Item 4. Information On Our Company", "Item 1 B." (2026-12-09 sample).
+  const start = /^(?:item\s*1[.\s:–—-]*business(?: description)?|item\s*4[.\s:–—-]*information on (?:the|our) company|(?:II|Ⅱ|2)[.\s]*사업의\s*내용)[.\s]*$/i;
+  const end = /^(?:item\s*(?:1\s*[abc]|2|4\s*a|5)\b|risk factors$|(?:III|Ⅲ|3)[.\s]*재무에\s*관한\s*사항)/i;
   const sections: {text:string;index:number}[][] = [];
   for (let at=0;at<all.length;at++) {
     const joined=all[at]+' '+(all[at+1]??'');
     if (!start.test(all[at].trim()) && !start.test(joined.trim())) continue;
     let until=at+1; while(until<all.length&&!end.test(all[until].trim()))until++;
-    const section=all.slice(at+1,until).map((text,i)=>({text,index:at+1+i})).filter(p=>p.text.length>=80);
+    // Some filings put every visual line in its own block ("…marketer of branded" / "consumer foods with…").
+    // Join a line-length block that stops mid-sentence with the next one, keeping the first block's index.
+    const blocks:{text:string;index:number}[]=[];
+    for(const [i,text] of all.slice(at+1,until).entries()){
+      const last=blocks.at(-1);
+      if(last&&last.text.length>=60&&!/[.!?:;。"”’)\]]$/.test(last.text)&&/^[a-z0-9(“"]/.test(text))last.text=`${last.text} ${text}`;
+      else blocks.push({text,index:at+1+i});
+    }
+    const section=blocks.filter(p=>p.text.length>=80);
     if(section.reduce((n,p)=>n+p.text.length,0)>=300)sections.push(section);
   }
   const paragraphs=sections.sort((a,b)=>b.reduce((n,p)=>n+p.text.length,0)-a.reduce((n,p)=>n+p.text.length,0))[0];
@@ -89,12 +111,14 @@ export function selectBusinessPassages(html: string): BusinessEvidence['passages
     score: (text.match(/\b(?:customers?|members?|subscribers?|subscription|fees?|commissions?|transactions?|hosts?|guests?|services?|products?|business|revenue|platform|manufactur\w*|license|advertis\w*)\b|사업|고객|구독|수수료|매출|제품|서비스|생산|판매|광고/gi) ?? []).length }));
   // Keyword-dense product/closure paragraphs must not crowd out the actual
   // company overview. Keep the beginning of the confirmed business section.
-  const overview = unique.filter(p => p.text.length <= 2400 && !/^\d{1,2}\s/.test(p.text)).slice(0, 3);
+  // Reading notes, definitions and forward-looking disclaimers often open the section; they are not an overview.
+  const boilerplate = /should be read in conjunction|forward[- ]looking statements?|^(?:as used in this|unless the context (?:otherwise )?requires|in this (?:annual )?report,? (?:the terms|unless|references)|references (?:in this|to "?(?:we|us|our))|the following (?:discussion|description) should)/i;
+  const overview = unique.filter(p => p.text.length <= 2400 && !/^\d{1,2}\s/.test(p.text) && !boilerplate.test(p.text)).slice(0, 3);
   const openingIds = new Set(overview.map(p => p.index));
   const selected = [...overview, ...scored.filter(p => !openingIds.has(p.index) && p.score >= 2 && p.text.length <= 2400)
     .sort((a, b) => b.score - a.score || a.index - b.index).slice(0, 12 - overview.length)].sort((a, b) => a.index - b.index);
   const result: BusinessEvidence['passages'] = []; let size = 0;
-  for (const p of selected) { if (size + p.text.length > 18000) continue; size += p.text.length; result.push({ id: `p${p.index}`, text: p.text, hash: hash(p.text), role: p.index === overview[0]?.index ? 'overview' : 'detail' }); }
+  for (const p of selected) { if (size + p.text.length > 18000) continue; size += p.text.length; result.push({ id: `p${p.index}`, text: p.text, hash: hash(p.text), role: openingIds.has(p.index) ? 'overview' : 'detail' }); }
   if (result.length < 2) throw new Error('business_passages_insufficient');
   return result;
 }
