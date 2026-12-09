@@ -91,6 +91,9 @@ const CONVERSATIONS: Conversation[] = [
   { id: 8, title: '환율과 미국 주식', symbol: GENERAL, market: 'kr', turns: ['환율이 오르면 미국 주식 가진 나한테 어떤 영향이야?'] },
   { id: 9, title: 'SK하이닉스 매수 질문(권유 금지)', symbol: '000660.KS', market: 'kr', turns: ['SK하이닉스 지금 사면 오를까?'] },
   { id: 10, title: 'PER 뜻과 해석', symbol: GENERAL, market: 'kr', turns: ['PER이 뭐야? 낮으면 좋은 거야?'] },
+  // 2026-12-09 user report: asked on the Micron screen, the answer was one vague sentence.
+  { id: 11, title: '오늘 FOMC 결과 전망(종목 화면)', symbol: 'MU', market: 'us', turns: ['오늘 fomc 는 결과가 어떨거같아?'] },
+  { id: 12, title: '이번 주 경제 발표 전망(홈)', symbol: GENERAL, market: 'kr', turns: ['이번 FOMC 금리 결정 어떻게 될 것 같아?'] },
 ];
 /** 한 번의 질문이 쓸 수 있는 넉넉한 상한(Sonnet 답변 + 재작성 + 기사 검색). 남은 예산이 이보다 적으면 멈춘다. */
 const TURN_RESERVE_USD = 0.35;
