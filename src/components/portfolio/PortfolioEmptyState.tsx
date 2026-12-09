@@ -31,7 +31,7 @@ export default function PortfolioEmptyState({ title, suggestions, onSearch, onSt
       {onReport && <PortfolioTools />}
     </header>
     {onReport && <span className={styles.marketContext}>{greeting.context}</span>}
-    <button type="button" className={`${appUI.secondaryButton} ${styles.search}`} aria-label="종목 검색하기" onClick={onSearch}><Search size={20} strokeWidth={1.8} aria-hidden="true" /><span>어떤 종목을 찾으세요?</span><span className={styles.searchHint}>회사명 · 종목 코드</span></button>
+    <button type="button" className={`${appUI.secondaryButton} ${styles.search}`} onClick={onSearch}><Search size={20} strokeWidth={1.8} aria-hidden="true" /><span>어떤 종목을 찾으세요?</span><span className={styles.searchHint}>회사명 · 종목 코드</span></button>
     <aside className={styles.start} aria-label="내 투자 화면 시작하기">
       <span className={styles.startLabel}>내 종목 시작하기</span>
       <h2>{onReport ? <>보유한 종목부터{/* keep-br: tagline */}<br />한곳에 모아보세요</> : title}</h2>
@@ -52,10 +52,12 @@ export default function PortfolioEmptyState({ title, suggestions, onSearch, onSt
     </aside>
     <div className={styles.explore}>
       <div className={styles.sectionTitle}><h2>기업 둘러보기</h2><span>하는 일부터 알아봐요</span></div>
-      <ul>{suggestions.map(stock => <li key={stock.symbol}><button type="button" aria-label={`${stock.label} 살펴보기`} onClick={() => onStock(stock.symbol)}>
+      <ul>{suggestions.map(stock => <li key={stock.symbol}><button type="button" onClick={() => onStock(stock.symbol)}>
         <CompanyMark symbol={stock.symbol} />
         <span className={styles.company}>{stock.label}<small>{stock.description}</small></span>
         <span className={styles.symbol}>{stock.symbol.replace('.KS', '')}</span>
+        {/* Visible text first, then the action (WCAG 2.5.3 label in name). */}
+        <span className="sr-only"> 살펴보기</span>
         <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
       </button></li>)}</ul>
     </div>

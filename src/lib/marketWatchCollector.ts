@@ -148,9 +148,9 @@ async function readQuote(target: WatchTarget, now: number, request: Request): Pr
   const chart = daily.chart?.result?.[0];
   if (chart?.meta?.symbol && chart.meta.symbol !== target.symbol) throw new Error('Quote symbol mismatch');
   let candidate = chart ? quoteWatchEvent(target, chart, now) : null;
-  // FX daily charts can have a null preceding bar. Intraday metadata supplies an
-  // explicit previous close; never skip that bar or use the three-month start.
-  if (!candidate && target.kind === 'fx') {
+  // Daily charts can have a null preceding bar (FX, and 코스닥 on 2026-12-08). Intraday metadata supplies
+  // an explicit previous close; never skip that bar or use the three-month start.
+  if (!candidate && chart) {
     const intraday = await (await read(`${url}?range=1d&interval=5m`, request)).json() as { chart?: { result?: WatchChart[] } };
     const current = intraday.chart?.result?.[0];
     if (current?.meta?.symbol === target.symbol && typeof current.meta.previousClose === 'number'

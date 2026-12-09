@@ -661,4 +661,4 @@ it('sends holding, other-buyer, scheduled-date, since and streak questions, and 
     }
     expect(h.fetch).toHaveBeenCalledTimes(sent.length);
   } finally { vi.useRealTimers(); }
-});
+}, 30_000); // ~2s alone; exceeded 5s once during a loaded full run (2026-12-09)

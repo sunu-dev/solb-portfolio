@@ -1,6 +1,6 @@
 import { after, NextResponse } from 'next/server';
 import { boundedFetch } from '@/lib/boundedFetch';
-import { buildYahooQuote, isMacroQuoteSymbol, type YahooQuote } from '@/utils/yahooQuote';
+import { buildYahooQuote, isMacroQuoteSymbol, withIntradayPreviousClose, type YahooQuote } from '@/utils/yahooQuote';
 import { defineRoute, POLICIES } from '@/lib/apiRoute';
 import { logServerApi } from '@/lib/serverLogger';
 import {
@@ -42,7 +42,8 @@ async function fetchFromYahoo(symbol: string): Promise<YahooQuote | null> {
     const result = data?.chart?.result?.[0];
     if (!result) return null;
 
-    return buildYahooQuote(result, isMacroQuoteSymbol(symbol));
+    return await withIntradayPreviousClose(yahooSymbol, result, buildYahooQuote(result, isMacroQuoteSymbol(symbol)),
+      url => boundedFetch(url, 2500, response => response.json(), { headers: { 'User-Agent': YAHOO_UA } }));
   } catch { return null; }
 }
 

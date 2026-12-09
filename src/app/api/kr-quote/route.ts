@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { normalizeSearchText } from '@/config/stockSearchAliases';
 import { getStockCatalog } from '@/lib/stockCatalog';
 import { createStockSearchIndex, searchStockIndex } from '@/lib/stockSearchIndex';
-import { buildYahooQuote, isMacroQuoteSymbol } from '@/utils/yahooQuote';
+import { buildYahooQuote, isMacroQuoteSymbol, withIntradayPreviousClose } from '@/utils/yahooQuote';
 import { KOREAN_UNIVERSE_DEDUPED } from '@/config/koreanUniverse';
 import { getYahooSymbolCandidates } from '@/utils/stockCurrency';
 
@@ -107,7 +107,11 @@ export async function GET(req: NextRequest) {
       if (!result) continue;
 
       const meta = result.meta;
-      const quote = buildYahooQuote(result, isMacroQuoteSymbol(yahooSymbol));
+      const quote = await withIntradayPreviousClose(yahooSymbol, result, buildYahooQuote(result, isMacroQuoteSymbol(yahooSymbol)),
+        async chartUrl => (await fetch(chartUrl, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+          signal: AbortSignal.timeout(8000),
+        })).json());
       if (!quote) continue;
       const stockName = KR_NAME_BY_SYMBOL[yahooSymbol]
         || meta.longName

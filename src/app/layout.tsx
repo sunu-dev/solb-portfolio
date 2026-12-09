@@ -2,18 +2,11 @@ import type { Metadata } from 'next';
 import Script from 'next/script';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
+// Pretendard ships inside the app CSS so first paint no longer waits on a second origin (2026-12-09).
+import '@/fonts/pretendard/pretendard-dynamic-subset.css';
 import './globals.css';
 import localFont from 'next/font/local';
 import { cn } from "@/lib/utils";
-
-const joobiWordmark = localFont({
-  src: '../../public/fonts/brand/joobi-single-day-regular.ttf',
-  weight: '400',
-  variable: '--font-wordmark',
-  display: 'swap',
-  fallback: ['Pretendard', 'sans-serif'],
-  adjustFontFallback: false,
-});
 
 // Page titles: a subset of Sunflower Bold holding only title glyphs (scripts/subset-title-font.mjs).
 const joobiTitle = localFont({
@@ -50,7 +43,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko" suppressHydrationWarning className={cn("h-full antialiased", "font-sans", joobiWordmark.variable, joobiTitle.variable)} style={{ colorScheme: 'light' }}>
+    <html lang="ko" suppressHydrationWarning className={cn("h-full antialiased", "font-sans", joobiTitle.variable)} style={{ colorScheme: 'light' }}>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <link rel="manifest" href="/manifest.json" />

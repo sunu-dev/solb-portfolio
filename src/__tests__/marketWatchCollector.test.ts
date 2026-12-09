@@ -102,6 +102,18 @@ describe('scheduled market source collection', () => {
     expect(result.coverage.find(item => item.id === 'quotes')?.available).toBe(WATCH_TARGETS.length);
     expect(result.candidates.find(item => item.measure?.symbol === 'KRW=X')?.measure?.change).toBe(0.45);
   });
+  it('recovers an index comparison the same way when its daily bar lost the previous close', async () => {
+    const base = request(feed());
+    const source = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('%5EKQ11')) return Response.json({ chart: { result: [url.includes('interval=5m')
+        ? { meta: { symbol: '^KQ11', regularMarketPrice: 725.13, previousClose: 729.53, regularMarketTime: now / 1000 } }
+        : { meta: { symbol: '^KQ11', regularMarketPrice: 725.13, regularMarketTime: now / 1000 }, indicators: { quote: [{ close: [707.27, null, 725.13] }] } }] } });
+      return base(input);
+    });
+    const result = await collectMarketWatch('market', now, source);
+    expect(result.coverage.find(item => item.id === 'quotes')?.available).toBe(WATCH_TARGETS.length);
+  });
   it.each(['missing-close', 'wrong-symbol', 'future'])('keeps invalid FX fallback unavailable: %s', failure => {
     const base = request(feed());
     const source = vi.fn(async (input: RequestInfo | URL) => {

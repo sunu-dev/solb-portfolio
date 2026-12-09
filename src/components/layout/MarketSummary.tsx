@@ -128,7 +128,6 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
           key={`${item.label}-${idx}`}
           type="button"
           aria-haspopup="dialog"
-          aria-label={`${TICKER_EXPLANATIONS[item.label]?.title ?? item.label} 설명 보기`}
           onClick={event => openExplanation(item, event.currentTarget)}
           style={{
             display: 'flex', alignItems: 'center', gap: '5px',
@@ -147,7 +146,9 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
             </span>
           )}
           {item.cp == null && <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>전일 대비 미확인</span>}
-          <span style={{ fontSize: '11px', color: 'var(--border, #E5E8EB)', margin: '0 4px' }}>|</span>
+          {/* The name starts with the visible text (WCAG 2.5.3), then says what the button opens. */}
+          <span className="sr-only">{tickerExplanationHint(item.label)}</span>
+          <span aria-hidden="true" style={{ fontSize: '11px', color: 'var(--border, #E5E8EB)', margin: '0 4px' }}>|</span>
         </button>
       ))}
       {activeItem && TICKER_EXPLANATIONS[activeItem.label] && createPortal(
@@ -326,6 +327,12 @@ function MarketPopover({ market, ms, now, onClose }: { market: MarketKey; ms: Re
       )}
     </div>
   );
+}
+
+/** Screen-reader tail: the full index name when the label is an abbreviation, then the action. */
+export function tickerExplanationHint(label: string): string {
+  const title = TICKER_EXPLANATIONS[label]?.title;
+  return title && title !== label ? `, ${title} 설명 보기` : ', 설명 보기';
 }
 
 const TICKER_LABELS = ['S&P 500', 'NASDAQ', '다우존스', '코스피', '코스닥', 'WTI', 'VIX', 'USD/KRW'];

@@ -340,11 +340,12 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
                 background: 'var(--surface, white)', textAlign: 'left', boxSizing: 'border-box',
               }}
             >
-              <button type="button" data-search-symbol={item.symbol} onClick={() => openAnalysis(item.symbol)} aria-label={`${getDisplayName(item)} 살펴보기`} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, flex: 1, background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}>
+              <button type="button" data-search-symbol={item.symbol} onClick={() => openAnalysis(item.symbol)} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, flex: 1, background: 'none', border: 0, textAlign: 'left', cursor: 'pointer' }}>
                 <Clock style={{ width: 14, height: 14, color: 'var(--text-tertiary, #B0B8C1)', flexShrink: 0 }} />
                 <div>
                   <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary, #191F28)' }}>{getDisplayName(item)}</span>
                   <span style={{ fontSize: 12, color: 'var(--text-secondary)', marginLeft: 8 }}>{item.symbol}</span>
+                  <span className="sr-only"> 살펴보기</span>
                 </div>
               </button>
               <button type="button" aria-label={`${getDisplayName(item)} 최근 검색에서 삭제`}
@@ -375,7 +376,7 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
                 textAlign: 'left', boxSizing: 'border-box', transition: 'background 0.15s',
               }}
             >
-              <button type="button" data-search-symbol={item.symbol} aria-label={`${getDisplayName(item)} 살펴보기`} onClick={() => openAnalysis(item.symbol)} style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, minHeight: 44, flex: 1, border: 0, background: 'none', textAlign: 'left', cursor: 'pointer' }}>
+              <button type="button" data-search-symbol={item.symbol} onClick={() => openAnalysis(item.symbol)} style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, minHeight: 44, flex: 1, border: 0, background: 'none', textAlign: 'left', cursor: 'pointer' }}>
                 <div style={{
                   width: 32, height: 32, borderRadius: '50%',
                   background: 'var(--bg-subtle, #F2F4F6)',
@@ -421,12 +422,13 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: 12, color: '#8B95A1', marginTop: 2, fontVariantNumeric: 'tabular-nums', letterSpacing: 0.2, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-tertiary, #667085)', marginTop: 2, fontVariantNumeric: 'tabular-nums', letterSpacing: 0.2, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {item.symbol}
                     {item.isNewListing && (
                       <span style={{ fontSize: 10, color: '#FF9500', marginLeft: 6, fontFamily: 'system-ui' }}>· 데이터 제한</span>
                     )}
                   </div>
+                  <span className="sr-only"> 살펴보기</span>
                 </div>
               </button>
               <button

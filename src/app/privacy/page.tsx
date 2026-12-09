@@ -10,7 +10,7 @@ export default function PrivacyPage() {
     <div style={{ maxWidth: 700, margin: '0 auto', padding: '48px 24px', fontFamily: 'var(--font-ui)', background: 'var(--bg, #fff)', minHeight: '100vh' }}>
       <h1 className={appUI.pageTitle} style={{ marginBottom: 8 }}>개인정보처리방침</h1>
       <p style={{ fontSize: 13, color: 'var(--text-tertiary, #8B95A1)', marginBottom: 4 }}>시행일: {PRIVACY_EFFECTIVE_DATE} ({PRIVACY_VERSION})</p>
-      <p style={{ fontSize: 12, color: 'var(--text-tertiary, #8B95A1)', marginBottom: 24 }}>본 서비스는 현재 <strong style={{ color: '#3182F6' }}>베타 단계</strong>로, 무료로 제공됩니다.</p>
+      <p style={{ fontSize: 12, color: 'var(--text-tertiary, #8B95A1)', marginBottom: 24 }}>본 서비스는 현재 <strong style={{ color: 'var(--text-link, #1B64DA)' }}>베타 단계</strong>로, 무료로 제공됩니다.</p>
 
       <Section title="1. 개인정보처리방침의 목적">
         주비(이하 &quot;서비스&quot;)는 개인정보보호법에 따라 이용자의 개인정보를 보호하고, 이와 관련한 고충을 신속하게 처리하기 위해 다음과 같은 처리방침을 두고 있습니다.
