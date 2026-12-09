@@ -119,7 +119,7 @@ function EmailMorningBriefToggle() {
   );
 }
 
-export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
+export default function SettingsPanel({ isLoggedIn, initiallyOpen = false }: { isLoggedIn: boolean; initiallyOpen?: boolean }) {
   const {
     autoRefresh, setAutoRefresh,
     refreshInterval, setRefreshInterval,
@@ -133,7 +133,7 @@ export default function SettingsPanel({ isLoggedIn }: { isLoggedIn: boolean }) {
   const [pushLoading, setPushLoading] = useState(false);
   const [pushError, setPushError] = useState('');
 
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(initiallyOpen);
   const panelRef = useRef<HTMLDivElement>(null);
   useModalViewport(isOpen, panelRef);
   useFocusTrap(isOpen, panelRef, () => setIsOpen(false));

@@ -15,7 +15,6 @@ import { Edit3, Trash2 } from 'lucide-react';
 import ProDemandOffer from '@/components/pro/ProDemandOffer';
 import { logApiCall } from '@/lib/apiLogger';
 import { logFeatureFirstUse } from '@/lib/tourTelemetry';
-import PortfolioTreemap from './PortfolioTreemap';
 import PortfolioEmptyState from './PortfolioEmptyState';
 import HomeLearningEntry from './HomeLearningEntry';
 import BuyReasonRecall from './BuyReasonRecall';
@@ -49,6 +48,8 @@ import { SAMPLE_PORTFOLIO_STOCKS } from '@/lib/guestDemo';
 // ThrowbackCard·TradePatternMirror)은 AI 인사이트 탭으로 이관(IA P1-b/P2). ChapterShelf만 잔류.
 import { archiveChapters } from '@/utils/chapterArchive';
 const OcrImportModal = dynamic(() => import('./OcrImportModal'));
+// Only drawn when there are holdings, below the fold; loads with them (2026-12-09).
+const PortfolioTreemap = dynamic(() => import('./PortfolioTreemap'));
 const MonthlyWrapped = dynamic(() => import('./MonthlyWrapped'));
 const HomeEditSheet = dynamic(() => import('./HomeEditSheet'));
 // ConversationalTimeline은 AI 인사이트 탭에 유지 (내러티브 카테고리)

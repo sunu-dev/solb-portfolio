@@ -22,7 +22,8 @@ import MobileNav from '@/components/layout/MobileNav';
 import EconomicCalendar from '@/components/economy/EconomicCalendar';
 import BriefingDialog from '@/components/portfolio/BriefingDialog';
 import PortfolioSection from '@/components/portfolio/PortfolioSection';
-import SettingsPanel from '@/components/common/SettingsPanel';
+import LazySettingsPanel from '@/components/common/LazySettingsPanel';
+import { useAlertPrefsAccountSync } from '@/hooks/useAlertPrefsAccountSync';
 // ToastAlert removed — alerts now shown in sidebar notification center
 import CoachMark from '@/components/onboarding/CoachMark';
 import TourChapterSheet from '@/components/onboarding/TourChapterSheet';
@@ -163,6 +164,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
 
   // PWA push notifications
   useNotification();
+  useAlertPrefsAccountSync(!!user);
 
   useEffect(() => {
     let initialized = false;
@@ -321,7 +323,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
       {!analysisSymbol && !showOnboarding && <JoobiAssistantLauncher />}
       {analysisSymbol && <AnalysisPanel key={user?.id??'guest'} owner={user?.id??'guest'} />}
       {editingCat !== '' && <EditStockModal />}
-      <SettingsPanel isLoggedIn={!!user} />
+      <LazySettingsPanel isLoggedIn={!!user} />
 
       {/* Auth overlays */}
       {showLogin && <LoginModal

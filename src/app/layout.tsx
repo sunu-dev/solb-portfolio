@@ -77,10 +77,7 @@ export default function RootLayout({
         {children}
         <Analytics />
         <SpeedInsights />
-        <Script
-          src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js"
-          strategy="afterInteractive"
-        />
+        {/* Kakao SDK loads only where a 카카오톡 share button appears (src/lib/kakaoSdk.ts). */}
         {process.env.NODE_ENV === 'production' ? (
           <Script id="sw-register" strategy="afterInteractive">{`
             if ('serviceWorker' in navigator) {

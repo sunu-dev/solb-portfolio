@@ -5,6 +5,7 @@ import appUI from '../ui/AppUI.module.css';
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Copy, Check, Users } from 'lucide-react';
+import { loadKakaoSdk } from '@/lib/kakaoSdk';
 
 interface InviteData {
   code: string;
@@ -24,17 +25,7 @@ export default function InviteSection() {
   const [loggedIn, setLoggedIn] = useState(false);
 
   // 카카오 SDK 초기화
-  useEffect(() => {
-    const init = () => {
-      const key = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
-      if (window.Kakao && key && !window.Kakao.isInitialized()) {
-        window.Kakao.init(key);
-      }
-    };
-    if (window.Kakao) { init(); return; }
-    const timer = setInterval(() => { if (window.Kakao) { init(); clearInterval(timer); } }, 500);
-    return () => clearInterval(timer);
-  }, []);
+  useEffect(() => { void loadKakaoSdk(); }, []);
 
   useEffect(() => {
     (async () => {

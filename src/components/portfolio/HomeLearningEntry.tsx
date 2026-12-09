@@ -3,8 +3,13 @@
 import { useRef, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import Image from 'next/image';
-import ContextExploration from '@/components/explore/ContextExploration';
-import { explorationTopic, type ExplorationId } from '@/lib/contextExploration';
+import dynamic from 'next/dynamic';
+import type { ExplorationId } from '@/lib/contextExploration';
+
+// The explanation (and its ~120KB gzip exploration library) loads when a story is opened, not with the home page (2026-12-09).
+const ContextExploration = dynamic(() => import('@/components/explore/ContextExploration'), {
+  loading: () => <p role="status">이야기를 불러오고 있어요…</p>,
+});
 import styles from './HomeLearningEntry.module.css';
 
 const SUBJECTS = [
@@ -36,7 +41,6 @@ export default function HomeLearningEntry() {
         type="button"
         className={subject.id === 'currency' ? styles.featured : undefined}
         ref={button => { triggers.current[subject.id] = button; }}
-        aria-label={explorationTopic(subject.id).title}
         onClick={() => {
           setSelected(subject.id);
           requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true }));

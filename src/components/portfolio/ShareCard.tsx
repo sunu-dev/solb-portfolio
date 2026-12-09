@@ -4,6 +4,7 @@ import { useState, useEffect, type CSSProperties } from 'react';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import JoobiLockup from '@/components/brand/JoobiLockup';
 import { buildPortfolioShareSummary } from '@/lib/portfolioShare';
+import { loadKakaoSdk } from '@/lib/kakaoSdk';
 
 const APP_URL = 'https://joobi.kr';
 const buttonStyle: CSSProperties = { flex: '1 1 80px', minHeight: 44, padding: '10px 8px', borderRadius: 12, fontSize: 13, fontWeight: 600, border: 'none', cursor: 'pointer' };
@@ -20,19 +21,9 @@ export default function ShareCard() {
 
   useEffect(() => {
     if (!isOpen) return;
-    const initKakao = () => {
-      const key = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
-      if (window.Kakao && key && !window.Kakao.isInitialized()) window.Kakao.init(key);
-      if (window.Kakao?.isInitialized()) { setKakaoReady(true); return true; }
-      return false;
-    };
-    if (initKakao()) return;
-    let attempts = 0;
-    const timer = setInterval(() => {
-      attempts += 1;
-      if (initKakao() || attempts >= 20) clearInterval(timer);
-    }, 500);
-    return () => clearInterval(timer);
+    let active = true;
+    void loadKakaoSdk().then(kakao => { if (active && kakao) setKakaoReady(true); });
+    return () => { active = false; };
   }, [isOpen]);
 
   useEffect(() => {

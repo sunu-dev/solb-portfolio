@@ -3,7 +3,6 @@
 import { useArrivalMessage } from '@/hooks/useArrivalMessage';
 import Image from 'next/image';
 import { ArrowRight, ChevronRight, Search } from 'lucide-react';
-import { explorationCompany } from '@/lib/contextExploration';
 import CompanyMark from '../common/CompanyMark';
 import appUI from '../ui/AppUI.module.css';
 import styles from './PortfolioEmptyState.module.css';
@@ -11,7 +10,8 @@ import PortfolioTools from './PortfolioTools';
 
 type Props = {
   title: string;
-  suggestions: readonly { symbol: string; label: string; description?: string }[];
+  // A short business line per company; looking it up from the exploration library pulled ~120KB into the home page (2026-12-09).
+  suggestions: readonly { symbol: string; label: string; description: string }[];
   onSearch: () => void;
   onStock: (symbol: string) => void;
   onSample: () => void;
@@ -54,7 +54,7 @@ export default function PortfolioEmptyState({ title, suggestions, onSearch, onSt
       <div className={styles.sectionTitle}><h2>기업 둘러보기</h2><span>하는 일부터 알아봐요</span></div>
       <ul>{suggestions.map(stock => <li key={stock.symbol}><button type="button" aria-label={`${stock.label} 살펴보기`} onClick={() => onStock(stock.symbol)}>
         <CompanyMark symbol={stock.symbol} />
-        <span className={styles.company}>{stock.label}<small>{stock.description ?? explorationCompany(stock.symbol)?.business ?? stock.symbol}</small></span>
+        <span className={styles.company}>{stock.label}<small>{stock.description}</small></span>
         <span className={styles.symbol}>{stock.symbol.replace('.KS', '')}</span>
         <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
       </button></li>)}</ul>

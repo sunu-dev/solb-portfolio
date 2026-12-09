@@ -1,9 +1,26 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useEconomicEvents } from '@/hooks/useEconomicEvents';
 import { recentResults, unseenResults } from '@/lib/economicEvents';
-import MorningBriefing from './MorningBriefing';
+
+// The briefing (with economic explanations and the exploration library behind them) loads the first time the
+// dialog opens, not with every page (2026-12-09).
+const MorningBriefing = dynamic(() => import('./MorningBriefing'), {
+  loading: () => <p role="status" style={{ padding: 24 }}>오늘의 브리핑을 불러오고 있어요…</p>,
+});
+
+/** Focus the briefing title once the lazily loaded content has rendered it. */
+function focusTitleWhenReady(element: HTMLDialogElement) {
+  let tries = 0;
+  const tick = () => {
+    const title = element.querySelector<HTMLElement>('[data-briefing-title]');
+    if (title) { title.focus({ preventScroll: true }); return; }
+    if (element.open && ++tries < 180) requestAnimationFrame(tick);
+  };
+  tick();
+}
 import { isGuideId } from '@/lib/guideNotebook';
 import { canShowAutomaticPrompt } from '@/lib/automaticPrompt';
 
@@ -15,6 +32,7 @@ export default function BriefingDialog({ userId, signedInAt, ready }: {
   ready: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [opened, setOpened] = useState(false);
   const shown = useRef<string | null>(null);
   const { data } = useEconomicEvents();
   const checkedResults = useRef<string | null>(null);
@@ -23,8 +41,9 @@ export default function BriefingDialog({ userId, signedInAt, ready }: {
   const open = useCallback(() => {
     const element = dialog.current;
     if (!element || element.open) return false;
+    setOpened(true);
     element.showModal();
-    element.querySelector<HTMLElement>('[data-briefing-title]')?.focus({ preventScroll: true });
+    focusTitleWhenReady(element);
     return true;
   }, []);
   const openAutomatically = useCallback(() => canShowAutomaticPrompt() && open(), [open]);
@@ -82,7 +101,7 @@ export default function BriefingDialog({ userId, signedInAt, ready }: {
     <dialog ref={dialog} className="briefing-dialog" aria-label="오늘의 브리핑" onClose={markSeen}
       onClick={event => { if (event.target === dialog.current) close(); }}>
       <div>
-        <MorningBriefing onClose={close} />
+        {opened && <MorningBriefing onClose={close} />}
       </div>
     </dialog>
   );

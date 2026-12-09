@@ -7,6 +7,7 @@ import type { Alert } from '@/utils/alertsEngine';
 import { snoozeAlert, getSnoozeLabel, type SnoozeDuration } from '@/utils/alertSnooze';
 import { getAlertExplanation } from '@/utils/alertGlossary';
 import { DISCLAIMER_SHORT } from '@/utils/alertCompliance';
+import { loadKakaoSdk } from '@/lib/kakaoSdk';
 
 interface Style {
   icon: string;
@@ -56,16 +57,9 @@ export default function AlertCard({ alert, onDismiss, onSnooze, onAnalyze, compa
 
   // 카카오 SDK 준비 상태
   useEffect(() => {
-    const check = () => {
-      const key = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
-      if (window.Kakao && key) {
-        if (!window.Kakao.isInitialized()) window.Kakao.init(key);
-        setKakaoReady(true);
-      }
-    };
-    if (window.Kakao) { check(); return; }
-    const t = setInterval(() => { if (window.Kakao) { check(); clearInterval(t); } }, 500);
-    return () => clearInterval(t);
+    let active = true;
+    void loadKakaoSdk().then(kakao => { if (active && kakao) setKakaoReady(true); });
+    return () => { active = false; };
   }, []);
 
   const handleShare = async () => {
