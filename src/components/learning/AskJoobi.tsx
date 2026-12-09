@@ -27,6 +27,7 @@ import { savePendingQuestion, takePendingQuestion } from '@/lib/joobiPendingQues
 import { assistantUnsupportedPeriodReply } from '@/lib/assistantPeriod';
 import { isAssistantSessionReference } from '@/lib/assistantSession';
 import ConversationHistory, { ConversationSaveStatus } from './ConversationHistory';
+import { assistantFollowUpStyleText } from '@/lib/assistantFollowUp';
 
 function ConversationOptions({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
@@ -295,10 +296,12 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     if (!replyLocally(text)) void sendQuestion(true, text, null);
   };
   const quotaEmpty = owner !== 'guest' && quota.remaining === 0;
+  // Don't offer the rewrite the reader just used again (예를 들어 → 예를 들어).
+  const justUsedStyle = lastAnswered ? assistantFollowUpStyleText(lastAnswered.question) : null;
   const followUpChoices = [...new Set([
     ...(answer?.followUps ?? []),
     ...(lastAnswered && (!answer?.local || answer.followUps?.length) ? ['더 쉽게 설명해 줘', '예를 들어 설명해 줘'] : []),
-  ])];
+  ])].filter(text => !justUsedStyle || assistantFollowUpStyleText(text) !== justUsedStyle);
   const [nextQuestion, ...otherQuestions] = followUpChoices;
   const followUpButton = (text: string) => <button key={text} type="button" className={chat.suggestion}
     disabled={!!question.trim()} aria-describedby={`${id}-followup-hint`} onClick={() => chooseFollowUp(text)}>

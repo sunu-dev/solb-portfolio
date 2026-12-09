@@ -30,12 +30,15 @@ const entries = [...symbols].map(symbol => {
 });
 export function mentionedAssistantStocks(text: string) {
   const compact = text.replace(/\s+/g, '').toLowerCase();
-  const tickers = new Set([...text.matchAll(/(?:\$|\b(?:NASDAQ|NYSE)\s*:\s*)?\b[A-Z][A-Z0-9.-]{0,10}\b|\b\d{6}(?:\.K[SQ])?\b/g)].map(match => {
-    const token = match[0], symbol = token.replace(/^\$|^(?:NASDAQ|NYSE)\s*:\s*/, '');
-    return commonWords.has(symbol) && token === symbol ? '' : symbol;
-  }));
   const named = entries.flatMap(entry => entry.patterns.flatMap(({ needle, pattern }) => compact.includes(needle)
     ? [...text.matchAll(new RegExp(pattern.source, 'gi'))].map(match => ({ symbol: entry.symbol, start: match.index, end: match.index + match[0].length })) : []));
+  // "SK" inside "SK하이닉스" is part of a company name, not the US ticker SK (2026-12-09 quality run).
+  const insideOtherName = (symbol: string, start: number, end: number) => named.some(hit => hit.symbol !== symbol && hit.start <= start && hit.end >= end && hit.end - hit.start > end - start);
+  const tickers = new Set([...text.matchAll(/(?:\$|\b(?:NASDAQ|NYSE)\s*:\s*)?\b[A-Z][A-Z0-9.-]{0,10}\b|\b\d{6}(?:\.K[SQ])?\b/g)].map(match => {
+    const token = match[0], symbol = token.replace(/^\$|^(?:NASDAQ|NYSE)\s*:\s*/, '');
+    if (insideOtherName(symbol, match.index, match.index + token.length)) return '';
+    return commonWords.has(symbol) && token === symbol ? '' : symbol;
+  }));
   const namedSymbols = new Set(named.filter(hit => !named.some(other => other.symbol !== hit.symbol
     && other.start <= hit.start && other.end >= hit.end && other.end - other.start > hit.end - hit.start)).map(hit => hit.symbol));
   return entries.filter(entry => tickers.has(entry.symbol) || (/\.K[SQ]$/.test(entry.symbol) && tickers.has(entry.symbol.slice(0, 6))) || namedSymbols.has(entry.symbol))

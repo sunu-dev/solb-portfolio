@@ -713,7 +713,9 @@ newsAnalysis는 뉴스가 있으면 headline(제목 그대로)과 impact(사건�
       if (userQuestion && assistantSectorOutlook(userQuestion) && !assistantEvidence?.evidence.some(source => source.kind === 'article' || source.kind === 'publication')) {
         return assistantUnsourcedCauseIssue(report, { asksWhy: false });
       }
-      if (newsEngineEnabled() && userQuestion && assistantNeedsArticles(userQuestion)) {
+      // The news contract governs "why did it move" answers. A buy/sell question is answered by the decision
+      // prompt, whose 판단 기준 list would otherwise be rejected here as homework (2026-12-09: "TQQQ 사도 될까?" 502).
+      if (newsEngineEnabled() && explainsMove && userQuestion && assistantNeedsArticles(userQuestion)) {
         const issue = newsAnswerIssue(report, assistantEvidence);
         if (issue) return issue;
       }

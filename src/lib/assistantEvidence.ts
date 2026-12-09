@@ -279,6 +279,14 @@ const sourceMarker = /([ \t]*)(\[[APNMDFR]\d+(?:\s*[,·]\s*[APNMDFR]\d+)*\]|\([A
 const undatedSourceAside = /(^|[.!?。]\s+|\n+)\[?([APNMDFR]\d+)\]?(?:은|는)\s*(?:날짜|게시일|발행일)(?:가|이)?\s*없는\s*(?:공식\s*)?(?:회사|기업|제품)\s*소개(?:\s*자료)?(?:라서?|이므로)\s*(?:사업|기업|제품)\s*설명에만\s*(?:써요|사용해요|참고해요|썼어요|사용했어요|참고했어요)\.(?=\s|$)/g;
 
 /** Public source links retain their IDs; visible prose uses a grammatical source name when the ID was the subject. */
+/** "HBM이 뭐야?" needs no "자료에 회사별 매출이 없어서 말할 수 없어요". Keep such notes only when the reader asked about a move or its cause. */
+const ASKS_ABOUT_MOVE = /왜|이유|원인|올랐|올라|내렸|내려|떨어|빠졌|하락|상승|움직|급등|급락|뉴스|소식|사도|살까|사면|팔까|팔아/;
+const UNASKED_DATA_NOTE = /(?:^|(?<=[.!?。]\s*)|(?<=\n))[^.!?。\n]*(?:자료|근거)(?:에는|에|로는)[^.!?。\n]*(?:없어서|없으므로|(?:담겨\s*있지|들어\s*있지|제공되지|포함되지)\s*않아서)[^.!?。\n]*(?:말할|말씀드릴|확인할|알\s*수)\s*(?:수\s*)?없어요[.!?。]?/g;
+export function withoutUnaskedDataNote(text: string, question: string) {
+  if (ASKS_ABOUT_MOVE.test(question)) return text;
+  const cleaned = text.replace(UNASKED_DATA_NOTE, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return cleaned.length >= 20 ? cleaned : text;
+}
 export function cleanAssistantAnswer(report: Record<string, unknown>, packet?: AssistantEvidencePacket, question?: string): Record<string, unknown> {
   const sources = new Map(packet?.evidence.map(e => [e.id, e]) ?? []);
   const clean = (value: unknown) => {
@@ -298,7 +306,7 @@ export function cleanAssistantAnswer(report: Record<string, unknown>, packet?: A
     }).replace(/\n{3,}/g, '\n\n').trim();
   };
   const currentStatus = clean(question && typeof report.currentStatus === 'string'
-    ? withoutQuestionHeading(report.currentStatus, question) : report.currentStatus);
+    ? withoutUnaskedDataNote(withoutQuestionHeading(report.currentStatus, question), question) : report.currentStatus);
   const advice = Array.isArray(report.keyAdvice) ? report.keyAdvice.map(clean) : report.keyAdvice;
   const insights = Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => ({ ...item, text: clean(item.text) })) : report.assistantInsights;
   const repeated = typeof currentStatus === 'string' ? repeatedAssistantDetails(currentStatus, sources) : undefined;
@@ -323,7 +331,9 @@ export function cleanAssistantAnswer(report: Record<string, unknown>, packet?: A
 /** Suggested questions must stay inside the available source capabilities. Filling a button never calls a model. */
 export function assistantFollowUps(suggestions: string[], packet?: AssistantEvidencePacket): string[] {
   const unsupported = /시간대|몇\s*시|정확한\s*(?:시간|시각)|다른\s*(?:대형\s*)?회사.*(?:움직|올랐|하락)|날짜.*알려주|과거.*(?:조회|찾아)/;
-  const usable = suggestions.filter(q => !unsupported.test(q));
+  // A suggestion is the reader's next question, not Joobi asking them back or questioning its own hedging (2026-12-09 quality run).
+  const notReaderQuestion = /(?:알고\s*싶(?:나요|으신가요|으세요|어요\?)|알려\s*드릴까요|궁금하(?:세요|신가요)|궁금해요\?)\??$|단정(?:하기)?\s*(?:어려운|못하는|할\s*수\s*없는)/;
+  const usable = suggestions.filter(q => !unsupported.test(q) && !notReaderQuestion.test(q.trim()));
   if (packet?.sectorOutlook && packet.industryFocus?.length === 1 && ['^KS11', '^GSPC'].includes(packet.symbol)
     && !packet.otherWindow && !packet.sessionUnavailable && (!packet.session || packet.period === '1d')
     && industryQuotes(packet)[0]?.price && sectorOutlookReporting(packet, packet.industryFocus).length) {

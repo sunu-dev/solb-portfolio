@@ -266,6 +266,16 @@ it('reports session lookup failure without implying the model rejected the quest
   expect(text(render().find(node => node.props.role === 'alert')!.props.children)).toContain('로그인 상태');
 });
 
+it('does not offer the rewrite the reader just asked for again', async () => {
+  fill('시험 질문'); submit();
+  await vi.waitFor(() => expect(h.accept).toHaveBeenCalledOnce());
+  fill('예를 들어 설명해 줘'); submit();
+  await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(2));
+  const labels = render().filter(node => node.type === 'button').map(node => text(node.props.children));
+  expect(labels).toContain('더 쉽게 설명해 줘');
+  expect(labels).not.toContain('예를 들어 설명해 줘');
+});
+
 it('shows the next question while available and keeps the answer readable when the allowance runs out', async () => {
  fill('시험 질문'); submit();
  await vi.waitFor(()=>expect(h.accept).toHaveBeenCalledOnce());
