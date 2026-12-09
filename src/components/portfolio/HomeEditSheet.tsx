@@ -141,7 +141,7 @@ export default function HomeEditSheet({ isOpen, onClose, onToggleWidget }: Props
   };
 
   return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} desktopVariant>
+    <BottomSheet isOpen={isOpen} onClose={onClose} desktopVariant ariaLabel="홈 화면 편집">
       <div style={{ padding: '2px 18px 12px' }}>
         {/* 헤더 */}
         <div className="edit-stagger stag-0" style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 20 }}>

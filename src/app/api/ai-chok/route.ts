@@ -16,6 +16,7 @@ import { attachAiResultMeta, type AiResultMeta } from '@/lib/aiResultMeta';
 import { analyzeMarketFlow, type MarketFlowResult } from '@/utils/marketFlow';
 import { hasCurrentAdultAiConsent } from '@/lib/aiAgeGate';
 import { checkInviteAdmission, inviteAdmissionDenied } from '@/lib/inviteAdmission';
+import { chokCurrentEvent, chokMarketContext } from '@/lib/chokRequestContext';
 
 // auth.getUser는 anon client로 (token 검증)
 // ai_chok_cache(RLS: service-only) / ai_chok_recommendations(INSERT policy 없음) 등 RLS-보호 테이블은
@@ -242,9 +243,10 @@ export async function POST(req: NextRequest) {
     forceRefresh = false,
     // 호환: intent 미지정 시 forceRefresh로 추정 — 신규 클라이언트는 intent 명시 권장
     intent = forceRefresh ? 'generate' : 'fetch',
-    macroContext,
-    currentEvent,
   } = body;
+  // Rebuilt from numbers / preset ids only: this result is shared with every user.
+  const macroContext = chokMarketContext(body.macroContext);
+  const currentEvent = chokCurrentEvent(body.currentEvent);
 
   // 캐시 키 — VIX bucket까지 포함해 macro regime 변동 시 자동 invalidate
   const vixBucketStr = vixBucket(macroContext || '');

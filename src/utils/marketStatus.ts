@@ -88,12 +88,22 @@ export function usSessionRows(now: Date): { rows: SessionRow[]; earlyClose: stri
   return { rows, earlyClose };
 }
 
+/**
+ * Short label for a closed market. '휴장' only on holidays and weekends; a normal weekday evening is
+ * '정규장 마감' (the old '정규장 종료·휴장' read like a holiday every evening, 2026-12-09 audit).
+ */
+export function closedMarketLabel(statusText: string): string {
+  if (/휴장|주말/.test(statusText)) return '휴장';
+  if (/확인 필요/.test(statusText)) return '일정 확인 필요';
+  return '정규장 마감';
+}
+
 export function getMarketStatus(now: Date = new Date()): DualMarketStatus {
   const kr = getKrMarketLabel(now);
   const us = getMarketLabel(getUsStatus(now));
   const convert = (label: { emoji: string; text: string; accent: 'live' | 'soon' | 'closed' }, nextEvent: string): MarketStatus => ({
     status: label.accent === 'live' ? 'open' : label.accent === 'soon' ? 'preparing' : 'closed',
-    labelSimple: label.accent === 'live' ? '정규장 진행' : label.accent === 'soon' ? '개장 전' : '정규장 종료·휴장',
+    labelSimple: label.accent === 'live' ? '정규장 진행' : label.accent === 'soon' ? '개장 전' : closedMarketLabel(label.text),
     color: label.accent === 'live' ? '#16A34A' : label.accent === 'soon' ? '#F59E0B' : '#8B95A1',
     dot: label.emoji,
     statusText: label.text,

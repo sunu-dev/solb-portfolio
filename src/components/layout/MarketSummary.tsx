@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useMemo, memo, useCallback } from 'react';
+import { useState, useRef, useEffect, useMemo, memo, useCallback, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import type { MacroEntry } from '@/config/constants';
@@ -211,15 +211,30 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
   );
 });
 
-function MarketPopover({ market, ms, now, onClose }: { market: MarketKey; ms: ReturnType<typeof getMarketStatus>; now: number; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
+/**
+ * The status popover closes on Esc (focus returns to its button), on a press outside the status area,
+ * and when focus moves elsewhere, e.g. a dialog opening on top of it (2026-12-09 audit).
+ * The toggle buttons sit inside `areaRef`, so pressing them toggles instead of closing and reopening.
+ */
+function MarketPopover({ id, market, ms, now, areaRef, onClose }: { id: string; market: MarketKey; ms: ReturnType<typeof getMarketStatus>; now: number; areaRef: RefObject<HTMLDivElement | null>; onClose: (returnFocus: boolean) => void }) {
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    const outside = (target: EventTarget | null) => !!areaRef.current && target instanceof Node && !areaRef.current.contains(target);
+    const onPointerDown = (event: PointerEvent) => { if (outside(event.target)) onClose(false); };
+    const onFocusIn = (event: FocusEvent) => { if (outside(event.target)) onClose(false); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      onClose(true);
     };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [onClose]);
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [areaRef, onClose]);
 
   const isKR = market === 'KR';
   const status = isKR ? ms.kr : ms.us;
@@ -235,9 +250,9 @@ function MarketPopover({ market, ms, now, onClose }: { market: MarketKey; ms: Re
   ] : us.rows;
 
   return (
-    <div ref={ref} style={{
+    <div id={id} style={{
       position: 'absolute', top: '100%', right: 0, marginTop: 8, zIndex: 1000,
-      background: 'white', borderRadius: 16, boxShadow: '0 8px 32px rgba(0,0,0,0.14)',
+      background: 'var(--surface, white)', borderRadius: 16, boxShadow: '0 8px 32px rgba(0,0,0,0.14)',
       border: '1px solid var(--border-light, #F2F4F6)', padding: '16px 20px', minWidth: 240,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
@@ -245,7 +260,8 @@ function MarketPopover({ market, ms, now, onClose }: { market: MarketKey; ms: Re
         <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary, #191F28)' }}>
           {isKR ? '한국 주식시장' : '미국 주식시장'}
         </span>
-        <span style={{ fontSize: 12, fontWeight: 600, color: status.color, marginLeft: 4 }}>
+        {/* The dot carries the status colour; green/amber/gray text was under 4.5:1. */}
+        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-body)', marginLeft: 4 }}>
           {status.labelSimple}
         </span>
       </div>
@@ -342,6 +358,14 @@ export default function MarketSummary() {
   const macroData = usePortfolioStore(state => state.macroData);
   const [activeMarket, setActiveMarket] = useState<MarketKey | null>(null);
   const marketStatusRef = useRef<HTMLDivElement>(null);
+  const statusButtons = useRef<Record<MarketKey, HTMLButtonElement | null>>({ KR: null, US: null });
+  const activeMarketRef = useRef(activeMarket);
+  useEffect(() => { activeMarketRef.current = activeMarket; }, [activeMarket]);
+  const closeMarketPopover = useCallback((returnFocus: boolean) => {
+    const current = activeMarketRef.current;
+    setActiveMarket(null);
+    if (returnFocus && current) statusButtons.current[current]?.focus({ preventScroll: true });
+  }, []);
 
   const sp = macroData['S&P 500'] as MacroEntry | undefined;
   const nasdaq = macroData['NASDAQ'] as MacroEntry | undefined;
@@ -470,6 +494,10 @@ export default function MarketSummary() {
         {/* Market Status (Right) */}
         <div ref={marketStatusRef} className="flex items-center gap-3 shrink-0 ml-auto" style={{ fontSize: '11px', fontWeight: 500, position: 'relative' }}>
           <button
+            type="button"
+            ref={node => { statusButtons.current.KR = node; }}
+            aria-expanded={activeMarket === 'KR'}
+            aria-controls={activeMarket === 'KR' ? 'market-status-popover' : undefined}
             onClick={() => setActiveMarket(activeMarket === 'KR' ? null : 'KR')}
             className="flex items-center gap-1.5 market-status-button"
             style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px', borderRadius: 6, transition: 'background 0.15s', ...(activeMarket === 'KR' ? { background: 'var(--bg-subtle, #F2F4F6)' } : {}) }}
@@ -482,6 +510,10 @@ export default function MarketSummary() {
           </button>
           <div style={{ width: '1px', height: '10px', background: 'var(--border-light, #F2F4F6)' }} />
           <button
+            type="button"
+            ref={node => { statusButtons.current.US = node; }}
+            aria-expanded={activeMarket === 'US'}
+            aria-controls={activeMarket === 'US' ? 'market-status-popover' : undefined}
             onClick={() => setActiveMarket(activeMarket === 'US' ? null : 'US')}
             className="flex items-center gap-1.5 market-status-button"
             style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px', borderRadius: 6, transition: 'background 0.15s', ...(activeMarket === 'US' ? { background: 'var(--bg-subtle, #F2F4F6)' } : {}) }}
@@ -496,7 +528,7 @@ export default function MarketSummary() {
             <span>15분 지연</span>
           </div>
           {activeMarket && (
-            <MarketPopover market={activeMarket} ms={ms} now={now} onClose={() => setActiveMarket(null)} />
+            <MarketPopover id="market-status-popover" market={activeMarket} ms={ms} now={now} areaRef={marketStatusRef} onClose={closeMarketPopover} />
           )}
         </div>
       </div>

@@ -49,7 +49,10 @@ function execute(q: Query): unknown {
       const row = userId ? store.waitlist.get(userId) : undefined;
       return { data: row ? { requested_at: row.requested_at, admitted_at: row.admitted_at } : null, error: null };
     }
-    return { data: [...store.waitlist].map(([user_id, row]) => ({ user_id, ...row })), error: null };
+    const waitingOnly = q.filters.some(([op, c, v]) => op === 'is' && c === 'admitted_at' && v === null);
+    const admittedOnly = q.filters.some(([op, c]) => op === 'not' && c === 'admitted_at');
+    return { data: [...store.waitlist].map(([user_id, row]) => ({ user_id, ...row }))
+      .filter(row => waitingOnly ? !row.admitted_at : admittedOnly ? !!row.admitted_at : true), error: null };
   }
   if (q.table === 'app_config') return { data: store.config, error: null };
   if (q.table === 'code_uses') return { count: store.signupUses, error: null };
@@ -76,6 +79,7 @@ function from(table: string) {
     eq: (column: string, v: unknown) => { q.filters.push(['eq', column, v]); return api; },
     in: (column: string, v: unknown) => { q.filters.push(['in', column, v]); return api; },
     is: (column: string, v: unknown) => { q.filters.push(['is', column, v]); return api; },
+    not: (column: string, _op: string, v: unknown) => { q.filters.push(['not', column, v]); return api; },
     order: () => api,
     limit: () => api,
     maybeSingle: () => { q.single = true; return api; },

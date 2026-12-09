@@ -18,6 +18,7 @@ import SectorIllustration, { hasSectorIllustration } from './SectorIllustration'
 import FundExploration, { type FundReadingState } from './FundExploration';
 import { fundProfile } from '@/lib/fundExploration';
 import { isDetailEtp, type DetailCompanyProfile } from '@/lib/companyBusinessProfile';
+import { eunNeun } from '@/utils/koreanJosa';
 
 type Step = { topic: ExplorationId } | { company: string } | { sector: SectorId } | { industry: string; industryCompany?: string };
 export interface ExplorationReadingState { trail: Step[]; expanded: boolean; catalogDismissed: boolean; fund?:FundReadingState }
@@ -50,7 +51,7 @@ export default function ContextExploration({ topics, context, industryOnly = fal
   const choices = topic?.related ?? (!step && originCompany && symbol && !compact && !industryOnly ? companyExploration(symbol) : step && 'company' in step ? sector && sector.id !== 'semiconductors' ? sectorQuestions(sector.id) : companyExploration(step.company) : sector ? sectorQuestions(sector.id) : topics);
   const companies = company ? [] : sector ? topic && sectorForTopic(topic.id) && topic.companies.length ? topic.companies : sector.companies : topic?.companies ?? [];
   const sectorIntro = !!sector && !topic && !company;
-  const title = topic?.title ?? (company ? `${company.name}는 어떤 역할을 하나요?` : sectorIntro && !compact ? !step && originCompany && !industryOnly ? `${originCompany.name}는 어떤 회사인가요?` : `${sector.name}, 어떤 회사부터 볼까요?` : '투자를 이해하는 기본 개념');
+  const title = topic?.title ?? (company ? `${company.name}${eunNeun(company.name)} 어떤 역할을 하나요?` : sectorIntro && !compact ? !step && originCompany && !industryOnly ? `${originCompany.name}${eunNeun(originCompany.name)} 어떤 회사인가요?` : `${sector.name}, 어떤 회사부터 볼까요?` : '투자를 이해하는 기본 개념');
   const navigate = (next: Step[]) => {
     if (next.length > trail.length) usageEvent('explore_step');
     setTrail(next);

@@ -41,8 +41,8 @@ export default function FeatureDirectory({ onNavigate }: Props) {
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return;
       event.preventDefault();
       event.stopPropagation();
-      window.dispatchEvent(new CustomEvent('open-search'));
       onNavigate();
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('open-search')));
     };
     window.addEventListener('keydown', handleSearchShortcut, true);
     return () => window.removeEventListener('keydown', handleSearchShortcut, true);
@@ -51,7 +51,9 @@ export default function FeatureDirectory({ onNavigate }: Props) {
   const ctx: MenuActionContext = { setCurrentSection, setCurrentTab, onNavigate };
   const favorites = resolveFavorites(menuFavorites);
   const isPinned = (id: string) => menuFavorites.includes(id);
-  const emit = (name: string) => { window.dispatchEvent(new CustomEvent(name)); onNavigate(); };
+  // Close first, then open: the menu's focus trap returns focus to the menu button, so the next panel
+  // (search, settings) returns there on Esc.
+  const emit = (name: string) => { onNavigate(); requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(name))); };
 
   const runItem = (item: MenuItem, viaFavorite: boolean) => {
     logApiCall(viaFavorite ? 'menu_nav_via_favorite' : 'menu_nav', undefined, { id: item.id });

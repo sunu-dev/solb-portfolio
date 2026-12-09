@@ -323,7 +323,7 @@ export default function Dashboard() {
                         {/* 3열 — 퍼센트 (right, 고정폭) */}
                         <span className="profit-percent tabular-nums" style={{
                           minWidth: 0, textAlign: 'right', whiteSpace: 'nowrap',
-                          color: accentColor, opacity: 0.85, fontWeight: isPrimary ? 700 : 600,
+                          color: accentColor, fontWeight: isPrimary ? 700 : 600,
                         }}><span>(</span><span>{isUp ? '+' : ''}{d.pct.toFixed(2)}%</span><span>)</span></span>
                       </div>
                     );
@@ -398,7 +398,8 @@ export default function Dashboard() {
               }}
             >
               <span style={{ fontSize: 14, flexShrink: 0 }}>{ALERT_ICON[top.type]}</span>
-              <span style={{ fontSize: 12, fontWeight: 600, color: accent, flexShrink: 0 }}>최근 알림</span>
+              {/* Label text stays neutral; the alert colour is carried by the icon, border and tint (purple text was 3.9:1). */}
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-body)', flexShrink: 0 }}>최근 알림</span>
               <span style={{
                 fontSize: 12, color: 'var(--text-primary, #191F28)',
                 flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -406,7 +407,7 @@ export default function Dashboard() {
                 {top.message}
               </span>
               {topAlerts.length > 1 && (
-                <span style={{ fontSize: 11, fontWeight: 600, color: accent, flexShrink: 0 }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', flexShrink: 0 }}>
                   +{topAlerts.length - 1}건 더
                 </span>
               )}

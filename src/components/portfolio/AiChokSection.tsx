@@ -9,6 +9,7 @@ import { getAvatarColor, STOCK_KR } from '@/config/constants';
 import { CHOK_KR_MAP } from '@/config/chokUniverse';
 import type { MacroEntry } from '@/config/constants';
 import { supabase } from '@/lib/supabase';
+import { aiChokGuestGate } from '@/lib/aiChokGuestGate';
 import { trackChokImpression, trackChokInView, trackChokInteraction } from '@/utils/telemetry/chokEvents';
 import { logTourEvent } from '@/lib/tourTelemetry';
 import AiResultMeta from '@/components/common/AiResultMeta';
@@ -281,12 +282,19 @@ export default function AiChokSection() {
       // 미인증 시 401 로그인 게이트를 반환한다. 이 헤더를 빠뜨리면 로그인한 유저도 '로그인하세요'가 뜬다(버그).
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
+      const guestGate = aiChokGuestGate(token);
+      if (guestGate) {
+        setError(guestGate.error);
+        setLimitReached(guestGate.limitReached);
+        setLoginForMore(guestGate.loginForMore);
+        return;
+      }
       const currentEvent = getAllEvents().find(e => e.id === currentEventId);
       const res = await fetch('/api/ai-chok', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           intent,

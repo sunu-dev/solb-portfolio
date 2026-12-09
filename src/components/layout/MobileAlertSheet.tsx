@@ -45,7 +45,7 @@ export default function MobileAlertSheet({ isOpen, onClose }: Props) {
 
   return (
     <>
-    <BottomSheet isOpen={isOpen} onClose={onClose} maxHeight="75vh">
+    <BottomSheet isOpen={isOpen} onClose={onClose} maxHeight="75vh" ariaLabel="주비 AI 알림">
       <div
         role="region"
         aria-live="polite"
@@ -72,18 +72,20 @@ export default function MobileAlertSheet({ isOpen, onClose }: Props) {
                   setUndoToast({ count });
                 }}
                 className="cursor-pointer"
-                style={{ fontSize: 12, color: 'var(--text-tertiary, #B0B8C1)', background: 'none', border: 'none', padding: '8px 12px', minHeight: 36 }}
+                style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', background: 'none', border: 'none', padding: '0 12px', minHeight: 44 }}
               >
                 전체 읽음
               </button>
             )}
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="알림 닫기"
             className="cursor-pointer"
-            style={{ background: 'none', border: 'none', padding: 8, color: 'var(--text-tertiary, #B0B8C1)' }}
+            style={{ display: 'grid', placeItems: 'center', width: 44, height: 44, flexShrink: 0, marginRight: -12, background: 'none', border: 'none', padding: 0, color: 'var(--text-secondary)' }}
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 

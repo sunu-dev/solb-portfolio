@@ -11,12 +11,13 @@ interface Props {
   children: ReactNode;
   maxHeight?: string;
   paddingBottom?: string;
-  ariaLabel?: string;
+  /** The sheet's accessible name — its visible title (e.g. '주비 AI 알림'), never a generic label. */
+  ariaLabel: string;
   /** lg+(데스크톱)에서 풀폭 바텀시트 대신 중앙 모달로 표현(토스/카카오 '전체' 데스크톱 패턴). */
   desktopVariant?: boolean;
 }
 
-export default function BottomSheet({ isOpen, onClose, children, maxHeight = '80vh', paddingBottom, ariaLabel = '상세 메뉴', desktopVariant = false }: Props) {
+export default function BottomSheet({ isOpen, onClose, children, maxHeight = '80vh', paddingBottom, ariaLabel, desktopVariant = false }: Props) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);

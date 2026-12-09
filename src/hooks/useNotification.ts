@@ -6,8 +6,22 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { supabase } from '@/lib/supabase';
 import { currentBrowserSubscription, disableBrowserPush, enableBrowserPush, resyncBrowserPush } from '@/lib/browserPush';
+import { isAlertAllowedByPrefs } from '@/utils/alertPrefs';
+import { alertsToNotify } from '@/utils/localNotifications';
 
-export function useNotification() {
+const NOTIFIED_KEY = 'solb_notified_alerts';
+function readNotified(): Set<string> {
+  try { const raw = sessionStorage.getItem(NOTIFIED_KEY); return new Set(raw ? JSON.parse(raw) as string[] : []); } catch { return new Set(); }
+}
+function saveNotified(ids: Set<string>) {
+  try { sessionStorage.setItem(NOTIFIED_KEY, JSON.stringify([...ids].slice(-200))); } catch { /* storage may be blocked */ }
+}
+
+/**
+ * showLocal: only the home instance shows OS notifications while the app is open.
+ * The settings panel uses this hook for permission/push controls and must not notify a second time.
+ */
+export function useNotification({ showLocal = true }: { showLocal?: boolean } = {}) {
   const { alerts, dismissedAlerts } = usePortfolioStore(useShallow(state => ({
     alerts: state.alerts,
     dismissedAlerts: state.dismissedAlerts,
@@ -78,13 +92,13 @@ export function useNotification() {
 
   // Show local notification for new urgent/risk alerts (앱 열려있을 때)
   useEffect(() => {
-    if (permission !== 'granted') return;
+    if (!showLocal || permission !== 'granted') return;
+    // Same tab session: a reload must not show the same alerts again.
+    if (!notifiedRef.current.size) notifiedRef.current = readNotified();
 
-    const newAlerts = alerts.filter(a =>
-      a.severity <= 2 &&
-      !dismissedAlerts.includes(a.id) &&
-      !notifiedRef.current.has(a.id)
-    );
+    // The settings' 알림 종류와 무음 시간 apply here too, as they do to server push (2026-12-09 audit).
+    const newAlerts = alertsToNotify(alerts, dismissedAlerts, notifiedRef.current, isAlertAllowedByPrefs);
+    if (!newAlerts.length) return;
 
     newAlerts.forEach(alert => {
       notifiedRef.current.add(alert.id);
@@ -106,7 +120,8 @@ export function useNotification() {
         }
       }
     });
-  }, [alerts, dismissedAlerts, permission]);
+    saveNotified(notifiedRef.current);
+  }, [alerts, dismissedAlerts, permission, showLocal]);
 
   return {
     requestPermission,

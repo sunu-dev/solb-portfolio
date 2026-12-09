@@ -46,15 +46,31 @@ export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
   const [showSearch, setShowSearch] = useState(false);
   const [searchOpened, setSearchOpened] = useState(false);
   const searchVisible = showSearch && !analysisSymbol;
-  const openSearch = () => { setSearchOpened(true); setShowSearch(true); };
   const searchRef = useRef<HTMLDivElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  // The control that opened search (e.g. '내 종목 등록하기'); Esc returns focus there, not to the header button.
+  const searchOpenerRef = useRef<HTMLElement | null>(null);
+  const rememberSearchOpener = () => {
+    const active = document.activeElement;
+    searchOpenerRef.current = active instanceof HTMLElement && active !== document.body && !searchRef.current?.contains(active) ? active : null;
+  };
+  const openSearch = () => { rememberSearchOpener(); setSearchOpened(true); setShowSearch(true); };
   useModalViewport(searchVisible, searchRef, { lockScroll: false });
   const closeSearch = () => {
-    if (searchRef.current?.contains(document.activeElement)) searchTriggerRef.current?.focus({ preventScroll: true });
+    if (searchRef.current?.contains(document.activeElement)) {
+      // Leave the input first: on phones a focused input hides the bottom bar (globals.css),
+      // and a hidden '더보기' button cannot take focus.
+      (document.activeElement as HTMLElement).blur();
+      const opener = searchOpenerRef.current;
+      (opener?.isConnected ? opener : searchTriggerRef.current)?.focus({ preventScroll: true });
+    }
+    searchOpenerRef.current = null;
     setShowSearch(false);
     setSearchOpened(false);
   };
+
+  const openSearchRef = useRef(openSearch);
+  useEffect(() => { openSearchRef.current = openSearch; });
 
   // Keyboard shortcut for search + open-search 이벤트 (온보딩에서 사용)
   useEffect(() => {
@@ -63,11 +79,10 @@ export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
         const active = document.activeElement;
         if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
         e.preventDefault();
-        setSearchOpened(true);
-        setShowSearch(true);
+        openSearchRef.current();
       }
     };
-    const openSearch = () => { setSearchOpened(true); setShowSearch(true); };
+    const openSearch = () => openSearchRef.current();
     window.addEventListener('keydown', handler);
     window.addEventListener('open-search', openSearch);
     return () => { window.removeEventListener('keydown', handler); window.removeEventListener('open-search', openSearch); };

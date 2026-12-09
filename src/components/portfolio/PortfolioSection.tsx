@@ -70,9 +70,10 @@ const TABS: { id: StockCategory; label: string }[] = [
 ];
 
 const CAT_BADGES: Record<string, { label: string; bgCls: string; textCls: string }> = {
-  investing: { label: '투자 중', bgCls: 'bg-[#F0F4FF]', textCls: 'text-[#3182F6]' },
-  watching: { label: '관심', bgCls: 'bg-[#F0FAF0]', textCls: 'text-[#20C997]' },
-  sold: { label: '매도 완료', bgCls: 'bg-[#F5F5F5]', textCls: 'text-[#8B95A1]' },
+  // Text tokens flip in dark mode and keep 4.5:1 on the tinted badges (the old #3182F6/#20C997 text was 3.4:1 or less).
+  investing: { label: '투자 중', bgCls: 'bg-[#F0F4FF]', textCls: 'text-[var(--text-link)]' },
+  watching: { label: '관심', bgCls: 'bg-[#F0FAF0]', textCls: 'text-[var(--text-body)]' },
+  sold: { label: '매도 완료', bgCls: 'bg-[#F5F5F5]', textCls: 'text-[var(--text-secondary)]' },
 };
 
 const SORT_OPTIONS: { key: 'name' | 'price' | 'change' | 'pnl' | 'goal'; label: string }[] = [
@@ -744,7 +745,7 @@ export default function PortfolioSection() {
                       padding: '6px 12px',
                       fontSize: 12,
                       fontWeight: isActive ? 600 : 400,
-                      color: isActive ? '#3182F6' : 'var(--text-tertiary, #8B95A1)',
+                      color: isActive ? 'var(--text-link)' : 'var(--text-tertiary, #8B95A1)',
                       background: isActive ? 'rgba(49,130,246,0.08)' : 'transparent',
                       border: `1px solid ${isActive ? 'rgba(49,130,246,0.2)' : 'var(--border-light, #E5E8EB)'}`,
                       borderRadius: 20,
@@ -865,7 +866,8 @@ export default function PortfolioSection() {
                                 borderRadius: '10px',
                                 whiteSpace: 'nowrap',
                                 background: badgeStyle.bg,
-                                color: badgeStyle.color,
+                                // The type colour stays in the dot and tint; light purple/teal text fell below 4.5:1.
+                                color: 'var(--text-body)',
                               }}
                             >
                               {badgeStyle.dot} {badgeText}
@@ -920,14 +922,14 @@ export default function PortfolioSection() {
                     const isUp = (periodPct ?? 0) >= 0;
                     return (
                       <div className="stock-period-return text-right">
-                        <div className={`text-[13px] font-semibold tabular-nums ${isUp ? 'text-[#EF4452]' : 'text-[#3182F6]'}`}>
+                        <div className={`text-[13px] font-semibold tabular-nums ${isUp ? 'text-[var(--color-gain)]' : 'text-[var(--color-loss)]'}`}>
                           {periodPct != null
                             ? `${isUp ? '▲' : '▼'} ${isUp ? '+' : ''}${periodPct.toFixed(2)}%`
                             : price ? <span style={{ color: 'var(--text-tertiary, #B0B8C1)', fontWeight: 400 }}>—</span> : '--'}
                         </div>
                         {/* 오늘만 절대값 표시 */}
                         {periodTab === '1d' && price > 0 && view.change && (
-                          <div className={`text-[11px] font-normal mt-0.5 tabular-nums ${isUp ? 'text-[#EF4452]' : 'text-[#3182F6]'}`}>
+                          <div className={`text-[11px] font-normal mt-0.5 tabular-nums ${isUp ? 'text-[var(--color-gain)]' : 'text-[var(--color-loss)]'}`}>
                             {`${change >= 0 ? '+' : '-'}${listMoney(view.change)}`}
                           </div>
                         )}
@@ -946,7 +948,7 @@ export default function PortfolioSection() {
                           style={{
                             fontSize: '14px',
                             fontWeight: 600,
-                            color: plGain ? '#EF4452' : '#3182F6',
+                            color: plGain ? 'var(--color-gain)' : 'var(--color-loss)',
                           }}
                         >
                           {`${plGain ? '+' : '-'}${listMoney({ value: Math.abs(view.pnl.value), unit: view.pnl.unit })}`}
@@ -957,7 +959,7 @@ export default function PortfolioSection() {
                             fontSize: '12px',
                             fontWeight: 400,
                             marginTop: '2px',
-                            color: plGain ? 'rgba(239,68,82,0.7)' : 'rgba(49,130,246,0.7)',
+                            color: plGain ? 'var(--color-gain)' : 'var(--color-loss)',
                           }}
                         >
                           ({plGain ? '+' : ''}{view.pnl.pct.toFixed(2)}%)
@@ -972,7 +974,7 @@ export default function PortfolioSection() {
                         {view.split && (
                           <div style={{ marginTop: 4, fontSize: 10, color: 'var(--text-tertiary, #B0B8C1)', lineHeight: 1.5 }}>
                             <div>주식 {view.split.stock >= 0 ? '+' : ''}{formatKrw(view.split.stock)}</div>
-                            <div style={{ color: view.split.fx >= 0 ? 'rgba(239,68,82,0.6)' : 'rgba(49,130,246,0.6)' }}>
+                            <div style={{ color: view.split.fx >= 0 ? 'var(--color-gain)' : 'var(--color-loss)' }}>
                               환율 {view.split.fx >= 0 ? '+' : ''}{formatKrw(view.split.fx)}
                             </div>
                           </div>
@@ -980,8 +982,8 @@ export default function PortfolioSection() {
                       </>
                     ) : (
                       <>
-                        <div className="text-[13px] font-semibold text-[#B0B8C1]">-</div>
-                        <div className="text-[11px] text-[#B0B8C1] mt-0.5">{view.pnlNote}</div>
+                        <div className="text-[13px] font-semibold text-[var(--text-tertiary)]">-</div>
+                        <div className="text-[11px] text-[var(--text-tertiary)] mt-0.5">{view.pnlNote}</div>
                       </>
                     )}
                   </div>
@@ -994,7 +996,7 @@ export default function PortfolioSection() {
                           // 목표 초과 달성: 바 없이 텍스트만 (● 마커로 데이터-잉크 비율 개선)
                           <>
                             <span aria-label="목표 달성" style={{ fontSize: '7px', color: '#6B48FF', lineHeight: 1 }}>●</span>
-                            <span className="tabular-nums" style={{ fontSize: '12px', color: '#6B48FF', whiteSpace: 'nowrap', fontWeight: 700 }}>
+                            <span className="tabular-nums" style={{ fontSize: '12px', color: 'var(--text-primary)', whiteSpace: 'nowrap', fontWeight: 700 }}>
                               {stockReturnPct.toFixed(1)}/{stock.targetReturn}%
                             </span>
                           </>
@@ -1018,19 +1020,19 @@ export default function PortfolioSection() {
                                 }}
                               />
                             </div>
-                            <span className="tabular-nums" style={{ fontSize: '12px', color: '#8B95A1', whiteSpace: 'nowrap' }}>
+                            <span className="tabular-nums" style={{ fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                               {stockReturnPct.toFixed(1)}/{stock.targetReturn}%
                             </span>
                           </>
                         )}
                       </div>
                     ) : (
-                      <span className="text-[11px] text-[#B0B8C1]">-</span>
+                      <span className="text-[11px] text-[var(--text-tertiary)]">-</span>
                     )}
                   </div>
 
                   {/* 비중% (와이드 전용, descriptive — 보유 비중 거울) */}
-                  <div className="text-right show-from-xl text-[12px] text-[#8B95A1] tabular-nums">
+                  <div className="text-right show-from-xl text-[12px] text-[var(--text-secondary)] tabular-nums">
                     {view.weightPct !== null ? `${view.weightPct.toFixed(1)}%` : '—'}
                   </div>
 

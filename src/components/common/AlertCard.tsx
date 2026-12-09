@@ -150,7 +150,7 @@ export default function AlertCard({ alert, onDismiss, onSnooze, onAnalyze, compa
         <button
           onClick={() => onDismiss(alert.id)}
           className="cursor-pointer"
-          aria-label="알림 닫기"
+          aria-label="이 알림 읽음 처리"
           style={{ background: 'none', border: 'none', padding: 6, color: 'var(--text-tertiary, #B0B8C1)', minWidth: 28, minHeight: 28, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >
           <X size={13} />
@@ -162,7 +162,8 @@ export default function AlertCard({ alert, onDismiss, onSnooze, onAnalyze, compa
         <div style={{ minHeight: 28, paddingRight: actionWidth + 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 11 }}>{style.icon}</span>
-            <span style={{ fontSize: 10, fontWeight: 600, color: style.color }}>{style.label}</span>
+            {/* The icon carries the type colour; the label text stays readable (coloured 10px text was under 4.5:1). */}
+            <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)' }}>{style.label}</span>
             {alert.symbol && alert.symbol !== 'PORTFOLIO' && (
               <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-tertiary, #B0B8C1)' }}>
                 {STOCK_KR[alert.symbol] || alert.symbol}
@@ -192,7 +193,7 @@ export default function AlertCard({ alert, onDismiss, onSnooze, onAnalyze, compa
             tabIndex={0}
             onKeyDown={e => { if (e.key === 'Enter') onAnalyze(alert.symbol); }}
             className="cursor-pointer"
-            style={{ fontSize: 11, fontWeight: 600, marginTop: 6, color: style.color }}
+            style={{ fontSize: 11, fontWeight: 600, marginTop: 6, color: 'var(--text-link)' }}
           >
             분석 보기 ›
           </div>

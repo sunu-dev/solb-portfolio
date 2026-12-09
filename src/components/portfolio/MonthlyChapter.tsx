@@ -289,7 +289,7 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
                 : w.status === 'active'
                 ? 'rgba(49,130,246,0.15)'
                 : 'var(--bg-subtle, #F2F4F6)',
-              color: w.status === 'done' ? 'var(--pill-active-fg, #FFFFFF)' : 'var(--text-tertiary, #B0B8C1)',
+              color: w.status === 'done' ? 'var(--pill-active-fg, #FFFFFF)' : w.status === 'active' ? 'var(--text-body)' : 'var(--text-tertiary, #B0B8C1)',
               fontSize: 9, fontWeight: 700, textAlign: 'center',
               letterSpacing: 0.4,
             }}
@@ -323,11 +323,11 @@ export default function MonthlyChapter({ onOpenWrapped, onOpenPreviousChapter }:
       {onOpenWrapped && (
         <div style={{
           marginTop: 10,
-          fontSize: 10,
-          color: 'var(--text-tertiary, #B0B8C1)',
+          fontSize: 11,
+          // Full-strength text: the old 0.6 opacity on 10px text measured 2.35:1 (2026-12-09 audit).
+          color: hovered ? 'var(--text-primary)' : 'var(--text-secondary)',
           textAlign: 'right',
-          opacity: hovered ? 1 : 0.6,
-          transition: 'opacity 0.18s',
+          transition: 'color 0.18s',
         }}>
           전체 회고 보기 →
         </div>

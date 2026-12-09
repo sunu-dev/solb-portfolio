@@ -89,6 +89,9 @@ export function useAuth() {
           console.log('[useAuth] 로그아웃 감지 — 로컬 데이터 정리');
           clearUserStorage();
           usePortfolioStore.getState().resetPortfolio();
+          // Signed out without this tab's signOut() (another tab, expired session): stop this browser's
+          // push for the old account too. Unsubscribing makes the push service drop the server row (410).
+          void releaseBrowserPushOnSignOut(null).catch(() => {});
         }
 
         // 동의 저장은 AgeEligibilityGate가 조회보다 먼저 수행한다.
@@ -175,7 +178,9 @@ export function useAuth() {
     // supabase.auth.signOut()이 실패해도(네트워크·토큰만료 등) 로컬은 반드시 정리.
     // 정리 누락 시 user=null인데 store 잔존하는 race가 발생함.
     try {
-      const { error } = await supabase.auth.signOut();
+      // 'local': sign out this browser only. The default 'global' revoked every device's session,
+      // and those devices kept the push subscription for an account no longer signed in there (2026-12-09 audit).
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
       if (error) console.warn('[useAuth] signOut returned an error');
     } catch (e) {
       console.warn('[useAuth] supabase signOut error — 로컬 정리는 계속 진행:', e);

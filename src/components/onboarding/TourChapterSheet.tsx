@@ -40,8 +40,8 @@ export default function TourChapterSheet() {
   };
 
   return (
-    <BottomSheet isOpen={open} onClose={() => setOpen(false)} desktopVariant>
-      <div style={{ padding: '4px 4px 8px' }}>
+    <BottomSheet isOpen={open} onClose={() => setOpen(false)} desktopVariant ariaLabel="둘러보기">
+      <div style={{ padding: '2px 18px 12px' }}>
         <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 4 }}>
           🧭 둘러보기
         </div>

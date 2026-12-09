@@ -1,5 +1,6 @@
 import { CHOK_SECTOR_MAP, sectorLabel } from '@/config/chokUniverse';
 import type { EnrichedStockData } from '@/utils/chokDataEnricher';
+import { gwaWa } from '@/utils/koreanJosa';
 
 export interface SectorFlowStat {
   sector: string;
@@ -133,7 +134,7 @@ export function analyzeMarketFlow(
         : '시장 전체는 방향이 엇갈린 가운데';
     summary = rotationDetected
       ? `${marketText} ${withSubjectParticle(weakest.label)} 상대적으로 약하고 ${withSubjectParticle(strongest.label)} 강해 섹터 간 순환 신호가 나타났어요.`
-      : `${marketText} ${strongest.label}와 ${weakest.label} 사이의 상대 강도 차이를 확인할 수 있어요. 아직 뚜렷한 순환으로 단정할 정도는 아니에요.`;
+      : `${marketText} ${strongest.label}${gwaWa(strongest.label)} ${weakest.label} 사이의 상대 강도 차이를 확인할 수 있어요. 아직 뚜렷한 순환으로 단정할 정도는 아니에요.`;
   }
 
   const evidence: string[] = [];

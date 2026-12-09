@@ -13,6 +13,7 @@ import styles from "./StockLearning.module.css";
 import ReadingText from "@/components/common/ReadingText";
 import LearningText from "./LearningText";
 import type { StockContextPacket } from '@/lib/stockContextPacket';
+import { eunNeun } from '@/utils/koreanJosa';
 
 export type { LearningReadingState } from "@/lib/learningNavigation";
 
@@ -97,7 +98,7 @@ function LearningReader({ name, owner, tags, onChart, onNews, onNotes, initialLe
     </>}
     {instrument === 'fund' ? <>
       {embedded && <h3 id={`${id}-title`}>상품 구조와 이어서 보기</h3>}
-      <button type="button" onClick={onCompany}>{name}은 무엇을 추종하고 수익은 어떻게 생기나요? <ArrowRight size={14} /></button>
+      <button type="button" onClick={onCompany}>{name}{eunNeun(name)} 무엇을 추종하고 수익은 어떻게 생기나요? <ArrowRight size={14} /></button>
       {onReturn && <button type="button" className={styles.back} onClick={onReturn}>← {returnLabel}</button>}
     </> : <>
       {!embedded && !lesson && <div className={styles.recommendations}>

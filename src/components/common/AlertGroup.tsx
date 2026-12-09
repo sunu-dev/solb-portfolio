@@ -131,7 +131,8 @@ function GroupedCard({
             </span>
             <span style={{
               fontSize: 10, fontWeight: 700, padding: '1px 7px', borderRadius: 10,
-              background: color, color: '#fff',
+              // Neutral text on a subtle fill, type colour as the outline: white on orange/teal/purple was 2-4:1.
+              background: 'var(--bg-subtle)', color: 'var(--text-body)', boxShadow: `inset 0 0 0 1px ${color}`,
             }}>
               {alerts.length}개
             </span>

@@ -65,6 +65,23 @@ export interface MenuActionContext {
   onNavigate: () => void;
 }
 
+/**
+ * After switching to a holdings tab (관심 종목), bring the tab row into view. With no stocks at all the
+ * tab row is hidden (empty-state home), so open stock search instead — the menu item must do something
+ * visible (2026-12-09 audit: it looked dead at 390px).
+ */
+function revealStockTabs() {
+  const tabs = document.querySelector<HTMLElement>('.portfolio-category-tabs');
+  if (!tabs || !tabs.checkVisibility()) {
+    window.dispatchEvent(new CustomEvent('open-search'));
+    return;
+  }
+  tabs.scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    block: 'center',
+  });
+}
+
 /** 화면 비종속 트리거만 실행 — 데드 메뉴 방지 원칙. */
 export function runMenuAction(action: MenuAction, ctx: MenuActionContext): void {
   switch (action.kind) {
@@ -72,10 +89,13 @@ export function runMenuAction(action: MenuAction, ctx: MenuActionContext): void 
       ctx.setCurrentSection(action.section);
       if (action.tab) ctx.setCurrentTab(action.tab);
       ctx.onNavigate();
+      if (action.tab) requestAnimationFrame(revealStockTabs);
       break;
     case 'event':
-      window.dispatchEvent(new CustomEvent(action.event));
+      // Close the menu first so its focus trap hands focus back to the menu button; a dialog opened
+      // afterwards (e.g. 경제 일정, 오늘의 브리핑) then returns focus there on Esc instead of the page top.
       ctx.onNavigate();
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(action.event)));
       break;
     case 'href':
       ctx.onNavigate();

@@ -5,10 +5,12 @@ import { publicWatchEvent } from '@/lib/marketWatch';
 import { readOfficialPolicies } from '@/lib/marketCause/officialPublication';
 import { readCompanyExplanations } from '@/lib/marketCause/companyPublication';
 import { attachCompanyExplanations } from '@/lib/marketCause/explanationEngine';
+import { withDeadline } from '@/lib/withDeadline';
 
 export const GET = defineRoute({ name: '/api/market-watch', auth: 'public', handler: async () => {
   try {
-    const [feed, officialPolicies, companies] = await Promise.all([readMarketWatch(), readOfficialPolicies(), readCompanyExplanations()]);
+    // Every read is bounded: one hung read must not hold the request (p99 17s, one 67-minute hang on 2026-12-08).
+    const [feed, officialPolicies, companies] = await withDeadline(Promise.all([readMarketWatch(), readOfficialPolicies(), readCompanyExplanations()]), 20_000);
     return NextResponse.json({ ...feed, events: feed.events.map(publicWatchEvent), briefs: attachCompanyExplanations(feed.briefs ?? [], companies.cards), officialPolicies }, { headers: { 'Cache-Control': feed.runs.length
       ? 'public, s-maxage=30, stale-while-revalidate=60' : 'no-store' } });
   } catch {

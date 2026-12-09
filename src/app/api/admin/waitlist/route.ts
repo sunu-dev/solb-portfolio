@@ -36,16 +36,20 @@ export const GET = defineRoute({
     const db = getServiceClient();
     const unavailable = () => NextResponse.json({ error: '가입 대기 목록을 불러오지 못했어요.' }, { status: 503, headers });
     if (!db) return unavailable();
-    const [rows, config, seats] = await Promise.all([
-      db.from('signup_waitlist')
-        .select('user_id, requested_at, admitted_at, notified_at, notify_result')
-        .order('requested_at', { ascending: true })
-        .limit(500),
+    // Waiting and admitted rows are read separately: one 500-row window over both hid new
+    // applicants once 500 people had ever applied (2026-12-09 audit).
+    const columns = 'user_id, requested_at, admitted_at, notified_at, notify_result';
+    const [waitingRows, admittedRows, config, seats] = await Promise.all([
+      db.from('signup_waitlist').select(columns).is('admitted_at', null)
+        .order('requested_at', { ascending: true }).limit(500),
+      db.from('signup_waitlist').select(columns).not('admitted_at', 'is', null)
+        .order('admitted_at', { ascending: false }).limit(30),
       db.from('app_config').select('key, value').in('key', ['service_mode', 'invite_required', 'beta_max_users']),
       db.from('code_uses').select('id', { count: 'exact', head: true }).eq('context', 'signup'),
     ]);
-    if (rows.error || config.error || seats.error || !Array.isArray(rows.data)) return unavailable();
-    const list = rows.data as WaitlistRow[];
+    if (waitingRows.error || admittedRows.error || config.error || seats.error
+      || !Array.isArray(waitingRows.data) || !Array.isArray(admittedRows.data)) return unavailable();
+    const list = [...waitingRows.data, ...admittedRows.data] as WaitlistRow[];
 
     // 입장 알림을 받을 기기 수. 읽지 못하면 null(모름)로 둔다 — 0대라고 말하지 않는다.
     const devices = new Map<string, number>();

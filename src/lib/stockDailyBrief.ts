@@ -16,7 +16,7 @@ export function priceSummary(quote: BriefQuote, comparisons: BriefQuote[]) {
  const market=peers.find(q=>q.symbol==='^GSPC');
  const direction=quote.change>0?'상승':quote.change<0?'하락':'보합';
  let text=`${quote.label}${eunNeun(quote.label)} 전 거래일 대비 ${Math.abs(quote.change).toFixed(2)}% ${direction}했어요.`;
- if(sector) text+=` ${sector.label}는 ${sector.change>0?'+':''}${sector.change.toFixed(2)}%로, ${Math.sign(sector.change)===Math.sign(quote.change)?'같은 방향으로 움직였어요.':'종목과 움직임이 달랐어요.'}`;
+ if(sector) text+=` ${sector.label}${eunNeun(sector.label)} ${sector.change>0?'+':''}${sector.change.toFixed(2)}%로, ${Math.sign(sector.change)===Math.sign(quote.change)?'같은 방향으로 움직였어요.':'종목과 움직임이 달랐어요.'}`;
  if(market) text+=` 시장 전체와의 등락 차이는 ${(quote.change-market.change).toFixed(2)}%포인트예요.`;
  if(quote.unusual) text+=' 최근 60개 거래일 중에서도 변동 폭이 큰 편이에요.';
  return text;

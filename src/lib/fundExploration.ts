@@ -1,7 +1,7 @@
 import { benchmarkLesson, FUND_FOUNDATIONS } from './fundLearning';
 import catalogue from '@/data/etf-explanations.json';
 import { getStockIdentityKey } from '@/utils/stockCurrency';
-import { eunNeun } from '@/utils/koreanJosa';
+import { eunNeun, hasJongseong, iGa } from '@/utils/koreanJosa';
 
 export interface FundMechanism {
   label: string;
@@ -111,8 +111,8 @@ export function fundDailyExplanation(fund: FundProfile) {
     : fund.underlyingSymbol ? `${fund.underlyingSymbol} 주가`
     : ['SOXL','SOXS'].includes(fund.symbol) ? '반도체 지수' : fund.target;
   return {
-    example: `${subject}${eunNeun(subject)} 하루에 1% 오르면 ${fund.symbol}은 약 ${amount}% ${fund.multiple > 0 ? '오르' : '내리'}도록 운용해요. 1% 내릴 때는 약 ${amount}% ${fund.multiple > 0 ? '내리' : '오르'}도록 운용해요.`,
-    period: `오늘 번 돈이나 잃은 돈까지 포함해 다음 날 다시 계산해요. 그래서 ${subject}의 한 달 상승률이 10%여도 ${fund.symbol}이 ${amount * 10}% ${fund.multiple > 0 ? '오른다' : '내린다'}는 뜻은 아니에요.`,
+    example: `${subject}${eunNeun(subject)} 하루에 1% 오르면 ${fund.symbol}${eunNeun(fund.symbol)} 약 ${amount}% ${fund.multiple > 0 ? '오르' : '내리'}도록 운용해요. 1% 내릴 때는 약 ${amount}% ${fund.multiple > 0 ? '내리' : '오르'}도록 운용해요.`,
+    period: `오늘 번 돈이나 잃은 돈까지 포함해 다음 날 다시 계산해요. 그래서 ${subject}의 한 달 상승률이 10%여도 ${fund.symbol}${iGa(fund.symbol)} ${amount * 10}% ${fund.multiple > 0 ? '오른다' : '내린다'}는 뜻은 아니에요.`,
     costs: `상품을 운용하는 비용이 빠지고, 내가 사고파는 시각에 따라서도 가격이 달라요. 그래서 실제로 오르내리는 폭이 하루에도 정확히 ${amount}배가 되지는 않을 수 있어요.`,
   };
 }
@@ -124,9 +124,9 @@ export function fundComparisonReason(fund:FundProfile, other:FundProfile) {
   if(pair==='EWY:KORU') return '한국 대형·중형주 노출을 비교해요. 같은 MSCI Korea 25/50 지수라도 EWY의 주식 보유와 KORU의 일일 3배 목표는 달라요.';
   if(pair==='KORU:TQQQ') return '매일 3배를 다시 맞추는 원리는 같지만, 한국 주식과 나스닥100으로 투자 시장·기초지수가 달라요.';
   if(fund.multiple&&!other.multiple) return `${other.symbol}에는 ${fund.symbol}의 하루 ${Math.abs(fund.multiple)}배 목표가 없어요. 투자 대상: ${other.target}.`;
-  if(!fund.multiple&&other.multiple) return `${other.symbol}은 ${other.target}의 하루 ${Math.abs(other.multiple)}배${other.multiple<0?' 반대 방향':''}를 목표로 해요. ${fund.symbol}에는 이 일일 배수 목표가 없어요.`;
+  if(!fund.multiple&&other.multiple) return `${other.symbol}${eunNeun(other.symbol)} ${other.target}의 하루 ${Math.abs(other.multiple)}배${other.multiple<0?' 반대 방향을':'를'} 목표로 해요. ${fund.symbol}에는 이 일일 배수 목표가 없어요.`;
   if(fund.multiple && other.multiple) return '일일 배수와 방향을 비교해요. 투자 대상·기초지수도 따로 확인해야 해요.';
-  if(fund.kind===other.kind) return `${FUND_MECHANISMS[fund.kind].label}라는 운용 구조를 함께 살펴봐요. 같은 기초지수나 구성이라는 뜻은 아니에요.`;
+  if(fund.kind===other.kind) return `${FUND_MECHANISMS[fund.kind].label}${hasJongseong(FUND_MECHANISMS[fund.kind].label) ? '이라는' : '라는'} 운용 구조를 함께 살펴봐요. 같은 기초지수나 구성이라는 뜻은 아니에요.`;
   return '투자 대상과 수익을 만드는 방식이 어떻게 다른지 비교해요.';
 }
 export function fundComparisonFacts(fund:FundProfile) {
@@ -161,7 +161,7 @@ export function fundSummary(fund:FundProfile) {
   const daily = fundDailyExplanation(fund);
   if(daily) {
     const meaning = ['SOXL','SOXS'].includes(fund.symbol)
-      ? `${fund.symbol}은 미국에 상장한 반도체 기업들의 주가 변화를 기준으로 운용하는 ETF예요. 그 주가를 묶어 나타낸 숫자가 반도체 지수예요.`
+      ? `${fund.symbol}${eunNeun(fund.symbol)} 미국에 상장한 반도체 기업들의 주가 변화를 기준으로 운용하는 ETF예요. 그 주가를 묶어 나타낸 숫자가 반도체 지수예요.`
       : fund.symbol === 'KORU'
         ? 'KORU는 MSCI Korea 25/50 지수의 움직임을 기준으로 운용하는 ETF예요. 이 지수는 한국의 대형·중형 기업 주가를 달러 기준으로 묶어 나타낸 숫자이며, 코스피와는 달라요.'
         : fund.underlyingSymbol

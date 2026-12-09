@@ -5,12 +5,13 @@ vi.mock('@/lib/cronAlert', () => ({ sendCronAlert: vi.fn() }));
 vi.mock('@/lib/marketWatchCollector', () => ({ collectMarketWatch: mocks.collect }));
 import { readMarketWatch, refreshMarketWatch } from '@/lib/marketWatchStore';
 
+const settled = (value: unknown) => Object.assign(Promise.resolve(value), { abortSignal: () => Promise.resolve(value) });
 beforeEach(() => { vi.clearAllMocks(); });
 describe('shared publication store', () => {
   it('public reads never collect or regenerate market content', async () => {
-    const builder = { gte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue({ data: [], error: null }) };
+    const builder = { gte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn(() => settled({ data: [], error: null })) };
     mocks.from.mockImplementation((table: string) => ({ select: () => table === 'market_watch_events' ? builder
-      : Promise.resolve({ data: [{ scope: 'market', last_run: { scope: 'market', checkedAt: '2026-10-15T03:00:00Z', coverage: [], warnings: [] }, last_error: 'failed' }], error: null }) }));
+      : settled({ data: [{ scope: 'market', last_run: { scope: 'market', checkedAt: '2026-10-15T03:00:00Z', coverage: [], warnings: [] }, last_error: 'failed' }], error: null }) }));
     const feed = await readMarketWatch();
     expect(mocks.collect).not.toHaveBeenCalled(); expect(mocks.rpc).not.toHaveBeenCalled();
     expect(feed.runs[0].warnings[0]).toContain('마지막 확인 기록');
@@ -23,7 +24,7 @@ describe('shared publication store', () => {
   });
   it('preserves prior publication and releases its lease on total source failure', async () => {
     mocks.rpc.mockResolvedValue({ data: true, error: null });
-    mocks.from.mockReturnValue({ select: () => ({ eq: () => ({ limit: () => Promise.resolve({ data: [], error: null }), maybeSingle: () => Promise.resolve({ data: null, error: null }) }) }) });
+    mocks.from.mockReturnValue({ select: () => ({ eq: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }), maybeSingle: () => Promise.resolve({ data: null, error: null }) }) }) });
     mocks.collect.mockResolvedValue({ candidates: [], coverage: [{ id: 'krx', available: 0, total: 1 }], warnings: ['failed'] });
     await expect(refreshMarketWatch('market')).rejects.toThrow('All market watch sources unavailable');
     expect(mocks.rpc.mock.calls[1][0]).toBe('publish_market_watch');
@@ -31,11 +32,26 @@ describe('shared publication store', () => {
   });
   it('publishes source coverage and events together, without holding-level data', async () => {
     mocks.rpc.mockResolvedValue({ data: true, error: null });
-    mocks.from.mockReturnValue({ select: () => ({ eq: () => ({ limit: () => Promise.resolve({ data: [], error: null }), maybeSingle: () => Promise.resolve({ data: null, error: null }) }) }) });
+    mocks.from.mockReturnValue({ select: () => ({ eq: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }), maybeSingle: () => Promise.resolve({ data: null, error: null }) }) }) });
     mocks.collect.mockResolvedValue({ candidates: [], coverage: [{ id: 'industry-news', available: 42, total: 42 }], warnings: [] });
     const result = await refreshMarketWatch('industries');
     expect(result).toMatchObject({ skipped: false, count: 0 });
     expect(mocks.rpc.mock.calls[1][1]).toMatchObject({ p_scope: 'industries', p_events: [], p_run: { coverage: [{ available: 42, total: 42 }] } });
+  });
+  it('reads an older row by id so a returning event keeps its history (2026-12-09)', async () => {
+    mocks.rpc.mockResolvedValue({ data: true, error: null });
+    const prior = { id: 'old-event', asOf: '2026-11-01T00:00:00.000Z', fingerprint: 'same', firstSeenAt: '2026-11-01T00:00:00.000Z', history: [{ asOf: '2026-11-01T00:00:00.000Z', status: 'x' }] };
+    const byId = vi.fn().mockResolvedValue({ data: [{ id: 'old-event', payload: prior }], error: null });
+    mocks.from.mockReturnValue({ select: () => ({ eq: () => ({
+      order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }),
+      in: byId,
+      maybeSingle: () => Promise.resolve({ data: null, error: null }),
+    }) }) });
+    mocks.collect.mockResolvedValue({ candidates: [{ ...prior, priority: 1, kind: 'news' }], coverage: [{ id: 'industry-news', available: 1, total: 1 }], warnings: [] });
+    await refreshMarketWatch('industries');
+    expect(byId).toHaveBeenCalledWith('id', ['old-event']);
+    const published = mocks.rpc.mock.calls.find(call => call[0] === 'publish_market_watch')![1] as { p_events: { firstSeenAt?: string }[] };
+    expect(published.p_events[0].firstSeenAt).toBe('2026-11-01T00:00:00.000Z');
   });
 });
 
@@ -43,8 +59,8 @@ it('shares public reads, isolates consumer mutations, and invalidates after publ
   vi.resetModules();
   const store = await import('@/lib/marketWatchStore');
   const run = { scope: 'market', checkedAt: new Date().toISOString(), coverage: [], warnings: [] };
-  const events = { gte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue({ data: [], error: null }), eq: vi.fn().mockReturnThis() };
-  mocks.from.mockImplementation((table: string) => ({ select: () => table === 'market_watch_events' ? events : Object.assign(Promise.resolve({ data: [{ last_run: run }], error: null }), { eq: () => ({ maybeSingle: async () => ({ data: { last_run: run }, error: null }) }) }) }));
+  const events = { gte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn(() => settled({ data: [], error: null })), eq: vi.fn().mockReturnThis() };
+  mocks.from.mockImplementation((table: string) => ({ select: () => table === 'market_watch_events' ? events : Object.assign(settled({ data: [{ last_run: run }], error: null }), { eq: () => ({ maybeSingle: async () => ({ data: { last_run: run }, error: null }) }) }) }));
   const now = Date.now();
   const first = await store.readMarketWatch(now);
   first.runs[0].warnings.push('consumer mutation');

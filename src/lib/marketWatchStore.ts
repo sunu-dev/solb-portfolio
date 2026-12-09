@@ -15,9 +15,11 @@ export async function readMarketWatch(now = Date.now()): Promise<WatchFeed> {
 }
 async function loadMarketWatch(now: number): Promise<WatchFeed> {
   const db = requireServiceClient();
+  // A stalled storage read once held a request for 67 minutes (2026-12-08); give up and let the route answer 503.
+  const signal = AbortSignal.timeout(15_000);
   const [events, runs] = await Promise.all([
-    db.from('market_watch_events').select('payload').gte('last_observed_at', new Date(now - 30 * 86400000).toISOString()).order('last_observed_at', { ascending: false }).limit(500),
-    db.from('market_watch_runs').select('scope,last_run,last_error'),
+    db.from('market_watch_events').select('payload').gte('last_observed_at', new Date(now - 30 * 86400000).toISOString()).order('last_observed_at', { ascending: false }).limit(500).abortSignal(signal),
+    db.from('market_watch_runs').select('scope,last_run,last_error').abortSignal(signal),
   ]);
   if (events.error || runs.error) throw new Error('Market watch storage unavailable');
   // Earlier collector versions stored copy with particle errors ('일시 제한를'); fix what is served, not the rows.
@@ -41,12 +43,22 @@ export async function refreshMarketWatch(scope: WatchScope) {
   if (claim.error) throw new Error('Could not claim market watch');
   if (claim.data !== true) return { skipped: true, reason: 'already-running' };
   try {
-    const previous = await db.from('market_watch_events').select('id,payload').eq('scope', scope).limit(500);
+    // Most recent rows first; a scope can hold more rows than one read (industries: 845 on 2026-12-09).
+    const previous = await db.from('market_watch_events').select('id,payload').eq('scope', scope)
+      .order('last_observed_at', { ascending: false }).limit(500);
     if (previous.error) throw new Error('Could not read prior observations');
     const old = new Map((previous.data ?? []).map(row => [row.id as string, row.payload as WatchEvent]));
     const now = Date.now(); const checkedAt = new Date(now).toISOString();
     const collection = await collectMarketWatch(scope, now, fetch, old);
     if (!collection.coverage.some(item => item.available > 0)) throw new Error('All market watch sources unavailable');
+    // A candidate outside that window is still an old event: read its row by id, or it would be
+    // merged as new (firstSeenAt and history reset) and rewritten (2026-12-09 audit).
+    const unseen = [...new Set(collection.candidates.map(candidate => candidate.id).filter(id => !old.has(id)))];
+    for (let start = 0; start < unseen.length; start += 200) {
+      const rows = await db.from('market_watch_events').select('id,payload').eq('scope', scope).in('id', unseen.slice(start, start + 200));
+      if (rows.error) throw new Error('Could not read prior observations');
+      for (const row of rows.data ?? []) old.set(row.id as string, row.payload as WatchEvent);
+    }
     const events = collection.candidates.map(candidate => {
       const event = mergeWatchEvent(candidate, old.get(candidate.id), checkedAt);
       if (candidate.kind === 'circuit-breaker' || candidate.kind === 'sidecar') {

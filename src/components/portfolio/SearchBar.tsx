@@ -21,6 +21,7 @@ import { getSearchTag } from '@/utils/searchAssetClass';
 import LeverageRiskGate from '@/components/portfolio/LeverageRiskGate';
 import { getRecent, saveRecent, removeRecent } from '@/lib/recentStockSearch';
 import { isKoreanStockSymbol } from '@/utils/stockCurrency';
+import { enterResultIndex } from '@/utils/searchResultKeys';
 
 // 검색어가 단일종목 레버리지 의도인지 휴리스틱 판정 — EmptyState 분기에만 사용
 function isLeverageQuery(q: string): boolean {
@@ -312,7 +313,10 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
             if (!showResults || results.length === 0) return;
             if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx((i) => Math.min(i + 1, results.length - 1)); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIdx((i) => Math.max(i - 1, 0)); }
-            else if (e.key === 'Enter' && activeIdx >= 0 && activeIdx < results.length) { e.preventDefault(); openAnalysis(results[activeIdx].symbol); }
+            else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              const index = enterResultIndex(activeIdx, results.length);
+              if (index >= 0) { e.preventDefault(); openAnalysis(results[index].symbol); }
+            }
           }}
           placeholder="종목명, 초성 또는 종목코드 검색"
           aria-label="종목명, 초성 또는 종목코드 검색"

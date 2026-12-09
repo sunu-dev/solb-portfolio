@@ -16,7 +16,8 @@
 .steps strong,.watch strong { font-size:14px; line-height:1.7; }
 .watch { border-left:2px solid var(--text-tertiary); padding-left:14px; }
 .note { color:var(--text-body); font-size:var(--type-caption-size); line-height:1.85; margin:8px 0; }
-.explore button,.stock { min-height:44px; border:0; background:transparent; color:var(--text-primary); font:inherit; font-size:13px; line-height:1.7; padding:12px 0; border-radius:0; cursor:pointer; text-align:left; word-break:keep-all; overflow-wrap:anywhere; }
+/* Inline term buttons inside running text (FinancialText, data-financial-term) keep their own dotted-underline style; :where keeps the specificity of the old `.explore button`. */
+.explore button:where(:not([data-financial-term])),.stock { min-height:44px; border:0; background:transparent; color:var(--text-primary); font:inherit; font-size:13px; line-height:1.7; padding:12px 0; border-radius:0; cursor:pointer; text-align:left; word-break:keep-all; overflow-wrap:anywhere; }
 .questions { display:grid; margin-top:16px; }
 .questions button { display:flex; align-items:center; gap:16px; width:100%; border-top:1px solid var(--border-light); padding:18px 0; }
 .questions button:last-child { border-bottom:1px solid var(--border-light); }
@@ -41,7 +42,7 @@
 .stock { display:block; text-decoration:none; border-bottom:1px solid var(--border-light); font-weight:600; }
 .explore .toggle { width:100%; display:flex; justify-content:space-between; padding:0; }
 .explore:has(.toggle) { margin:0 16px 16px; padding:12px 16px; background:var(--bg-subtle); }
-.explore button:hover,.stock:hover { background:var(--bg-subtle); }
+.explore button:where(:not([data-financial-term])):hover,.stock:hover { background:var(--bg-subtle); }
 .explore :is(button,a,summary):focus-visible { outline:1px solid var(--text-primary); outline-offset:3px; }
 .explore h3:focus { outline:none; }
 @container sector-exploration (max-width:600px) {

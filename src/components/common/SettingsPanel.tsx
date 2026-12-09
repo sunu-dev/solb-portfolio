@@ -129,7 +129,7 @@ export default function SettingsPanel({ isLoggedIn, initiallyOpen = false }: { i
     refreshInterval: state.refreshInterval, setRefreshInterval: state.setRefreshInterval,
     investorType: state.investorType, setInvestorType: state.setInvestorType,
   })));
-  const { requestPermission, pushEnabled, unsubscribePush } = useNotification();
+  const { requestPermission, pushEnabled, unsubscribePush } = useNotification({ showLocal: false });
   const [pushLoading, setPushLoading] = useState(false);
   const [pushError, setPushError] = useState('');
 

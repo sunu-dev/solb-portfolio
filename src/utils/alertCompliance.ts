@@ -156,17 +156,10 @@ export const SAFE_REPLACEMENTS: Record<string, string> = {
   '매수 추천': '관찰 후보',
   '매도 추천': '점검 후보',
   '추천 종목': '관찰 후보 종목',
-  '매수 타이밍': '진입 시점 관찰',
-  '매도 타이밍': '청산 시점 점검',
   '사야 한다': '관찰할 만하다',
   '팔아야 한다': '점검할 만하다',
   '사야합니다': '관찰해볼 수 있어요',
   '팔아야합니다': '점검해볼 수 있어요',
-  '확실한 수익': '예상 수익',
-  '수익 보장': '수익 가능성',
-  '100% 보장': '높은 가능성',
-  '반드시 오릅니다': '오를 가능성이 있어요',
-  '반드시 떨어집니다': '떨어질 가능성이 있어요',
   // 단일종목 레버리지 권유 — 안전 대체
   '레버리지 추천': '레버리지는 단기 트레이딩 도구',
   '레버리지 매수': '레버리지는 단기 트레이딩 도구',
@@ -174,10 +167,16 @@ export const SAFE_REPLACEMENTS: Record<string, string> = {
   '인버스 매수': '인버스는 헤지 도구',
   '곱버스 추천': '곱버스는 단기 헤지 도구',
   '곱버스 진입': '곱버스는 단기 헤지 도구',
-  '2배 수익': '2배 수익 가능성(2배 손실 가능성도 동일)',
   '2배 레버리지 추천': '2배 레버리지는 단기 트레이딩 도구',
   '단일종목 2배 추천': '단일종목 2배는 분석 대상 아님',
 };
+
+/**
+ * Promises and timing calls have no safe rewording: '100% 보장' became '높은 가능성' and
+ * '반드시 오릅니다' became '오를 가능성이 있어요', which are forecasts themselves (2026-12-09 audit).
+ * Their sentences are dropped instead.
+ */
+const DROP_SENTENCE = new Set(['확실한 수익', '수익 보장', '100% 보장', '반드시 오릅니다', '반드시 떨어집니다', '매수 타이밍', '매도 타이밍', '2배 수익']);
 
 export interface SanitizeResult {
   text: string;
@@ -209,6 +208,11 @@ export function sanitizeAiOutput(raw: string): SanitizeResult {
   for (const phrase of PHRASES_LONGEST_FIRST) {
     if (!text.includes(phrase)) continue;
 
+    if (DROP_SENTENCE.has(phrase)) {
+      text = dropSentencesContaining(text, phrase);
+      dropped.push(phrase);
+      continue;
+    }
     const mapped = SAFE_REPLACEMENTS[phrase];
     if (mapped !== undefined) {
       // 한국어 단어 경계 (공백·구두점) 고려 — String.prototype.replaceAll 전역
