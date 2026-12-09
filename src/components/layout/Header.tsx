@@ -9,7 +9,8 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { usePortfolioStore, type MainSection } from '@/store/portfolioStore';
 import { useDarkMode } from '@/hooks/useDarkMode';
-import { Settings, Bell, Search, HelpCircle, LayoutGrid, Sun, Moon } from 'lucide-react';
+import { Settings, Bell, Search, HelpCircle, LayoutGrid, Sun, Moon, BookOpen } from 'lucide-react';
+import { openStockDictionary } from '@/lib/dictionaryNavigation';
 import { useModalViewport } from '@/hooks/useModalViewport';
 import UserMenu from '@/components/auth/UserMenu';
 import type { User } from '@supabase/supabase-js';
@@ -82,6 +83,9 @@ export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
         <button type="button" className={styles.item} onClick={() => window.dispatchEvent(new CustomEvent('open-feature-directory'))} aria-label="전체 메뉴 열기"><LayoutGrid size={15} aria-hidden="true" />전체</button>
       </nav>
       <div className={styles.actions}>
+        {/* Every tab reaches the dictionary here; it used to sit only beside the 내 투자 title (2026-12-09). */}
+        <button type="button" data-slot="dictionary-trigger" className={styles.action} aria-label="내 주식사전" title="내 주식사전"
+          aria-haspopup="dialog" onClick={() => openStockDictionary()}><BookOpen size={18} aria-hidden="true" /></button>
         <button type="button" onClick={toggleDarkMode} className={styles.action}
           aria-label={darkMode ? '라이트 모드로 전환' : '다크 모드로 전환'} title={darkMode ? '라이트 모드' : '다크 모드'}>
           {darkMode ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}

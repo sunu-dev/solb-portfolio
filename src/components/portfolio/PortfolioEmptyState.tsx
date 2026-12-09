@@ -6,7 +6,6 @@ import { ArrowRight, ChevronRight, Search } from 'lucide-react';
 import CompanyMark from '../common/CompanyMark';
 import appUI from '../ui/AppUI.module.css';
 import styles from './PortfolioEmptyState.module.css';
-import PortfolioTools from './PortfolioTools';
 
 type Props = {
   title: string;
@@ -28,7 +27,6 @@ export default function PortfolioEmptyState({ title, suggestions, onSearch, onSt
         {/* 첫 화면에서 주비가 무엇을 해주는지 말한다(2026-12-02 초보자 점검: '종목 모아보기'로만 보였다). */}
         <p className={styles.eyebrow}>{onReport ? '시장의 변화가 내 종목에 어떻게 닿는지 쉬운 말로 챙겨드려요.' : '관심 있는 회사와 보유 종목을 모아보세요.'}</p>
       </div>
-      {onReport && <PortfolioTools />}
     </header>
     {onReport && <span className={styles.marketContext}>{greeting.context}</span>}
     <button type="button" className={`${appUI.secondaryButton} ${styles.search}`} onClick={onSearch}><Search size={20} strokeWidth={1.8} aria-hidden="true" /><span>어떤 종목을 찾으세요?</span><span className={styles.searchHint}>회사명 · 종목 코드</span></button>

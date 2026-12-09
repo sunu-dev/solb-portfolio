@@ -22,7 +22,6 @@ import { INVESTOR_TYPES } from '@/config/investorTypes';
 import { useActiveAlerts } from '@/hooks/useActiveAlerts';
 import { useNow } from '@/hooks/useNow';
 import UsMarketClockNotice from './UsMarketClockNotice';
-import PortfolioTools from './PortfolioTools';
 import { amountIn, holdingPrice, holdingTotals, isRegisteredHolding, quoteCurrencyOf } from '@/utils/mergedHoldings';
 import {
   getStockCurrency,
@@ -213,7 +212,6 @@ export default function Dashboard() {
       <div className={`dashboard-summary-header ${styles.hero}`}>
         <div className={styles.toolbar}>
           <h2 className={styles.title}>내 투자</h2>
-          <PortfolioTools />
         </div>
         {!data.hasInvestment && <p className={styles.greeting}>{overviewNote}</p>}
         {data.hasInvestment && <div className={styles.valuation}>

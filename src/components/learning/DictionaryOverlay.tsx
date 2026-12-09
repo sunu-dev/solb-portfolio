@@ -37,7 +37,7 @@ export default function DictionaryOverlay() {
   return request ? <DictionaryDialog key={`${owner}:${request.termId ?? ''}`} initialTermId={request.termId} onClose={() => {
     setRequest(null);
     requestAnimationFrame(() => {
-      const candidates = [trigger.current, ...document.querySelectorAll<HTMLElement>('[aria-label="전체 메뉴 열기"], [data-learning-desk] button[aria-label="내 주식사전"]')];
+      const candidates = [trigger.current, ...document.querySelectorAll<HTMLElement>('[data-slot="dictionary-trigger"], [data-learning-desk] button[aria-label="내 주식사전"], [aria-label="전체 메뉴 열기"]')];
       candidates.find(element => element?.isConnected && element.checkVisibility())?.focus({ preventScroll: true });
     });
   }} /> : null;
