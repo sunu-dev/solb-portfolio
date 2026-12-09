@@ -64,9 +64,10 @@ export default function JoobiAssistantLauncher({ symbol, name, inDialog = false 
   return <>
     <button type="button" className={`${styles.launcher} ${styles.floating}${inDialog ? ` ${styles.inDialog}` : ''}${scrolledAway ? ` ${styles.scrolledAway}` : ''}`}
       // Phones hide the text, so the button keeps a name; on wider screens it holds the visible text (WCAG 2.5.3).
-      aria-label={`주비에게 물어보기, ${prompt}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      // The space after <strong> keeps the text "주비에게 물어보기 궁금한…" instead of running the two lines together.
+      aria-label={`주비에게 물어보기 ${prompt}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
       <JoobiAvatar size={48} />
-      <span className={styles.label}><strong>주비에게 물어보기</strong>
+      <span className={styles.label}><strong>주비에게 물어보기</strong>{' '}
         <span>{prompt}</span></span>
     </button>
     {open && <AssistantDialog symbol={symbol ?? resumedSymbol} name={symbol ? name : undefined} showUsNotice={showUsNotice} now={now} onClose={() => { setOpen(false); setResumedSymbol(undefined); }} />}
