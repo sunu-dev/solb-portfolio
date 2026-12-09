@@ -59,13 +59,15 @@ export default function JoobiAssistantLauncher({ symbol, name, inDialog = false 
   const acknowledged = useNoticeAcknowledgement(notice?.id);
   // Phones only (CSS): slide away while reading down, back on scroll up.
   const scrolledAway = useHideOnScrollDown(!open);
+  const prompt = notice && !acknowledged ? notice.title : symbol ? `${name || symbol}, 어떤 점이 궁금하세요?` : '궁금한 주식 이야기를 들려주세요';
 
   return <>
     <button type="button" className={`${styles.launcher} ${styles.floating}${inDialog ? ` ${styles.inDialog}` : ''}${scrolledAway ? ` ${styles.scrolledAway}` : ''}`}
-      aria-label="주비에게 물어보기" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      // Phones hide the text, so the button keeps a name; on wider screens it holds the visible text (WCAG 2.5.3).
+      aria-label={`주비에게 물어보기, ${prompt}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
       <JoobiAvatar size={48} />
       <span className={styles.label}><strong>주비에게 물어보기</strong>
-        <span>{notice && !acknowledged ? notice.title : symbol ? `${name || symbol}, 어떤 점이 궁금하세요?` : '궁금한 주식 이야기를 들려주세요'}</span></span>
+        <span>{prompt}</span></span>
     </button>
     {open && <AssistantDialog symbol={symbol ?? resumedSymbol} name={symbol ? name : undefined} showUsNotice={showUsNotice} now={now} onClose={() => { setOpen(false); setResumedSymbol(undefined); }} />}
   </>;
