@@ -3,10 +3,14 @@ import { defineRoute, POLICIES } from '@/lib/apiRoute';
 import { fetchUsMacro, type UsMacroData } from '@/lib/usMacro';
 import { fetchUsTreasury10Y, type UsTreasury10Y } from '@/lib/usTreasury';
 import { fetchJpPolicyRate, type JpPolicyRate } from '@/lib/jpMacro';
+import { getReleaseSchedule } from '@/lib/economicFeed';
+import { releasesFromSchedule, type EconRelease } from '@/config/econCalendar';
 
 export interface MacroIndicatorsResponse extends UsMacroData {
   us10y: UsTreasury10Y | null;
   jpRate: JpPolicyRate | null;
+  /** Next scheduled releases from the reviewed schedule (the card picks the first one after it loads). */
+  upcomingReleases: EconRelease[];
 }
 
 export const GET = defineRoute({
@@ -15,10 +19,12 @@ export const GET = defineRoute({
   rateLimit: POLICIES.general,
   handler: async () => {
     // 소스 4계열(재무부·FRED·BLS·BOJ)을 병렬로 — 각자 내부 캐시·개별 실패 처리
-    const [macro, us10y, jpRate] = await Promise.all([
-      fetchUsMacro(), fetchUsTreasury10Y(), fetchJpPolicyRate(),
+    const [macro, us10y, jpRate, schedule] = await Promise.all([
+      fetchUsMacro(), fetchUsTreasury10Y(), fetchJpPolicyRate(), getReleaseSchedule(),
     ]);
-    const body: MacroIndicatorsResponse = { ...macro, us10y, jpRate };
+    const now = Date.now();
+    const upcomingReleases = releasesFromSchedule(schedule).filter(r => Date.parse(r.at) > now).sort((a, b) => a.at.localeCompare(b.at)).slice(0, 8);
+    const body: MacroIndicatorsResponse = { ...macro, us10y, jpRate, upcomingReleases };
 
     const hasAny = !!(body.fed || body.cpi || body.jobs || body.us10y || body.jpRate);
     if (!hasAny) {

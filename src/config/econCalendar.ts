@@ -67,9 +67,26 @@ export const ECON_RELEASES: EconRelease[] = [
   { id: 'boj', label: '일본은행 금정위', at: '2026-12-18T03:00:00Z', timeKnown: false },
 ];
 
+const SCHEDULE_IDS: Partial<Record<string, EconReleaseId>> = { fomc: 'fomc', cpi: 'us-cpi', jobs: 'us-jobs' };
+const SCHEDULE_LABELS: Record<EconReleaseId, string> = { fomc: '미국 FOMC 금리 결정', 'us-cpi': '미국 CPI', 'us-jobs': '미국 고용보고서', boj: '일본은행 금정위' };
+
+/**
+ * The reviewed economic schedule (snapshot + official Fed/BLS calendars, the same list as the 경제 일정 page) as releases.
+ * The static list above ended at 2026-12, so after the December FOMC the assistant answered that no next meeting
+ * was scheduled (2026-12-11). BOJ is not in that schedule and keeps the static entries.
+ */
+export function releasesFromSchedule(events: readonly { kind: string; at: string; timeKnown: boolean }[]): EconRelease[] {
+  const fromSchedule = events.flatMap(event => {
+    const id = SCHEDULE_IDS[event.kind];
+    return id && Number.isFinite(Date.parse(event.at)) ? [{ id, label: SCHEDULE_LABELS[id], at: new Date(event.at).toISOString(), timeKnown: event.timeKnown }] : [];
+  });
+  const covered = new Set(fromSchedule.map(r => r.id));
+  return [...fromSchedule, ...ECON_RELEASES.filter(r => !covered.has(r.id))];
+}
+
 /** 다음 발표 1건. 미래 일정이 없으면 null — 호출부는 줄 자체를 숨긴다. */
-export function nextEconRelease(now: Date): EconRelease | null {
-  const upcoming = ECON_RELEASES
+export function nextEconRelease(now: Date, releases: readonly EconRelease[] = ECON_RELEASES): EconRelease | null {
+  const upcoming = releases
     .filter(r => new Date(r.at).getTime() > now.getTime())
     .sort((a, b) => a.at.localeCompare(b.at));
   return upcoming[0] ?? null;

@@ -78,6 +78,25 @@ export function attachEconomicResult(event: EconomicEvent, series: Record<string
   }
   return result ? { ...event, result } : event;
 }
+/** The official Fed calendar replaces the snapshot for the years it lists, so a moved meeting does not linger twice. */
+function applyCalendar(items: Map<string, EconomicEvent>, source: keyof typeof SOURCES, events: EconomicEvent[]) {
+  if (source === 'fed') {
+    const years = new Set(events.map(e => e.key.slice(5, 9)));
+    for (const [key, e] of items) if (e.kind === 'fomc' && years.has(key.slice(5, 9))) items.delete(key);
+  }
+  events.forEach(e => items.set(e.key, e));
+}
+
+/** Scheduled FOMC/CPI/jobs dates only (no published figures): the same reviewed list as the 경제 일정 page,
+ * for assistant answers and the "다음 발표" line. Never throws; a slow or failed calendar leaves the snapshot. */
+export async function getReleaseSchedule(deadlineMs = 3000): Promise<EconomicEvent[]> {
+  const items = new Map((snapshot.events as EconomicEvent[]).map(e => [e.key, e]));
+  const sources = ['fed', 'bls'] as const;
+  const calendars = await Promise.allSettled(sources.map(key => withDeadline(schedules(key), deadlineMs)));
+  calendars.forEach((res, i) => { if (res.status === 'fulfilled') applyCalendar(items, sources[i], res.value); });
+  return [...items.values()];
+}
+
 export async function getEconomicFeed(): Promise<EconomicFeed> {
   const warnings: string[] = [];
   const items = new Map((snapshot.events as EconomicEvent[]).map(e => [e.key, e]));
@@ -88,14 +107,8 @@ export async function getEconomicFeed(): Promise<EconomicFeed> {
   ]);
   calendars.forEach((res, i) => {
     const source = (Object.keys(SOURCES) as (keyof typeof SOURCES)[])[i];
-    if (res.status === 'fulfilled') {
-      // The official calendar replaces the snapshot for the years it lists, so a moved meeting does not linger twice.
-      if (source === 'fed') {
-        const years = new Set(res.value.map(e => e.key.slice(5, 9)));
-        for (const [key, e] of items) if (e.kind === 'fomc' && years.has(key.slice(5, 9))) items.delete(key);
-      }
-      res.value.forEach(e => items.set(e.key,e));
-    } else {
+    if (res.status === 'fulfilled') applyCalendar(items, source, res.value);
+    else {
       const reason = res.reason instanceof Error ? res.reason.message : 'unknown';
       // A misread official page needs a parser or snapshot update, unlike a passing outage.
       (reason.startsWith('Fed calendar rejected') ? console.error : console.warn)('Economic schedule source unavailable:', { source, reason });

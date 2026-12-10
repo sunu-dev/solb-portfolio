@@ -234,6 +234,27 @@ export const FINANCIAL_TERMS:FinancialTerm[]=[
     meaning:'배당이나 회사를 정리할 때 남은 재산을 나누는 순서에서 보통주보다 먼저 받는 조건이 붙을 수 있는 주식이에요. 대신 주주총회에서 의결권이 없는 경우가 많아요. 한국에서는 종목 이름 끝에 \'우\'가 붙어 거래되기도 해요(예: 삼성전자우).',
     example:'같은 회사의 보통주와 우선주는 가격이 다를 수 있고, 배당 조건도 회사마다 달라서 공시로 조건을 확인해요.',
     source:LAW_CLASS_SHARES,related:['stock','concept:배당','disclosure']},
+  // Economic releases beginners ask the assistant about (2026-12-11: FOMC was on the 경제 일정 page but not in the dictionary).
+  {id:'fed',title:'연준 · 미국의 중앙은행',aliases:['연준','연방준비제도','Fed'],
+    meaning:'미국의 중앙은행이에요. 물가가 너무 빨리 오르지 않고 일자리가 유지되도록 금리와 돈의 흐름을 조절하는 일을 해요. 기준금리는 연준 안의 회의인 FOMC에서 정해요.',
+    example:'뉴스에서 "연준이 금리를 동결했다"는 말은 FOMC 회의에서 기준금리 목표 범위를 바꾸지 않기로 했다는 뜻이에요.',
+    source:'https://www.federalreserve.gov/aboutthefed.htm',related:['fomc','policy-rate','interest']},
+  {id:'fomc',title:'FOMC · 미국 기준금리를 정하는 회의',aliases:['FOMC','연방공개시장위원회'],
+    meaning:'연준에서 기준금리의 목표 범위와 앞으로의 통화정책 방향을 정하는 회의예요. 정기 회의는 1년에 여덟 번 열리고, 결정은 미국 동부 시간 오후 2시, 한국 시간으로는 다음 날 새벽 3시나 4시쯤 발표돼요.',
+    example:'결정이 발표되면 금리를 올렸는지·그대로 뒀는지·내렸는지와 함께 의장 기자회견에서 다음 결정에 대한 설명을 봐요. 이미 예상된 결정이면 발표 뒤 시장 움직임이 크지 않을 수도 있어요.',
+    source:'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm',related:['fed','policy-rate','dot-plot','cpi']},
+  {id:'policy-rate',title:'기준금리 · 중앙은행이 정하는 금리',aliases:['기준금리','정책금리'],
+    meaning:'중앙은행이 정책으로 정하는 금리예요. 은행의 대출·예금 금리가 이 금리를 출발점으로 움직여서, 회사가 돈을 빌리는 비용과 가계의 이자 부담에 영향을 줄 수 있어요. 미국은 FOMC, 한국은 한국은행 금융통화위원회가 정해요.',
+    example:'기준금리가 오르면 돈을 많이 빌린 회사는 이자 비용이 늘 수 있어요. 다만 회사마다 빚의 크기와 조건이 달라 같은 영향을 받지는 않아요.',
+    source:'https://www.federalreserve.gov/aboutthefed/fedexplained/monetary-policy.htm',related:['interest','fomc','fed']},
+  {id:'cpi',title:'CPI · 소비자물가지수',aliases:['CPI','소비자물가지수'],
+    meaning:'소비자가 사는 상품과 서비스의 가격이 평균적으로 얼마나 변했는지 보여주는 지표예요. 미국 CPI는 노동통계국이 매달 발표하고, 연준이 금리를 정할 때 살펴보는 물가 자료 중 하나예요.',
+    example:'상승률이 낮아졌다는 말은 물가가 내려갔다는 뜻이 아니라 덜 빠르게 올랐다는 뜻이에요. 변동이 큰 식료품·에너지를 뺀 근원 물가도 함께 봐요.',
+    source:'https://www.bls.gov/cpi/questions-and-answers.htm',related:['fomc','policy-rate']},
+  {id:'dot-plot',title:'점도표 · FOMC 위원들의 금리 예상을 점으로 찍은 표',aliases:['점도표'],
+    meaning:'FOMC 위원 한 명 한 명이 앞으로 적절하다고 보는 기준금리 수준을 점 하나씩으로 찍어 모은 표예요. 1년에 네 번, 경제 전망 자료와 함께 발표돼요. 위원들의 예상이지 약속은 아니에요.',
+    example:'점들이 지난번보다 낮은 쪽에 모이면 위원들이 금리를 더 낮게 볼 수 있다는 뜻으로 읽혀요. 실제 결정은 그 뒤의 물가와 고용 자료에 따라 달라질 수 있어요.',
+    source:'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm',related:['fomc','policy-rate']},
   ...LEARNING_TERMS.flatMap(([word,id])=>{
     const lesson=STOCK_LESSONS.find(item=>item.id===id),meaning=CONCEPT_DEFINITIONS[word];
     return lesson&&meaning?[{id:`concept:${word}`,title:word,aliases:[word],meaning,example:lesson.example,source:lesson.source}]:[];

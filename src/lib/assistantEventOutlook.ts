@@ -26,10 +26,16 @@ const AFTER_RELEASE: Record<EconReleaseId, string> = {
 
 export interface EventOutlook { id: EconReleaseId; label: string; decides: string; after: string; next?: string; nextIsPast: boolean; last?: string }
 
-export function assistantEventOutlook(text: string, now: Date = new Date()): EventOutlook | undefined {
+/** Whether the question is about a scheduled release, so the route loads the current schedule only when needed. */
+export function asksAboutScheduledRelease(text: string): boolean {
+  return ASKS_ABOUT_RESULT.test(text) && Object.values(EVENT_WORDS).some(words => words.test(text));
+}
+
+/** `releases` should come from the reviewed schedule (releasesFromSchedule); the static list is only a fallback. */
+export function assistantEventOutlook(text: string, now: Date = new Date(), releases: readonly EconRelease[] = ECON_RELEASES): EventOutlook | undefined {
   const id = (Object.keys(EVENT_WORDS) as EconReleaseId[]).find(key => EVENT_WORDS[key].test(text));
   if (!id || !ASKS_ABOUT_RESULT.test(text)) return undefined;
-  const same = ECON_RELEASES.filter(release => release.id === id).sort((a, b) => a.at.localeCompare(b.at));
+  const same = releases.filter(release => release.id === id).sort((a, b) => a.at.localeCompare(b.at));
   // A release announced within the last 12 hours is still "today's" result the reader is asking about.
   const recentCutoff = now.getTime() - 12 * 3600000;
   const next: EconRelease | undefined = same.find(release => Date.parse(release.at) > recentCutoff);

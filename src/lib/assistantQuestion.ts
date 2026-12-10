@@ -13,6 +13,7 @@ import { validSymbol } from './personalDictionary';
 import type { AiResultMeta } from './aiResultMeta';
 import { isAssistantCalendarReference, isAssistantSessionReference, type AssistantSessionReference } from './assistantSession';
 import { assistantEventOutlook, eventOutlookPrompt } from './assistantEventOutlook';
+import type { EconRelease } from '@/config/econCalendar';
 import { STOCK_KR } from '@/config/constants';
 
 export { assistantPrincipleQuestion };
@@ -221,7 +222,7 @@ export function assistantUnsourcedCauseIssue(report: Record<string, unknown>, op
   return undefined;
 }
 
-type QuestionContext = { business?: string; product?: string; prices?: string; evidence?: AssistantEvidencePacket; withoutReporting?: boolean };
+type QuestionContext = { business?: string; product?: string; prices?: string; evidence?: AssistantEvidencePacket; withoutReporting?: boolean; releases?: readonly EconRelease[] };
 
 export function assistantQuestionPrompt(question: AssistantQuestion, context: QuestionContext) {
   return '질문은 대화에 이미 표시돼요. 답변에 질문을 제목처럼 다시 쓰지 말고 첫 문장에서 바로 답하세요.\n' + composeQuestionPrompt(question, context);
@@ -328,7 +329,7 @@ ${JSON.stringify({ 종목: evidence.price.label, 답변일현지날짜: otherDay
       sources, 사업자료: context.business })}`;
   }
   if (intent === 'trending') return assistantDecisionPrompt({ ...question, symbol: undefined }, intent, { scope: 'market', market: question.market }, null);
-  const eventOutlook = assistantEventOutlook(question.text);
+  const eventOutlook = assistantEventOutlook(question.text, new Date(), context.releases);
   const eventSubject = question.symbol && question.symbol !== 'GENERAL' ? STOCK_KR[question.symbol] ?? evidence?.price?.label ?? question.symbol : undefined;
   if (intent !== 'explain') return assistantDecisionPrompt(question, intent, contract, publicContext ? { ...publicContext, price: undefined, comparisons: [] } : undefined,
     context.withoutReporting ? '이번에는 최근 기사 본문이나 발표 자료를 구하지 못했어요. 최근 소식이나 주가가 움직인 이유를 아는 것처럼 말하지 마세요. 확인하지 못했다는 점은 한 문장으로만 밝히고, 판단 기준 설명에 집중하세요. assistantInsights는 []로 두세요.' : undefined);

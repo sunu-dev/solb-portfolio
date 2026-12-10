@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
-import { assistantEventOutlook, eventOutlookPrompt } from '@/lib/assistantEventOutlook';
+import { assistantEventOutlook, asksAboutScheduledRelease, eventOutlookPrompt } from '@/lib/assistantEventOutlook';
+import { nextEconRelease, releasesFromSchedule } from '@/config/econCalendar';
+import schedule from '@/data/economic-schedule.json';
 
 // 2026-12-09 user report: "오늘 fomc 는 결과가 어떨거같아?" got one vague sentence although the app's
 // calendar has the decision at 12.10 04:00 KST.
@@ -32,4 +34,18 @@ it('asks for scenarios without predicting the result', () => {
   // Reported market expectations only with the outlet named (user decision 2026-12-09).
   expect(prompt).toContain('반드시 매체 이름을 밝히고');
   expect(prompt).toContain('그런 기사가 없으면 시장 예상은 말하지 마세요');
+});
+
+// 2026-12-11: the static list ended with the December meeting, so "FOMC 언제야?" had no next date.
+it('reads the next meeting from the reviewed schedule after the static list ends', () => {
+  const after = new Date('2026-12-11T03:00:00Z');
+  const releases = releasesFromSchedule(schedule.events);
+  expect(asksAboutScheduledRelease('다음 FOMC 언제야?')).toBe(true);
+  const event = assistantEventOutlook('다음 FOMC 언제 발표해?', after, releases)!;
+  expect(event.next).toMatch(/1\.28\(목\) 04:00 한국 시간/);
+  expect(event.last).toMatch(/12\.10\(목\) 04:00/);
+  expect(assistantEventOutlook('다음 FOMC 언제 발표해?', after)!.next).toBeUndefined();
+  expect(nextEconRelease(new Date('2026-12-19T00:00:00Z'), releases)?.id).toBe('fomc');
+  // BOJ is not in the reviewed schedule and keeps the static entries.
+  expect(releases.some(r => r.id === 'boj')).toBe(true);
 });

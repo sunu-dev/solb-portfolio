@@ -16,7 +16,7 @@ import type { MacroIndicatorsResponse } from '@/app/api/macro-indicators/route';
  * 설계: docs/MARKET_RECAP_FEATURE_REVIEW_2026-08-19.md §4·§5 + 1단계 확장
  *  - 숫자·변화는 **중립색 고정** — 지표 등락에 손익색을 입히면 좋음/나쁨 신호가 된다
  *  - 표시 문구는 macroContextCopy SSOT(L)에서만 온다 — 컴포넌트는 문장을 만들지 않는다
- *  - 기준 시점 상시 표시, '다음 발표'는 econCalendar 정적 일정(미래분 없으면 숨김)
+ *  - 기준 시점 상시 표시, '다음 발표'는 경제 일정과 같은 검토 일정(응답 upcomingReleases, 없으면 econCalendar 정적 일정·미래분 없으면 숨김)
  *
  * 레이아웃이 2단인 이유(2026-08-19 재감사): 값+부가+기준을 한 줄 nowrap으로 묶으면
  * CPI 행이 375px에서도 폭을 넘겨 라벨이 강제로 꺾이고 320px에서는 카드 밖으로 샌다.
@@ -104,7 +104,8 @@ export default function MacroRateCard() {
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   // 데이터 도착 시각 기준으로 재계산 — 발표 시각이 지난 예고가 세션 내내 남지 않는다
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
-  const next = useMemo(() => (loadedAt == null ? null : nextEconRelease(new Date(loadedAt))), [loadedAt]);
+  // The route sends the reviewed schedule; the static list is only a fallback for an older cached response.
+  const next = useMemo(() => (loadedAt == null ? null : nextEconRelease(new Date(loadedAt), data?.upcomingReleases?.length ? data.upcomingReleases : undefined)), [loadedAt, data]);
 
   useEffect(() => {
     let active = true;

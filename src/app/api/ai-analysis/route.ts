@@ -48,6 +48,9 @@ import { getStockCurrency } from '@/utils/stockCurrency';
 import { formatKrw } from '@/utils/koreanNumber';
 import { companyAnalysisContext } from '@/lib/companyAnalysisContext';
 import { callClaudeAnalysis } from '@/lib/claudeAnalysis';
+import { asksAboutScheduledRelease } from '@/lib/assistantEventOutlook';
+import { getReleaseSchedule } from '@/lib/economicFeed';
+import { releasesFromSchedule } from '@/config/econCalendar';
 import { CHART_QUESTION, chartSessionFacts, chartExplanationPrompt } from '@/lib/chartAnalysis';
 import { readLatestIntraday } from '@/lib/intradaySource';
 import type { IntradayCandles } from '@/lib/intradayCandles';
@@ -741,7 +744,9 @@ newsAnalysis는 뉴스가 있으면 headline(제목 그대로)과 impact(사건�
       note: `${e.publishedAt || '게시일 미표시'} · ${e.kind === 'headline' ? '기사 제목만 확인' : e.kind === 'article' ? '기사 본문 참고 · 보도의 해석과 확정 사실은 다름' : e.kind === 'price' ? '정규장 가격 비교' : e.kind === 'reference' ? '회사·상품 참고 자료' : '공식 공개 자료'}` })) ?? []));
     const rsiNumber = Number(rsi);
     const hasRsi = Number.isFinite(rsiNumber);
-    const prompt = userQuestion ? assistantQuestionPrompt(userQuestion, { business: businessContext?.prompt, product: productContext, evidence: assistantEvidence, withoutReporting }) : chartFacts ? chartExplanationPrompt(symbol, nativeCurrency, chartFacts, Array.isArray(requestedChartViews) ? requestedChartViews.filter((view: ChartView) => chartFacts!.availableViews.includes(view)) : []) : `${baseRules}
+    // Scheduled-release questions read the same reviewed schedule as the 경제 일정 page (2026-12-11: the static list had ended).
+    const releases = userQuestion && asksAboutScheduledRelease(userQuestion.text) ? releasesFromSchedule(await getReleaseSchedule()) : undefined;
+    const prompt = userQuestion ? assistantQuestionPrompt(userQuestion, { business: businessContext?.prompt, product: productContext, evidence: assistantEvidence, withoutReporting, releases }) : chartFacts ? chartExplanationPrompt(symbol, nativeCurrency, chartFacts, Array.isArray(requestedChartViews) ? requestedChartViews.filter((view: ChartView) => chartFacts!.availableViews.includes(view)) : []) : `${baseRules}
 
 ${productContext}
 

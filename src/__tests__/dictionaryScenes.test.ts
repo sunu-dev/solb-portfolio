@@ -30,3 +30,13 @@ describe('stock-assistant essentials (2026-12-08)',()=>{
   expect(DICTIONARY_SCENES.margin.frames[1].values[2]-DICTIONARY_SCENES.margin.frames[1].values[1]).toBe(DICTIONARY_SCENES.margin.frames[1].values[0]);
  });
 });
+describe('economic release terms (2026-12-11)',()=>{
+ it('explains FOMC and the words around it in the dictionary',()=>{
+  const ids=new Set(FINANCIAL_TERMS.map(term=>term.id));
+  for(const id of ['fed','fomc','policy-rate','cpi','dot-plot'])expect(ids.has(id),id).toBe(true);
+  const fomc=FINANCIAL_TERMS.find(term=>term.id==='fomc')!;
+  expect(fomc.aliases).toContain('FOMC');
+  expect(fomc.meaning).toMatch(/한국 시간/);
+ });
+});
+
