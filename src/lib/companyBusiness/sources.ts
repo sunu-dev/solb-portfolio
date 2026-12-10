@@ -56,17 +56,21 @@ export async function collectSecBusiness(symbol: string, listings: SecListing[],
   if (matches.length !== 1) throw new Error(matches.length ? 'issuer_ambiguous' : 'issuer_not_found');
   const listing = matches[0], identityUrl = secSubmissionsUrl(listing.issuerId);
   const filing = latestSecAnnualFiling(await json(identityUrl, d), symbol, listing.issuerId);
-  // An amendment is not silently replaced with an older annual report when its business section is incomplete.
   const url = `https://www.sec.gov/Archives/edgar/data/${Number(listing.issuerId)}/${filing.accession.replaceAll('-', '')}/${filing.file}`;
   const body = await read(url, 'html', d, BUSINESS_DOCUMENT_LIMIT); const now = d.now();
   // SEC conformed names carry a state suffix ("CPS TECHNOLOGIES CORP/DE/"); it is filing metadata, not the company name.
-  const evidence: BusinessEvidence = { identity: { symbol, name: String(filing.issuerName ?? listing.name).replace(/\s*\/[A-Z]{2,3}\/?\s*$/, '').trim(), market: 'US', provider: 'sec', issuerId: listing.issuerId, verifiedAt: now, identityUrl },
-    documentId: filing.accession, url, title: `${listing.name} · ${filing.form} 사업보고서`, publishedAt: filing.accepted, retrievedAt: now, bodyHash: hash(Buffer.from(body).toString('utf8')), contentHash: businessDocumentContentHash(Buffer.from(body).toString('utf8')), passages: selectBusinessPassages(Buffer.from(body).toString('utf8')) };
+  // Also "TOYOTA MOTOR CORP/" and "VERTEX PHARMACEUTICALS INC / MA" (2026-12-10 audit).
+  const conformed = (name: string) => name.replace(/\s*\/\s*(?:[A-Z]{2,3}|NEW)?\s*\/?\s*$/, '').trim();
+  const evidence: BusinessEvidence = { identity: { symbol, name: conformed(String(filing.issuerName ?? listing.name)), market: 'US', provider: 'sec', issuerId: listing.issuerId, verifiedAt: now, identityUrl },
+    documentId: filing.accession, url, title: `${conformed(listing.name)} · ${filing.form} 사업보고서`, publishedAt: filing.accepted, retrievedAt: now, bodyHash: hash(Buffer.from(body).toString('utf8')), contentHash: businessDocumentContentHash(Buffer.from(body).toString('utf8')), passages: selectBusinessPassages(Buffer.from(body).toString('utf8')) };
   if (evidenceReasons(evidence, now).length) throw new Error('business_evidence_invalid');
   return evidence;
 }
-/** The issuer's latest annual report (10-K/20-F, amendments included) from its submissions JSON.
- * Shared by collection and the daily recheck so both pick the same filing. */
+/** The issuer's latest original annual report (10-K/20-F) from its submissions JSON.
+ * Shared by collection and the daily recheck so both pick the same filing.
+ * Amendments are skipped: a 10-K/A usually adds only Part III or exhibits and has no business section
+ * (2026-12-10: TSLA's latest annual filing was a Part III-only 10-K/A), while the original stays the issuer's
+ * annual business description. */
 export function latestSecAnnualFiling(metadata: unknown, symbol: string, issuerId: string): SecAnnualFiling {
   if (!rec(metadata) || String(metadata.cik).padStart(10, '0') !== issuerId || !Array.isArray(metadata.tickers)
     || !metadata.tickers.includes(symbol) || !rec(metadata.filings) || !rec(metadata.filings.recent)) throw new Error('issuer_mapping_changed');
@@ -74,7 +78,7 @@ export function latestSecAnnualFiling(metadata: unknown, symbol: string, issuerI
   const columns = ['form', 'accessionNumber', 'acceptanceDateTime', 'primaryDocument'];
   if (!columns.every(k => Array.isArray(recent[k])) || columns.some(k => (recent[k] as unknown[]).length !== (recent.form as unknown[]).length)) throw new Error('sec_business_columns');
   const rows = (recent.form as unknown[]).map((form, i) => ({ form, accession: (recent.accessionNumber as unknown[])[i], accepted: (recent.acceptanceDateTime as unknown[])[i], file: (recent.primaryDocument as unknown[])[i] }))
-    .filter(r => ['10-K', '10-K/A', '20-F', '20-F/A'].includes(String(r.form))).sort((a, b) => String(b.accepted).localeCompare(String(a.accepted)));
+    .filter(r => ['10-K', '20-F'].includes(String(r.form))).sort((a, b) => String(b.accepted).localeCompare(String(a.accepted)));
   const filing = rows[0];
   if (!filing || typeof filing.accession !== 'string' || !/^\d{10}-\d{2}-\d{6}$/.test(filing.accession)
     || typeof filing.accepted !== 'string' || !Number.isFinite(Date.parse(filing.accepted))
@@ -85,14 +89,19 @@ export function latestSecAnnualFiling(metadata: unknown, symbol: string, issuerI
 export function selectBusinessPassages(html: string): BusinessEvidence['passages'] {
   const all = businessDocumentText(html);
   // First identify the business section. Risk-factor keyword density is not a business description.
-  // Headings vary: "Item 1 — Business" (em dash), "Item 4. Information On Our Company", "Item 1 B." (2026-12-09 sample).
-  const start = /^(?:item\s*1[.\s:–—-]*business(?: description)?|item\s*4[.\s:–—-]*information on (?:the|our) company|(?:II|Ⅱ|2)[.\s]*사업의\s*내용)[.\s]*$/i;
-  const end = /^(?:item\s*(?:1\s*[abc]|2|4\s*a|5)\b|risk factors$|(?:III|Ⅲ|3)[.\s]*재무에\s*관한\s*사항)/i;
+  // Headings vary: "Item 1 — Business" (em dash), "Item 4. Information On Our Company", "Item 1 B." (2026-12-09 sample),
+  // "Items 1. and 2. Business and Properties", "ITEM I. BUSINESS", "Item 1. Business:", "ITEM 1 | Business",
+  // "ITEM 1. BUSINESS (dollars in millions…)", "Item 1. Business Overview", "Description of the Business",
+  // 20-F "Information on the Company" / "Item 4. Information about SAP" (2026-12-10: 45 of 434 priority issuers unconfirmed).
+  const start = /^(?:items?\s*(?:1|I)(?:[.\s]*(?:and|&)\s*2)?[.\s:|–—-]*business(?:\s+(?:and properties|overview|description))?|item\s*4[.\s:|–—-]*information (?:on|about) [\w&.,\s]{2,40}|information on (?:the|our) company|description of (?:the|our) business|(?:II|Ⅱ|2)[.\s]*사업의\s*내용)[.\s:]*(?:\([^)]{0,120}\))?$/i;
+  const end = /^(?:item\s*(?:1\s*[abc]|2|4\s*a|5)\b|risk factors$|unresolved staff comments$|operating and financial review\b|(?:III|Ⅲ|3)[.\s]*재무에\s*관한\s*사항)/i;
+  // A heading without a later item marker (common in 20-F annual reports) must not swallow the financial statements.
+  const SECTION_BLOCKS = 1500;
   const sections: {text:string;index:number}[][] = [];
   for (let at=0;at<all.length;at++) {
     const joined=all[at]+' '+(all[at+1]??'');
     if (!start.test(all[at].trim()) && !start.test(joined.trim())) continue;
-    let until=at+1; while(until<all.length&&!end.test(all[until].trim()))until++;
+    let until=at+1; while(until<all.length&&until-at<=SECTION_BLOCKS&&!end.test(all[until].trim()))until++;
     // Some filings put every visual line in its own block ("…marketer of branded" / "consumer foods with…").
     // Join a line-length block that stops mid-sentence with the next one, keeping the first block's index.
     const blocks:{text:string;index:number}[]=[];

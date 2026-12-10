@@ -59,3 +59,16 @@ describe('business engine delivery',()=>{
  it('renders engine business sections, sources and the editorial nature of checkpoints',()=>{const html=renderToStaticMarkup(<StockCompanyOverview symbol="JOOBITEST" name="테스트" profile={{business}}/>);const text=html.replace(/<[^>]*>/g,'');expect(text).toContain(business.customers);expect(text).toContain(business.revenue);expect(text).toContain('주비의 점검 관점');expect(html).toContain(source.url);expect(text).not.toContain('아직 준비되지');});
  it('rejects stale or cross-company delivery before rendering',()=>{expect(companyBusinessProfile('OTHER',undefined,business).level).toBe('missing');expect(companyBusinessProfile('JOOBITEST',undefined,{...business,validUntil:'2020-01-01'}).availability).toBe('rechecking');const html=renderToStaticMarkup(<StockCompanyOverview symbol="NFLX" name="넷플릭스" profile={{business:{symbol:'NFLX',origin:'engine',level:'missing',sources:[],availability:'rechecking'}}}/>);expect(html).toContain('사업 소개의 근거를 다시 확인하고 있어요');expect(html).not.toContain('회원 구독료');});
 });
+
+describe('published source labels', () => {
+  it.each([
+    ['AMERICAN TOWER CORP /MA/ · 10-K 사업보고서', 'AMERICAN TOWER CORP · 10-K 사업보고서'],
+    ['TOYOTA MOTOR CORP/ · 20-F 사업보고서', 'TOYOTA MOTOR CORP · 20-F 사업보고서'],
+    ['VERTEX PHARMACEUTICALS INC / MA · 10-K 사업보고서', 'VERTEX PHARMACEUTICALS INC · 10-K 사업보고서'],
+    ['LENNAR CORP /NEW/ · 10-K 사업보고서', 'LENNAR CORP · 10-K 사업보고서'],
+    ['Apple Inc. · 10-K 사업보고서', 'Apple Inc. · 10-K 사업보고서'],
+  ])('drops the SEC filing suffix from "%s" (2026-12-10 audit)', async (label, shown) => {
+    const { secSourceLabel } = await import('@/lib/companyBusiness/delivery');
+    expect(secSourceLabel(label)).toBe(shown);
+  });
+});

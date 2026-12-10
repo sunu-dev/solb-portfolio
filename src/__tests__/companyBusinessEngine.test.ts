@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { hash, evidenceHash, validateDraft, validateReview, publicProjection, evidenceReasons } from '@/lib/companyBusiness/validation';
 import { BUSINESS_FIELDS, BUSINESS_POLICY, type BusinessEvidence, type BusinessDraft, type BusinessReview, type BusinessSnapshot, type BusinessPort } from '@/lib/companyBusiness/types';
 import { runBusinessCycle } from '@/lib/companyBusiness/cycle';
-import { parseSecDirectory, parseDartDirectory, collectSecBusiness, selectBusinessPassages, boundedZip, businessDocumentContentHash } from '@/lib/companyBusiness/sources';
+import { parseSecDirectory, parseDartDirectory, collectSecBusiness, selectBusinessPassages, boundedZip, businessDocumentContentHash, latestSecAnnualFiling } from '@/lib/companyBusiness/sources';
 import { zipSync, strToU8 } from 'fflate';
 import { businessMarket } from '@/lib/companyBusiness/market';
 const now = '2026-11-01T00:00:00Z';
@@ -117,6 +117,18 @@ describe('official source discovery',()=>{
  it('recognizes table-based annual-report headings and trailing punctuation without swallowing risk factors',()=>{const p=selectBusinessPassages(`<table><tr><td>ITEM&#160;1.</td><td>BUSINESS.</td></tr></table><p>${passage}</p><p>Our products and subscription services provide software for customers who manage business operations in multiple offices. These enterprise customers subscribe to use the platform and receive support for their everyday business.</p><table><tr><td>ITEM 1A.</td><td>RISK FACTORS</td></tr></table><p>We could lose customers if a hypothetical competitor enters the business and our revenue from subscription services falls unexpectedly in the future.</p>`);expect(p).toHaveLength(2);expect(p.map(x=>x.text).join(' ')).not.toContain('hypothetical');});
  it('routes alphanumeric Korean stock codes to DART and keeps US tickers separate',()=>{for(const s of ['0001A0.KQ','0030R0.KS','00088K.KS','0001A0','005930'])expect(businessMarket(s)).toBe('KR');for(const s of ['MSFT','BRK-B','AAPL'])expect(businessMarket(s)).toBe('US');const rows=parseDartDirectory('<result><list><corp_code>00123456</corp_code><corp_name>테스트</corp_name><stock_code>0001A0</stock_code></list></result>');expect(rows[0].symbol).toBe('0001A0');});
  it('continues after self-closing hidden cells in real filing layouts',()=>{const p=selectBusinessPassages(`<h1>Item 1. Business</h1><table><tr><td style="display:none"/></tr></table><input hidden><p>${passage}</p><p>Our products and subscription services provide software for customers who manage business operations in multiple offices. These enterprise customers subscribe to use the platform and receive support for their everyday business.</p><h2>Item 1A. Risk Factors</h2>`);expect(p).toHaveLength(2);});
+ it.each([
+  'Items 1. and 2. Business and Properties', 'ITEM I. BUSINESS', 'Item 1. Business:', 'ITEM 1 | Business',
+  'ITEM 1. BUSINESS (dollars in millions, except per share)', 'Item 1. Business Overview', 'DESCRIPTION OF THE BUSINESS',
+  'Information on the Company', 'ITEM 4. INFORMATION ABOUT SAP',
+ ])('recognizes the business heading "%s" (2026-12-10 priority filings)',heading=>{
+  const p=selectBusinessPassages(`<h1>${heading}</h1><p>${passage}</p><p>${passage.replace('Our','The')}</p><h2>Item 1A. Risk Factors</h2><p>Hypothetical risk text about customers and products that must not be selected.</p>`);
+  expect(p.map(x=>x.text)).toEqual([passage,passage.replace('Our','The')]);
+ });
+ it('selects the original annual report, not a later Part III-only amendment',()=>{
+  const metadata={cik:'0000000123',tickers:['TEST'],name:'Test Corp',filings:{recent:{form:['10-K/A','10-K'],accessionNumber:['0000000123-26-000002','0000000123-26-000001'],acceptanceDateTime:['2026-04-01T00:00:00.000Z','2026-02-01T00:00:00.000Z'],primaryDocument:['amend.htm','annual.htm']}}};
+  expect(latestSecAnnualFiling(metadata,'TEST','0000000123')).toMatchObject({form:'10-K',accession:'0000000123-26-000001',file:'annual.htm'});
+ });
  it('does not replace the business section with hypothetical risks',()=>{expect(()=>selectBusinessPassages(`<h1>Item 1A. Risk Factors</h1><p>${passage}</p>`)).toThrow('business_section_unconfirmed');});
  it('bounds zip allocation and does not extract traversal entries',()=>{const good=zipSync({'CORPCODE.xml':strToU8('<result>test</result>')});expect(boundedZip(good)['CORPCODE.xml']).toBeDefined();expect(()=>boundedZip(good,2)).toThrow('dart_zip_limit');const traversal=zipSync({'../secret.xml':strToU8('test')});expect(Object.keys(boundedZip(traversal))).toEqual([]);});
 });
