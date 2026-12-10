@@ -27,7 +27,9 @@ async function* walk(dir) {
   catch { return; }
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
-    if (EXCLUDE.some(p => p.test(full))) continue;
+    // Match inside the repository only: a checkout path such as …/build/… excluded every file and
+    // reported all registry anchors as dead (2026-12-10 Vercel build).
+    if (EXCLUDE.some(p => p.test(path.relative(ROOT, full)))) continue;
     if (entry.isDirectory()) yield* walk(full);
     else if (entry.isFile() && TARGET_EXTS.has(path.extname(entry.name))) yield full;
   }
