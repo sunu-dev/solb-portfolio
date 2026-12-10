@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { hash, evidenceHash, validateDraft, validateReview, publicProjection, evidenceReasons } from '@/lib/companyBusiness/validation';
 import { BUSINESS_FIELDS, BUSINESS_POLICY, type BusinessEvidence, type BusinessDraft, type BusinessReview, type BusinessSnapshot, type BusinessPort } from '@/lib/companyBusiness/types';
 import { runBusinessCycle } from '@/lib/companyBusiness/cycle';
-import { parseSecDirectory, parseDartDirectory, collectSecBusiness, selectBusinessPassages, boundedZip, businessDocumentContentHash, latestSecAnnualFiling } from '@/lib/companyBusiness/sources';
+import { parseSecDirectory, parseDartDirectory, collectSecBusiness, selectBusinessPassages, boundedZip, businessDocumentContentHash, latestSecAnnualFiling, annualInformationFormFile } from '@/lib/companyBusiness/sources';
 import { zipSync, strToU8 } from 'fflate';
 import { businessMarket } from '@/lib/companyBusiness/market';
 const now = '2026-11-01T00:00:00Z';
@@ -120,7 +120,9 @@ describe('official source discovery',()=>{
  it.each([
   'Items 1. and 2. Business and Properties', 'ITEM I. BUSINESS', 'Item 1. Business:', 'ITEM 1 | Business',
   'ITEM 1. BUSINESS (dollars in millions, except per share)', 'Item 1. Business Overview', 'DESCRIPTION OF THE BUSINESS',
-  'Information on the Company', 'ITEM 4. INFORMATION ABOUT SAP',
+  'Information on the Company', 'ITEM 4. INFORMATION ABOUT SAP', 'Business overview', '4.B – Business overview',
+  'GENERAL DEVELOPMENT OF THE BUSINESS', 'ITEM 4: DESCRIPTION OF THE BUSINESS', '5 – Description of the business',
+  'DEVELOPMENT OF THE BUSINESS', 'BUSINESS OF THE COMPANY', 'Our business',
  ])('recognizes the business heading "%s" (2026-12-10 priority filings)',heading=>{
   const p=selectBusinessPassages(`<h1>${heading}</h1><p>${passage}</p><p>${passage.replace('Our','The')}</p><h2>Item 1A. Risk Factors</h2><p>Hypothetical risk text about customers and products that must not be selected.</p>`);
   expect(p.map(x=>x.text)).toEqual([passage,passage.replace('Our','The')]);
@@ -128,6 +130,19 @@ describe('official source discovery',()=>{
  it('selects the original annual report, not a later Part III-only amendment',()=>{
   const metadata={cik:'0000000123',tickers:['TEST'],name:'Test Corp',filings:{recent:{form:['10-K/A','10-K'],accessionNumber:['0000000123-26-000002','0000000123-26-000001'],acceptanceDateTime:['2026-04-01T00:00:00.000Z','2026-02-01T00:00:00.000Z'],primaryDocument:['amend.htm','annual.htm']}}};
   expect(latestSecAnnualFiling(metadata,'TEST','0000000123')).toMatchObject({form:'10-K',accession:'0000000123-26-000001',file:'annual.htm'});
+ });
+ it('reads a 40-F filing and finds its annual information form exhibit',()=>{
+  const metadata={cik:'0000000123',tickers:['TEST'],name:'Test Corp',filings:{recent:{form:['6-K','40-F'],accessionNumber:['0000000123-26-000009','0000000123-26-000003'],acceptanceDateTime:['2026-05-01T00:00:00.000Z','2026-03-01T00:00:00.000Z'],primaryDocument:['news.htm','form40f.htm']}}};
+  expect(latestSecAnnualFiling(metadata,'TEST','0000000123')).toMatchObject({form:'40-F',accession:'0000000123-26-000003'});
+  const index=`<table><tr><th>Seq</th><th>Description</th><th>Document</th><th>Type</th></tr>
+   <tr><td>1</td><td>FORM 40-F</td><td><a href="/Archives/edgar/data/123/000000012326000003/form40f.htm">form40f.htm</a></td><td>40-F</td></tr>
+   <tr><td>2</td><td>ANNUAL INFORMATION FORM</td><td><a href="/ix?doc=/Archives/edgar/data/123/000000012326000003/ex99-1.htm">ex99-1.htm</a></td><td>EX-99.1</td></tr>
+   <tr><td>3</td><td>MD&amp;A</td><td><a href="/Archives/edgar/data/123/000000012326000003/ex99-2.htm">ex99-2.htm</a></td><td>EX-99.2</td></tr></table>`;
+  expect(annualInformationFormFile(index)).toBe('ex99-1.htm');
+  expect(()=>annualInformationFormFile('<table><tr><td>FORM 40-F</td></tr></table>')).toThrow('annual_filing_unavailable');
+  // Descriptions are often only the exhibit type; prefer the file named as the AIF over EX-99.1 (2026-12-11: MFC, SLF, GIL).
+  expect(annualInformationFormFile(`<table><tr><td>EX-99.1</td><td><a href="/Archives/edgar/data/1/2/mda.htm">mda.htm</a></td><td>EX-99.1</td></tr>
+   <tr><td>EX-99.3</td><td><a href="/Archives/edgar/data/1/2/aiffebruary2026.htm">aiffebruary2026.htm</a></td><td>EX-99.3</td></tr></table>`)).toBe('aiffebruary2026.htm');
  });
  it('does not replace the business section with hypothetical risks',()=>{expect(()=>selectBusinessPassages(`<h1>Item 1A. Risk Factors</h1><p>${passage}</p>`)).toThrow('business_section_unconfirmed');});
  it('bounds zip allocation and does not extract traversal entries',()=>{const good=zipSync({'CORPCODE.xml':strToU8('<result>test</result>')});expect(boundedZip(good)['CORPCODE.xml']).toBeDefined();expect(()=>boundedZip(good,2)).toThrow('dart_zip_limit');const traversal=zipSync({'../secret.xml':strToU8('test')});expect(Object.keys(boundedZip(traversal))).toEqual([]);});

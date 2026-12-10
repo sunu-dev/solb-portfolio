@@ -56,17 +56,36 @@ export async function collectSecBusiness(symbol: string, listings: SecListing[],
   if (matches.length !== 1) throw new Error(matches.length ? 'issuer_ambiguous' : 'issuer_not_found');
   const listing = matches[0], identityUrl = secSubmissionsUrl(listing.issuerId);
   const filing = latestSecAnnualFiling(await json(identityUrl, d), symbol, listing.issuerId);
-  const url = `https://www.sec.gov/Archives/edgar/data/${Number(listing.issuerId)}/${filing.accession.replaceAll('-', '')}/${filing.file}`;
+  const folder = `https://www.sec.gov/Archives/edgar/data/${Number(listing.issuerId)}/${filing.accession.replaceAll('-', '')}/`;
+  // A 40-F is a cover form; the business description is in the attached annual information form.
+  const file = filing.form === '40-F'
+    ? annualInformationFormFile(Buffer.from(await read(`${folder}${filing.accession}-index.htm`, 'html', d, 2_000_000)).toString('utf8'))
+    : filing.file;
+  const url = `${folder}${file}`;
   const body = await read(url, 'html', d, BUSINESS_DOCUMENT_LIMIT); const now = d.now();
   // SEC conformed names carry a state suffix ("CPS TECHNOLOGIES CORP/DE/"); it is filing metadata, not the company name.
   // Also "TOYOTA MOTOR CORP/" and "VERTEX PHARMACEUTICALS INC / MA" (2026-12-10 audit).
   const conformed = (name: string) => name.replace(/\s*\/\s*(?:[A-Z]{2,3}|NEW)?\s*\/?\s*$/, '').trim();
   const evidence: BusinessEvidence = { identity: { symbol, name: conformed(String(filing.issuerName ?? listing.name)), market: 'US', provider: 'sec', issuerId: listing.issuerId, verifiedAt: now, identityUrl },
-    documentId: filing.accession, url, title: `${conformed(listing.name)} · ${filing.form} 사업보고서`, publishedAt: filing.accepted, retrievedAt: now, bodyHash: hash(Buffer.from(body).toString('utf8')), contentHash: businessDocumentContentHash(Buffer.from(body).toString('utf8')), passages: selectBusinessPassages(Buffer.from(body).toString('utf8')) };
+    documentId: filing.accession, url, title: `${conformed(listing.name)} · ${filing.form === '40-F' ? '40-F 연차 정보 보고서(AIF)' : `${filing.form} 사업보고서`}`, publishedAt: filing.accepted, retrievedAt: now, bodyHash: hash(Buffer.from(body).toString('utf8')), contentHash: businessDocumentContentHash(Buffer.from(body).toString('utf8')), passages: selectBusinessPassages(Buffer.from(body).toString('utf8')) };
   if (evidenceReasons(evidence, now).length) throw new Error('business_evidence_invalid');
   return evidence;
 }
-/** The issuer's latest original annual report (10-K/20-F) from its submissions JSON.
+/** In a 40-F filing index, the annual information form (usually exhibit 99.1) that holds the business description.
+ * Canadian issuers file 40-F instead of 10-K/20-F (2026-12-11: CNQ, TECK, MFC, CCJ … reported annual_filing_unavailable). */
+export function annualInformationFormFile(indexHtml: string): string {
+  const rows = [...indexHtml.matchAll(/<tr[^>]*>([^]*?)<\/tr>/gi)].map(m => ({
+    file: m[1].match(/href="[^"]*\/([A-Za-z0-9_.-]+\.html?)"/i)?.[1],
+    cells: [...m[1].matchAll(/<td[^>]*>([^]*?)<\/td>/gi)].map(c => c[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()),
+  })).filter(row => row.file);
+  // Index descriptions are often just "EX-99.3"; the file name usually says it ("aiffebruary2026.htm", "annualinformationform2025.htm").
+  const aif = rows.find(row => row.cells.some(cell => /annual information form/i.test(cell)))
+    ?? rows.find(row => /aif|annual[-_]?information/i.test(row.file!))
+    ?? rows.find(row => row.cells.some(cell => /^EX-99\.1$/i.test(cell)));
+  if (!aif?.file) throw new Error('annual_filing_unavailable');
+  return aif.file;
+}
+/** The issuer's latest original annual report (10-K/20-F/40-F) from its submissions JSON.
  * Shared by collection and the daily recheck so both pick the same filing.
  * Amendments are skipped: a 10-K/A usually adds only Part III or exhibits and has no business section
  * (2026-12-10: TSLA's latest annual filing was a Part III-only 10-K/A), while the original stays the issuer's
@@ -78,7 +97,7 @@ export function latestSecAnnualFiling(metadata: unknown, symbol: string, issuerI
   const columns = ['form', 'accessionNumber', 'acceptanceDateTime', 'primaryDocument'];
   if (!columns.every(k => Array.isArray(recent[k])) || columns.some(k => (recent[k] as unknown[]).length !== (recent.form as unknown[]).length)) throw new Error('sec_business_columns');
   const rows = (recent.form as unknown[]).map((form, i) => ({ form, accession: (recent.accessionNumber as unknown[])[i], accepted: (recent.acceptanceDateTime as unknown[])[i], file: (recent.primaryDocument as unknown[])[i] }))
-    .filter(r => ['10-K', '20-F'].includes(String(r.form))).sort((a, b) => String(b.accepted).localeCompare(String(a.accepted)));
+    .filter(r => ['10-K', '20-F', '40-F'].includes(String(r.form))).sort((a, b) => String(b.accepted).localeCompare(String(a.accepted)));
   const filing = rows[0];
   if (!filing || typeof filing.accession !== 'string' || !/^\d{10}-\d{2}-\d{6}$/.test(filing.accession)
     || typeof filing.accepted !== 'string' || !Number.isFinite(Date.parse(filing.accepted))
@@ -92,8 +111,10 @@ export function selectBusinessPassages(html: string): BusinessEvidence['passages
   // Headings vary: "Item 1 — Business" (em dash), "Item 4. Information On Our Company", "Item 1 B." (2026-12-09 sample),
   // "Items 1. and 2. Business and Properties", "ITEM I. BUSINESS", "Item 1. Business:", "ITEM 1 | Business",
   // "ITEM 1. BUSINESS (dollars in millions…)", "Item 1. Business Overview", "Description of the Business",
-  // 20-F "Information on the Company" / "Item 4. Information about SAP" (2026-12-10: 45 of 434 priority issuers unconfirmed).
-  const start = /^(?:items?\s*(?:1|I)(?:[.\s]*(?:and|&)\s*2)?[.\s:|–—-]*business(?:\s+(?:and properties|overview|description))?|item\s*4[.\s:|–—-]*information (?:on|about) [\w&.,\s]{2,40}|information on (?:the|our) company|description of (?:the|our) business|(?:II|Ⅱ|2)[.\s]*사업의\s*내용)[.\s:]*(?:\([^)]{0,120}\))?$/i;
+  // 20-F "Information on the Company" / "Item 4. Information about SAP" (2026-12-10: 45 of 434 priority issuers unconfirmed),
+  // 20-F "Business overview" / "4.B – Business overview", and 40-F AIF headings "ITEM 4: DESCRIPTION OF THE BUSINESS",
+  // "5 – Description of the business", "DEVELOPMENT OF THE BUSINESS", "BUSINESS OF THE COMPANY", "Our business" (2026-12-11).
+  const start = /^(?:items?\s*(?:1|I)(?:[.\s]*(?:and|&)\s*2)?[.\s:|–—-]*business(?:\s+(?:and properties|overview|description))?|item\s*4[.\s:|–—-]*information (?:on|about) [\w&.,\s]{2,40}|information on (?:the|our) company|(?:(?:item\s*)?\d{1,2}(?:\.\d)?\s*[.:–—-]?\s*)?(?:(?:general development|narrative description|description|development) of (?:the|our)? ?business|business of the (?:company|corporation)|our business)|(?:4\s*\.?\s*B\s*[.:–—-]?\s*)?business overview|(?:II|Ⅱ|2)[.\s]*사업의\s*내용)[.\s:]*(?:\([^)]{0,120}\))?$/i;
   const end = /^(?:item\s*(?:1\s*[abc]|2|4\s*a|5)\b|risk factors$|unresolved staff comments$|operating and financial review\b|(?:III|Ⅲ|3)[.\s]*재무에\s*관한\s*사항)/i;
   // A heading without a later item marker (common in 20-F annual reports) must not swallow the financial statements.
   const SECTION_BLOCKS = 1500;

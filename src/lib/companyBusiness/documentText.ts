@@ -25,7 +25,8 @@ export function businessDocumentText(html: string): string[] {
       }
       if (/^<\/?(?:p|div|h[1-6]|br|li|tr|td|th|title)\b/i.test(token)) flush();
     } else if (!hidden.length) text += token;
-    if (result.length >= 12000) break;
+    // 20-F annual reports put Item 4 after long front sections; 12,000 blocks cut it off (2026-12-11: ASML, SHEL, HDB …).
+    if (result.length >= 40000) break;
   }
   flush();
   return result;
