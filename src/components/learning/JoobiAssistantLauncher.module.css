@@ -32,6 +32,19 @@
   .floating:focus-visible { transform:none; }
   .scrolledAway:not(:focus-visible) { transform:translate(30px, calc(100% + 96px)); }
 }
+/* Stock detail on phones (2026-12-11 P2): while the dialog fills the screen (globals.css .analysis-modal, 768px and
+   under), the entry is a bar docked as the dialog's last flex row. The scroll area ends above it, so nothing being
+   read is ever covered. Wider screens keep the floating button. */
+.dock { display:contents; }
+@media(max-width:768px) {
+  .dock { display:block; flex:0 0 auto; padding:8px 16px calc(12px + env(safe-area-inset-bottom,0px)); background:var(--surface); border-top:1px solid var(--border-light); }
+  .dock > .inDialog { position:static; width:100%; height:auto; min-height:60px; max-width:none; padding:6px 16px 6px 6px; justify-content:flex-start; border-radius:16px; border-color:var(--border-strong); background:var(--bg-subtle); box-shadow:none; transform:none; transition:none; }
+  .dock > .inDialog:hover { background:var(--surface-hover); }
+  .dock > .inDialog .label { display:flex; }
+  .dock > .inDialog > :first-child { flex-shrink:0; }
+  /* Gives the keyboard's space back to the field being typed in, as the floating button did. */
+  :global(body:has(input:focus,textarea:focus,select:focus)) .dock { display:none; }
+}
 
 .loadingHeader { display:flex; align-self:flex-start; align-items:center; justify-content:space-between; gap:12px; width:100%; padding:8px 12px 8px 16px; box-sizing:border-box; color:var(--text-body); }
 .loadingHeader p { margin:0; font-size:14px; line-height:1.6; }

@@ -27,7 +27,8 @@ export default function WatchToggle({ symbol, name, full = false }: { symbol: st
       }}
       disabled={inWatching}
       aria-pressed={inWatching}
-      aria-label={inWatching ? `${companyName} 관심 종목에 있어요` : `${companyName} 관심 종목에 추가`}
+      // The accessible name starts with the visible text (axe label-content-name-mismatch, 2026-12-11).
+      aria-label={inWatching ? `관심 종목에 있어요 · ${companyName}` : `관심 추가 · ${companyName}`}
       style={{
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4,
         width: full ? '100%' : undefined,

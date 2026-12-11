@@ -14,7 +14,6 @@ export default function StockCheckup({ checkup }: Props) {
 
   return (
     <section className={styles.section} aria-labelledby={headingId}>
-      <p className={styles.kicker}>투자 점검</p>
       <h3 id={headingId} className={styles.heading}>가격과 거래량</h3>
       <p className={styles.intro}>{checkup.summary}</p>
 

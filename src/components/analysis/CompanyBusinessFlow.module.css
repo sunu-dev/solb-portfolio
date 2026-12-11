@@ -13,7 +13,7 @@
 .flow[data-playing='true'] .step:nth-child(2) .drawing { animation-delay:1s; }
 .flow[data-playing='true'] .step:nth-child(3) .drawing { animation-delay:2s; }
 .footer { display:flex; align-items:center; justify-content:space-between; gap:16px; }
-.footer small { color:var(--text-secondary); font-size:12px; line-height:1.65; max-width:42ch; }
+.footer small { color:var(--text-secondary); font-size:var(--type-caption-size); line-height:1.65; max-width:42ch; }
 .replay { display:flex; align-items:center; gap:6px; flex-shrink:0; min-height:44px; padding:8px 0; border:0; background:transparent; color:var(--text-body); font:inherit; font-size:13px; cursor:pointer; }
 .replay:disabled { opacity:.5; cursor:default; }
 @keyframes travel { 0% { left:0;opacity:0; } 15% {opacity:1;} 85% {opacity:1;} 100% {left:100%;opacity:0;} }

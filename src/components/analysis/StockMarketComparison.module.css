@@ -1,6 +1,6 @@
 .compare { padding:24px 0; border-bottom:1px solid var(--border-light); color:var(--text-primary); word-break:keep-all; overflow-wrap:anywhere; }
-.kicker { composes:kicker from './DetailReading.module.css'; font-variant-numeric:tabular-nums; }
-.title { composes:title from './DetailReading.module.css'; margin-bottom:4px; }
+.title { composes:title from './DetailReading.module.css'; }
+.meta { composes:meta from './DetailReading.module.css'; margin-bottom:4px; }
 .rows { margin:12px 0; }
 .rows > div { display:flex; align-items:baseline; justify-content:space-between; gap:16px; padding:9px 0; border-bottom:1px solid var(--border-light); }
 .rows dt { color:var(--text-body); font-size:15px; line-height:1.5; }

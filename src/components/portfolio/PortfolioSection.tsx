@@ -14,7 +14,7 @@ import type { Alert } from '@/utils/alertsEngine';
 import { Edit3, Trash2 } from 'lucide-react';
 import ProDemandOffer from '@/components/pro/ProDemandOffer';
 import { logApiCall } from '@/lib/apiLogger';
-import { logFeatureFirstUse } from '@/lib/tourTelemetry';
+import { logFeatureFirstUse, logTourEvent } from '@/lib/tourTelemetry';
 import PortfolioEmptyState from './PortfolioEmptyState';
 import HomeLearningEntry from './HomeLearningEntry';
 import BuyReasonRecall from './BuyReasonRecall';
@@ -721,12 +721,17 @@ export default function PortfolioSection() {
                 // clearGuestDemo 제거)를 타야 체험용 샘플이 실계좌 기록을 오염시키지 않는다.
                 // 시세는 실제 /api/quotes 응답만 쓴다(과거 하드코딩 시세 주입은 '현재가' 오표시라 제거).
                 // 샘플 미국 종목에도 매수 환율을 넣어 홈·목록·상세가 같은 원화 손익을 보여준다.
+                // The empty home's only sample entry since the top banner was removed there (2026-12-11):
+                // keep the banner's demo telemetry and the home tour.
+                logTourEvent('demo_started', { from: 'empty-card' });
                 SAMPLE_PORTFOLIO_STOCKS.forEach(s => {
                   const existing = [...(stocks.investing || []), ...(stocks.watching || []), ...(stocks.sold || [])];
                   if (!existing.some(st => st.symbol === s.symbol)) {
                     addStock('investing', { ...s, demo: true });
                   }
                 });
+                logTourEvent('demo_sample_loaded');
+                window.dispatchEvent(new CustomEvent('solb-tour-run', { detail: { chapter: 'home' } }));
               }}
           />
           )

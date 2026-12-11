@@ -28,8 +28,8 @@ export default function StockDetailIntroduction({ symbol, isFund, profile, onOpe
   const label = isFund ? '이 상품의 투자 대상' : isProductListing ? '거래소 등록 제품' : isEquipment ? '이 회사의 장비' : '이 회사의 사업';
   const headline = isProductListing ? profile?.classification?.products || first : first;
   return <section className={styles.card} aria-label={label} data-stock-introduction>
-    <span className={styles.label}>{label}</span>
-    <h3 className={styles.headline}>{headline}</h3>
+    <h3 className={styles.label}>{label}</h3>
+    <p className={styles.headline}>{headline}</p>
     {isEquipment && <>
       <p className={styles.copy}>반도체 칩의 바탕이 되는 얇은 원판이 웨이퍼예요. 증착 장비는 이 표면을 필요한 물질로 고르게 덮어요.</p>
       <figure className={styles.waferFigure} data-company-product-illustration>

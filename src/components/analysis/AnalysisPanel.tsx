@@ -855,7 +855,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                   )}
                 </button>
                 {!isLev && (
-                  <div className="reading-copy" style={{ marginTop: -14, marginBottom: 24, textAlign: 'center', fontSize: 12, lineHeight: 1.65, color: 'var(--text-body)' }}>
+                  <div className="reading-copy" style={{ marginTop: -14, marginBottom: 24, textAlign: 'center', fontSize: 'var(--type-caption-size)', lineHeight: 1.65, color: 'var(--text-body)' }}>
                     {aiRemaining === 0 && <span style={{ display: 'block', marginBottom: 6 }}>새 분석은 내일 0시(한국시간)에 다시 이용할 수 있어요.</span>}
                     AI에는 종목·공개 시세·지표·뉴스만 전송하며, 평단·수량·목표·메모는 보내지 않아요.
                   </div>
@@ -1033,7 +1033,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                   window.dispatchEvent(new Event(WIDE_MODE_EVENT));
                 }}
                 aria-pressed={wideMode}
-                aria-label={wideMode ? '기본 너비로' : '넓게 보기'}
+                aria-label={wideMode ? '기본 너비로 보기' : '화면 넓게 보기'}
                 title={wideMode ? '기본 너비로' : '화면 넓게 보기'}
                 className={`${panelStyles.control} ${panelStyles.wideControl}`}
               >

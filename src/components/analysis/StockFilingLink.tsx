@@ -29,7 +29,7 @@ export function selectDetailFiling(listing: string, profile: DetailCompanyProfil
 
 export function StockFilingLink({ filing }: { filing: Filing }) {
   return <section className={styles.filing} id="stock-filing" aria-labelledby="stock-filing-title">
-    <h3 id="stock-filing-title">확인할 공시</h3>
+    <h3 id="stock-filing-title" className={styles.filingTitle}>확인할 공시</h3>
     <a href={filing.url} target="_blank" rel="noopener noreferrer">
       <strong>{filing.title} <ArrowUpRight size={16} aria-hidden="true" /></strong>
       <span>{filing.publisher}<span className="sr-only"> · 새 창</span></span>

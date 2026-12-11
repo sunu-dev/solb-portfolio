@@ -2,24 +2,26 @@
 .intro { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:16px; }
 .intro h1 { margin:0; font-family:var(--font-title);font-size:var(--type-page-size);font-weight:var(--type-page-weight);letter-spacing:var(--type-page-tracking);line-height:var(--type-page-leading);text-decoration-line:underline;text-decoration-color:var(--title-marker);text-decoration-thickness:var(--title-marker-thickness);text-underline-offset:var(--title-marker-offset);text-decoration-skip-ink:none; }
 .eyebrow { margin:8px 0 0; color:var(--text-secondary); font-size:var(--type-body-size); line-height:1.6; }
-.marketContext { grid-column:1/-1; color:var(--text-secondary); font-size:var(--type-caption-size); }
-.empty .search { grid-column:1/-1; justify-content:flex-start; gap:12px; min-height:56px; padding:14px 18px; background:var(--bg-subtle); border-color:transparent; text-align:left; }
+/* Light mode: a visible field (grey fill + line) so the search reads as an input (2026-12-11). button.search outranks .button.secondaryButton, whose --surface fill used to win over the old --bg-subtle. Dark keeps that rendered look (--surface, no line). */
+.empty button.search { grid-column:1/-1; justify-content:flex-start; gap:12px; min-height:56px; padding:14px 18px; background:var(--border-light); border:1px solid var(--border-strong); text-align:left; }
+:global(.dark) .empty button.search { background:var(--surface); border-color:transparent; }
+:global(.dark) .empty button.search:hover { background:var(--bg-subtle); }
 .search > span:first-of-type { flex:1; font-size:16px; }
 .search svg { color:var(--text-secondary); flex-shrink:0; }
-.searchHint { font-size:var(--type-caption-size); color:var(--text-secondary); }
+.searchHint { font-size:var(--type-caption-size); color:var(--text-body); } /* on the gray search fill, --text-secondary is 4.49:1 */
 .start { display:flex; flex-direction:column; justify-content:space-between; min-width:0; padding:28px; background:var(--surface-warm); border-radius:var(--control-radius); }
 .startLabel { margin-bottom:20px; font-size:var(--type-caption-size); font-weight:550; color:var(--text-body); }
 .start h2 { margin:0; font-size:26px; font-weight:700; line-height:1.5; letter-spacing:-.045em; }
 .start > p { margin:12px 0 0; font-size:var(--type-body-size); color:var(--text-body); line-height:1.8; }
 .startBottom { display:grid; grid-template-columns:minmax(0,1fr) 140px; align-items:center; gap:12px; margin:12px 0; }
 .startArtwork { width:100%; height:auto; object-fit:contain; background:var(--illustration-surface-warm);border-radius:var(--control-radius); }
-.startActions { display:flex; flex-direction:column; align-items:flex-start; min-width:0; }
-.sample { display:flex; flex-wrap:wrap; align-items:center; gap:0 12px; padding-top:12px; border-top:1px solid var(--border-strong); }
-.sample > span { font-size:var(--type-caption-size); color:var(--text-secondary); }
-.sample button { font-size:var(--type-caption-size); }
+/* Dark: no light box behind the drawing, and the black ink turns light (LineArtDarkFilter). The filter would also lift a background, so it is cleared. */
+:global(.dark) .startArtwork { background:transparent; filter:url(#empty-start-lineart); }
+.startActions { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; }
+.startActions button.sample { min-height:44px; padding:0; font-size:var(--type-body-size); color:var(--text-secondary); }
 .explore { min-width:0; }
 .sectionTitle { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; margin:4px 0 12px; }
-.sectionTitle h2 { margin:0; font-size:var(--type-group-size); font-weight:650; }
+.sectionTitle h2 { margin:0; font-size:var(--type-section-size); font-weight:var(--type-section-weight); }
 .sectionTitle > span { font-size:var(--type-caption-size); color:var(--text-secondary); }
 .explore ul { list-style:none; padding:0; margin:0; }
 .explore li + li { border-top:1px solid var(--border-light); }

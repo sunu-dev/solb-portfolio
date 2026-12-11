@@ -1,6 +1,6 @@
 .root { color:var(--text-primary); }
 .release { padding:24px 0; border-bottom:1px solid var(--border-light); }
-.meta { color:var(--text-body); font-size:12px; line-height:1.8; margin:8px 0; }
+.meta { color:var(--text-body); font-size:var(--type-caption-size); line-height:1.8; margin:8px 0; }
 .release h3 { font-size:20px; line-height:1.5; font-weight:700; letter-spacing:-.03em; word-break:keep-all; }
 .summary { color:var(--text-body); font-size:15px; line-height:1.9; margin:10px 0 16px; }
 .details section { margin:20px 0; max-width:680px; }

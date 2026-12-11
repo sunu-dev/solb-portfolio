@@ -29,9 +29,8 @@ export function StockDailyBriefContent({ brief, quoteAt }: { brief: DailyBrief; 
   // The brief is built after each US close. While a newer session's quote is on screen, it is the previous trading day.
   const earlier = !!quoteAt && Number.isFinite(quoteAt.getTime()) && b.quote.day < usDay.format(quoteAt);
   return <section className={styles.brief} aria-label="최근 거래일 브리핑">
-    <p className={styles.kicker}><time dateTime={b.quote.day}>{monthDay(b.quote.day)}</time> 미국 거래일 마감{earlier ? ' · 지난 거래일' : ''}</p>
     <h3 className={styles.title}>{earlier ? '지난 거래일, 업종과 비교한 등락률' : b.comparisons.length ? '시장과 비교한 등락률' : '이 종목의 등락률'}</h3>
-    <p className={styles.basis}>전 거래일 종가 대비</p>
+    <p className={styles.dateline}><time dateTime={b.quote.day}>{monthDay(b.quote.day)}</time> 미국 거래일 마감{earlier ? ' · 지난 거래일' : ''} · 전 거래일 종가 대비</p>
     <dl className={styles.comparisons}>
       {rows.map(q => <div key={q.symbol}>
         <dt>{q.label}</dt>

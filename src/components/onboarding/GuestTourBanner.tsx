@@ -13,6 +13,9 @@ import { usePortfolioStore } from '@/store/portfolioStore';
  * - 체험 모드(데모 활성): "체험 모드 · 로그인하면 내 종목으로" + 로그인 CTA. ×=clearGuestDemo(체험 종료).
  *
  * 데모는 demo:true라 partialize 제외(세션 한정)·서버 미동기화·로그인 시 clearGuestDemo. page.tsx에서 {!user && !authLoading}.
+ *
+ * 빈 홈(내 주식 탭·등록 종목 0)에서는 진입 배너를 숨긴다. 그 화면은 노란 시작 카드의 '예시로 먼저 둘러보기'
+ * 하나로 체험을 연다(2026-12-11 홈 한 초점). 체험 모드 안내는 어느 화면에서든 그대로 보인다.
  */
 
 const DISMISS_KEY = 'solb_guest_banner_dismissed';
@@ -32,6 +35,8 @@ export default function GuestTourBanner() {
   const demoActive = usePortfolioStore(s => s.stocks.investing.some(st => st.demo));
   const loadGuestDemo = usePortfolioStore(s => s.loadGuestDemo);
   const clearGuestDemo = usePortfolioStore(s => s.clearGuestDemo);
+  const emptyHome = usePortfolioStore(s => s.currentSection === 'portfolio'
+    && !s.stocks.investing.length && !s.stocks.watching.length && !s.stocks.sold.length);
   const [checked, setChecked] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
@@ -59,7 +64,7 @@ export default function GuestTourBanner() {
 
   if (!checked) return null;
   // 체험 모드 중엔 디스미스와 무관하게 항상 표시(데모 상태 명시). 아니면 디스미스 전까지 진입 배너.
-  if (!demoActive && dismissed) return null;
+  if (!demoActive && (dismissed || emptyHome)) return null;
 
   const startDemo = () => {
     logTourEvent('demo_started', { from: 'banner' });

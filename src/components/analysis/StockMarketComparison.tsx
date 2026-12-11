@@ -28,8 +28,8 @@ export default function StockMarketComparison({ symbol, name, percent, at }: {
   if (!move) return null;
   const copy = relativeMoveCopy(move, name);
   return <section className={styles.compare} aria-label="시장 전체와 비교">
-    <p className={styles.kicker}>전 거래일 종가 대비 · 하루 등락률</p>
     <h3 className={styles.title}>시장 전체와 비교한 등락률</h3>
+    <p className={styles.meta}>전 거래일 종가 대비 · 하루 등락률</p>
     <dl className={styles.rows}>
       <div><dt>{name}</dt><dd data-direction={direction(move.stockPct)}>{signed(move.stockPct)}</dd></div>
       <div><dt>{move.benchmark.label} (시장 전체)</dt><dd data-direction={direction(move.indexPct)}>{signed(move.indexPct)}</dd></div>

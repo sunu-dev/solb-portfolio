@@ -5,12 +5,10 @@ import { useHideOnScrollDown } from '@/hooks/useHideOnScrollDown';
 import { createPortal } from 'react-dom';
 import DeferredJoobiChat from './DeferredJoobiChat';
 import { useNow } from '@/hooks/useNow';
-import { useNoticeAcknowledgement } from '@/hooks/useNoticeAcknowledgement';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useModalViewport } from '@/hooks/useModalViewport';
 import { usePortfolioStore } from '@/store/portfolioStore';
-import { getStockCurrency } from '@/utils/stockCurrency';
-import { getUsMarketNotice } from '@/utils/usClockChange';
+import { getStockCurrency, type StockCurrency } from '@/utils/stockCurrency';
 import UsMarketClockNotice from '@/components/portfolio/UsMarketClockNotice';
 import { usePersonalDictionary } from './PersonalLearningProvider';
 import JoobiAvatar from './JoobiAvatar';
@@ -35,9 +33,23 @@ function AssistantDialog({ symbol, name, showUsNotice, now, onClose }: {
   </div>, document.body);
 }
 
+type StockLike = { symbol: string; currency?: StockCurrency; demo?: boolean };
+
 /**
- * Joobi always sits at the bottom right (2026-12-07): on the app shell, and inside the stock detail
- * dialog (`inDialog`) so it stays within that dialog's focus boundary and asks about that stock.
+ * Whether the chat should carry the US clock-change notice: the US stock being read, or, outside a stock,
+ * any real (non-sample) US holding or watch. The notice itself lives in the chat and on the home dashboard,
+ * never in the launcher's subtitle (2026-12-11 decision P2).
+ */
+export function needsUsClockNotice(symbol: string | undefined, stocks: { investing: StockLike[]; watching: StockLike[] }) {
+  if (symbol) return getStockCurrency(symbol) === 'USD';
+  return [...stocks.investing, ...stocks.watching].some(stock => !stock.demo && getStockCurrency(stock.symbol, stock.currency) === 'USD');
+}
+
+/**
+ * Joobi's entry. On the app shell it floats at the bottom right. Inside the stock detail dialog (`inDialog`) it
+ * stays within that dialog's focus boundary and asks about that stock: on wide screens the same floating button,
+ * on phones a bar docked under the dialog's scroll area so it never covers what is being read (2026-12-11 P2).
+ * The subtitle is always a fixed purpose line, not a notice title.
  */
 export default function JoobiAssistantLauncher({ symbol, name, inDialog = false }: { symbol?: string; name?: string; inDialog?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -52,24 +64,24 @@ export default function JoobiAssistantLauncher({ symbol, name, inDialog = false 
     return () => cancelAnimationFrame(frame);
   }, [owner, inDialog, symbol]);
   const now = useNow();
-  const hasUsStocks = usePortfolioStore(state => [...state.stocks.investing, ...state.stocks.watching]
-    .some(stock => !stock.demo && getStockCurrency(stock.symbol, stock.currency) === 'USD'));
-  const showUsNotice = symbol ? getStockCurrency(symbol) === 'USD' : hasUsStocks;
-  const notice = showUsNotice && now ? getUsMarketNotice(new Date(now)) : null;
-  const acknowledged = useNoticeAcknowledgement(notice?.id);
-  // Phones only (CSS): slide away while reading down, back on scroll up.
-  const scrolledAway = useHideOnScrollDown(!open);
-  const prompt = notice && !acknowledged ? notice.title : symbol ? `${name || symbol}, 어떤 점이 궁금하세요?` : '궁금한 주식 이야기를 들려주세요';
+  const showUsNotice = usePortfolioStore(state => needsUsClockNotice(symbol, state.stocks));
+  // Phones only (CSS): slide away while reading down, back on scroll up. The stock detail's docked bar takes
+  // its own space under the scroll area, so it never needs to hide.
+  const scrolledAway = useHideOnScrollDown(!open && !inDialog);
+  const prompt = symbol ? `${name || symbol}, 어떤 점이 궁금하세요?` : '궁금한 주식 이야기를 들려주세요';
+
+  const button = <button type="button" className={`${styles.launcher} ${styles.floating}${inDialog ? ` ${styles.inDialog}` : ''}${scrolledAway ? ` ${styles.scrolledAway}` : ''}`}
+    // Phones on the app shell hide the text, so the button keeps a name; elsewhere it holds the visible text and
+    // the name starts with it (WCAG 2.5.3). The space after <strong> keeps "주비에게 물어보기 궁금한…" apart.
+    aria-label={`주비에게 물어보기 ${prompt}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+    <JoobiAvatar size={48} />
+    <span className={styles.label}><strong>주비에게 물어보기</strong>{' '}
+      <span>{prompt}</span></span>
+  </button>;
 
   return <>
-    <button type="button" className={`${styles.launcher} ${styles.floating}${inDialog ? ` ${styles.inDialog}` : ''}${scrolledAway ? ` ${styles.scrolledAway}` : ''}`}
-      // Phones hide the text, so the button keeps a name; on wider screens it holds the visible text (WCAG 2.5.3).
-      // The space after <strong> keeps the text "주비에게 물어보기 궁금한…" instead of running the two lines together.
-      aria-label={`주비에게 물어보기 ${prompt}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-      <JoobiAvatar size={48} />
-      <span className={styles.label}><strong>주비에게 물어보기</strong>{' '}
-        <span>{prompt}</span></span>
-    </button>
+    {/* The dock is `display: contents` on wide screens, so the button floats there exactly as on the app shell. */}
+    {inDialog ? <div className={styles.dock} data-joobi-dock>{button}</div> : button}
     {open && <AssistantDialog symbol={symbol ?? resumedSymbol} name={symbol ? name : undefined} showUsNotice={showUsNotice} now={now} onClose={() => { setOpen(false); setResumedSymbol(undefined); }} />}
   </>;
 }

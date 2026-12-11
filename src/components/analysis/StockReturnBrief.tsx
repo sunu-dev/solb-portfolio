@@ -143,12 +143,12 @@ function ReturnVisit({
     >
       <header className={styles.header}>
       <div>
-      <p className={styles.eyebrow}>{baseline ? `${date(baseline.viewedAt)}에 확인한 뒤` : "뉴스와 공시 · 최근 7일"}</p>
       <h3 className={styles.title}>
         {baseline
           ? "지난번 이후 무엇이 달라졌나요?"
           : "이 종목의 최근 소식"}
       </h3>
+      <p className={styles.eyebrow}>{baseline ? `${date(baseline.viewedAt)}에 확인한 뒤` : "뉴스와 공시 · 최근 7일"}</p>
       </div>
       {shown.length > 0 && <span className={styles.period}>{shown.length}건</span>}
       </header>

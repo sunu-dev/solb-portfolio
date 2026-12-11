@@ -240,7 +240,6 @@ export default function StockAnalysisQuestions({
   return (
     <section className={styles.section} aria-labelledby={headingId}>
       <div className={styles.heading}>
-        <p className={styles.kicker}>주비와 함께 짚어보기</p>
         <h3 id={headingId} className={styles.title}>
           {instrument === 'fund' ? '이 상품, 더 알아볼까요?' : '이 회사, 더 알아볼까요?'}
         </h3>

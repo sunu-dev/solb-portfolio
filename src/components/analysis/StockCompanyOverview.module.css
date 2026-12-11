@@ -51,12 +51,12 @@
 .chapter figure { margin:20px 0 0; }
 .businessFlow { margin-top:12px; }
 .businessFlow summary { min-height:44px; font-size:13px; color:var(--text-secondary); }
-.editorialNote { display:block; margin-top:8px; font-size:12px; color:var(--text-secondary); }
+.editorialNote { display:block; margin-top:8px; font-size:var(--type-caption-size); color:var(--text-secondary); }
 .references { display:flex; flex-wrap:wrap; gap:0 24px; border-top:1px solid var(--border-light); }
 .references details { flex:1 1 220px; min-width:0; }
 .references summary { font-size:13px; min-height:44px; padding-block:10px; color:var(--text-secondary); }
 .references p { margin:0 0 8px; font-size:15px; line-height:1.8; color:var(--text-body); }
-.references .businessLabel { flex-basis:100%; margin:12px 0 0; color:var(--text-secondary); font-size:12px; }
+.references .businessLabel { flex-basis:100%; margin:12px 0 0; color:var(--text-secondary); font-size:var(--type-caption-size); }
 .references small, .note { font-size:13px; line-height:1.75; color:var(--text-secondary); }
 .references a { display:block; min-height:44px; padding:10px 0; font-size:13px; color:var(--text-body); text-underline-offset:3px; }
 @container (min-width:680px) { .chapters { max-width:680px; } }
@@ -67,7 +67,7 @@
 .businessQuestion p { margin:4px 0 12px; color:var(--text-body); font-size:15px; line-height:1.85; }
 
 .sourceList { width:100%; padding-top:16px; }
-.sourceList h4 { font-size:12px; font-weight:600; color:var(--text-secondary); margin:0 0 4px; }
+.sourceList h4 { font-size:var(--type-caption-size); font-weight:600; color:var(--text-secondary); margin:0 0 4px; }
 
 .references .industryVisual { flex-basis:100%; }
 .companyQuestions { margin:20px 0; }
@@ -79,7 +79,7 @@
 .equipmentFeature .title { max-width: 19em; }
 .equipmentFeature .primarySource { margin-top: 6px; font-weight: 550; }
 .processFigure { margin: 0; min-width: 0; }
-.processFigure figcaption { max-width: 34em; margin-top: 8px; color: var(--text-secondary); font-size: 12px; line-height: 1.65; }
+.processFigure figcaption { max-width: 34em; margin-top: 8px; color: var(--text-secondary); font-size: var(--type-caption-size); line-height: 1.65; }
 .cutaway {
   position: relative;
   isolation: isolate;
@@ -110,7 +110,7 @@
 .nextRead { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-height: 64px; padding: 13px 3px 13px 0; border-bottom: 1px solid var(--border-light); color: var(--text-primary); text-decoration: none; }
 .nextRead > svg { flex: none; color: var(--text-secondary); }
 .readTitle { display: grid; gap: 4px; }
-.readTitle small { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
+.readTitle small { color: var(--text-secondary); font-size: var(--type-caption-size); line-height: 1.4; }
 .readTitle strong { font-size: 16px; font-weight: 600; line-height: 1.5; letter-spacing: -.025em; }
 .nextRead:hover strong, .otherBusiness a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .nextRead:focus-visible, .otherBusiness :is(summary, a):focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 3px; }

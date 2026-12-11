@@ -58,7 +58,7 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
 
   return <section className={`${styles.root} ${compact ? styles.compact : ''}`} aria-labelledby={titleId} data-market-watch>
     <header className={styles.header}>
-      <div><p className={styles.eyebrow}>{holdings.length === 0 ? '보유 종목이 없어도 챙겨보세요' : sample ? '체험용 샘플 종목과 함께 봐요' : '내 종목과 함께 봐요'}</p><h2 id={titleId}>지금 시장에서 알아둘 일</h2></div>
+      <h2 id={titleId}>지금 시장에서 알아둘 일</h2>
       {!compact && <button type="button" className={styles.iconButton} aria-label="시장 소식 다시 불러오기" onClick={retry} disabled={loading}><RefreshCw size={17} aria-hidden="true" /></button>}
     </header>
     {!data && loading && <p className={styles.message} role="status">시장 소식과 확인된 공시를 불러오고 있어요…</p>}

@@ -19,7 +19,7 @@
   --type-label-size: 14px;
   --type-label-weight: 550;
   --type-body-size: 15px;
-  --type-caption-size: 12px;
+  --type-caption-size: 13px;
   --control-height: 48px;
   --control-radius: 8px;
   --type-display-size: clamp(32px, 4vw, 36px);
@@ -474,8 +474,6 @@ code, pre, kbd, samp, .font-mono {
     border-radius: 0 !important;
     border: 0 !important;
   }
-  /* 60px Joobi button 16px above the bottom edge, plus breathing room. */
-  .analysis-modal > .analysis-body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
 }
 
 .dark {
@@ -494,8 +492,9 @@ code, pre, kbd, samp, .font-mono {
   --brand-highlight-hover: #FFDB75;
   --text-on-highlight: #30260A;
   --company-logo-surface: #F5F6F8;
-  --illustration-surface-warm:#F1E8CF;
-  --illustration-surface-neutral:#E5E7EB;
+  /* Dark surfaces, not bright boxes; the home line art is lifted by LineArtDarkFilter (2026-12-11). */
+  --illustration-surface-warm:var(--surface-warm);
+  --illustration-surface-neutral:var(--surface);
   --text-primary: #E8E8ED;
   --text-secondary: #ADB3BF;
   --text-body: #C2C6CE;        /* 다크 본문 — surface 위 충분한 대비(라이트 #4E5968 대응) */

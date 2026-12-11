@@ -15,12 +15,12 @@
 .summary:focus-visible { outline-offset: -3px; }
 .copy, .meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
 .copy strong { font-size: 15px; color: var(--text-primary); }
-.meta { font-size: 12px; font-weight: 400; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.meta { font-size: var(--type-caption-size); font-weight: 400; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .meta > span { color: var(--text-body); }
 .body { padding-bottom: 12px; font-size: 14px; line-height: 1.7; color: var(--text-body); word-break: keep-all; overflow-wrap: anywhere; }
 .body p { margin: 2px 0; }
 .owned { margin-top: 10px; }
-.owned > span { font-size: 12px; color: var(--text-secondary); }
+.owned > span { font-size: var(--type-caption-size); color: var(--text-secondary); }
 .owned ul { display: flex; flex-wrap: wrap; column-gap: 16px; list-style: none; margin: 0; padding: 0; }
 .body button, .body a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
 .body a { font-size: 13px; color: var(--text-body); text-decoration: underline; text-underline-offset: 3px; }

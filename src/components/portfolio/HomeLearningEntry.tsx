@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import Image from 'next/image';
+import LineArtDarkFilter from '@/components/common/LineArtDarkFilter';
 import dynamic from 'next/dynamic';
 import type { ExplorationId } from '@/lib/contextExploration';
 
@@ -35,7 +36,7 @@ export default function HomeLearningEntry() {
         requestAnimationFrame(() => triggers.current[selected]?.focus({ preventScroll: true }));
       }}
     /> : <>
-      <div className={styles.heading}><h2>투자하다 궁금할 때</h2><span>알아두면 다르게 보이는 이야기</span></div>
+      <div className={styles.heading}><h2>투자하다 궁금할 때</h2></div>
       <div className={styles.subjects}>{SUBJECTS.map(subject => <button
         key={subject.id}
         type="button"
@@ -53,6 +54,7 @@ export default function HomeLearningEntry() {
         <strong>{subject.title}</strong>
         <span className={styles.read}>이야기 읽기 <ArrowUpRight size={16} aria-hidden="true" /></span>
       </button>)}</div>
+      <LineArtDarkFilter id="home-learning-lineart" />
     </>}
   </section>;
 }

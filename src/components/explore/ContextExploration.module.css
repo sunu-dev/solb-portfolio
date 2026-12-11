@@ -121,7 +121,7 @@
 /* Company, industry and answer chapters share the same reading rhythm. */
 .stockReader .hero { margin-bottom:24px; }
 .stockReader .sectorHero { grid-template-columns:minmax(0,1fr) minmax(300px,380px); gap:32px; align-items:center; }
-.stockReader .sectorHero h3 { font-size:24px; font-weight:650; line-height:1.5; }
+.stockReader .sectorHero h3 { font-size:var(--type-section-size); font-weight:var(--type-section-weight); line-height:1.5; }
 .stockReader .diagram { max-width:380px; }
 .stockReader .eyebrow { color:var(--text-secondary); margin-bottom:20px; }
 .stockReader .questions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
@@ -159,7 +159,6 @@
   .stockReader .questions { grid-template-columns:minmax(0,1fr); }
   .stockReader .questions button { padding:18px; min-height:104px; }
   .stockReader .companyGrid { grid-template-columns:minmax(0,1fr); }
-  .stockReader .sectorHero h3 { font-size:22px; }
 }
 
 .stockReader .sectorHero { align-items:start; }
@@ -168,7 +167,7 @@
 .stockReader .sectorHero .questions { grid-template-columns:minmax(0,1fr); }
 .stockReader .sectorHero .questions button { min-height:88px; padding:14px 16px; }
 .stockReader .sectorHero .questionCopy strong { font-size:15px; }
-.stockReader .sectorHero .questionCopy small { margin-top:4px; font-size:12px; }
+.stockReader .sectorHero .questionCopy small { margin-top:4px; font-size:var(--type-caption-size); }
 .stockReader .sectorHero .selection { margin-top:4px; }
 .stockReader .sectorHero .diagram { padding-top:8px; }
 @container sector-exploration (max-width:680px) {
@@ -196,7 +195,7 @@
 .explore .questionCopy small { font-size:14px; line-height:1.75; color:var(--text-body); }
 .explore .note { font-size:14px; line-height:1.8; }
 .explore .sectionHeading h4 { font-size:17px; }
-.explore .role, .explore .ticker, .explore .current { font-size:12px; }
+.explore .role, .explore .ticker, .explore .current { font-size:var(--type-caption-size); }
 .explore .furtherReading { margin-top:24px; border-top:1px solid var(--border-light); }
 .explore .furtherReading > summary { font-size:15px; color:var(--text-primary); }
 .explore .furtherReading .directory { margin-top:12px; }

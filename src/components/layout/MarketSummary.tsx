@@ -72,19 +72,40 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [activeItem, setActiveItem] = useState<TickerItem | null>(null);
-  // Fade the right edge while more markets are hidden, so a cut-off number reads as "scroll for more"
-  // instead of a broken value (2026-12-08 review: 코스닥 change hidden at 1280px, NASDAQ cut at 390px).
+  // A market whose value does not fully fit is hidden until it is scrolled in, so the strip never shows
+  // half a number (2026-12-08 review: NASDAQ cut at 390px; 2026-12-11: a wider fade alone still cut it).
+  // Items snap to the left edge. No edge fade: it only ever covered a hidden item, and over a visible one it
+  // looked like a cut value. Hidden items stay in the accessibility tree and keyboard order; focusing one
+  // scrolls it into view and the next measurement shows it.
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [moreRight, setMoreRight] = useState(false);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const update = () => setMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const box = el.getBoundingClientRect();
+      for (const child of Array.from(el.children)) {
+        if (!(child instanceof HTMLElement)) continue;
+        // Measure up to the last value, not the trailing divider, so a fully visible number is never hidden.
+        const end = child.querySelector('[data-ticker-end]') ?? child;
+        const fits = child.getBoundingClientRect().left >= box.left - 1 && end.getBoundingClientRect().right <= box.right + 1;
+        child.style.opacity = fits ? '' : '0';
+      }
+    };
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update); };
     update();
-    el.addEventListener('scroll', update, { passive: true });
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    el.addEventListener('scroll', schedule, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
     observer?.observe(el);
-    return () => { el.removeEventListener('scroll', update); observer?.disconnect(); };
+    Array.from(el.children).forEach(child => observer?.observe(child));
+    // Web fonts change item widths after the first measurement.
+    void document.fonts?.ready.then(schedule);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', schedule);
+      observer?.disconnect();
+    };
   }, [items]);
 
   const closeExplanation = useCallback(() => {
@@ -116,11 +137,7 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
       ref={scrollRef}
       role="group" aria-label="주요 시장 지표, 좌우로 넘겨 확인"
       className="scrollbar-hide" style={{
-        display: 'flex', overflowX: 'auto', overscrollBehaviorX: 'contain',
-        ...(moreRight && {
-          maskImage: 'linear-gradient(to right, #000 calc(100% - 40px), transparent)',
-          WebkitMaskImage: 'linear-gradient(to right, #000 calc(100% - 40px), transparent)',
-        }),
+        display: 'flex', overflowX: 'auto', overscrollBehaviorX: 'contain', scrollSnapType: 'x proximity',
       }}
     >
       {items.map((item, idx) => (
@@ -133,19 +150,20 @@ const MarketTicker = memo(function MarketTicker({ items }: { items: TickerItem[]
             display: 'flex', alignItems: 'center', gap: '5px',
             padding: '5px 14px 5px 0', minHeight: 44, whiteSpace: 'nowrap', flexShrink: 0,
             background: 'transparent', border: 0, cursor: 'help', font: 'inherit',
+            scrollSnapAlign: 'start', transition: 'opacity 120ms ease',
           }}
         >
           <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-tertiary, #667085)' }}>{item.label}</span>
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary, #191F28)' }}>{item.displayVal}</span>
           {item.cp != null && (
-            <span style={{
+            <span data-ticker-end="" style={{
               fontSize: '12px', fontWeight: 700,
               color: item.neutral || item.cp === 0 ? 'var(--text-secondary)' : item.cp > 0 ? 'var(--color-gain)' : 'var(--color-loss)',
             }}>
               {item.cp > 0 ? '+' : ''}{item.cp.toFixed(2)}{item.unit ?? '%'}
             </span>
           )}
-          {item.cp == null && <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>전일 대비 미확인</span>}
+          {item.cp == null && <span data-ticker-end="" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>전일 대비 미확인</span>}
           {/* The name starts with the visible text (WCAG 2.5.3), then says what the button opens. */}
           <span className="sr-only">{tickerExplanationHint(item.label)}</span>
           <span aria-hidden="true" style={{ fontSize: '11px', color: 'var(--border, #E5E8EB)', margin: '0 4px' }}>|</span>

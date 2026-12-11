@@ -35,6 +35,6 @@
 .pnl { border-top: 1px solid var(--border-light); margin-top: 6px; padding-top: 12px; }
 .pnl [data-direction='up'] { color: var(--color-gain); }
 .pnl [data-direction='down'] { color: var(--color-loss); }
-.holding p { margin: 8px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.holding p { margin: 8px 0 0; color: var(--text-secondary); font-size: var(--type-caption-size); line-height: 1.6; }
 .goal progress { width: 100%; height: 7px; accent-color: var(--text-secondary); }
 .record summary { padding: 12px 0; cursor: pointer; color: var(--text-secondary); font-size: 14px; }

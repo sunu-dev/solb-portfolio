@@ -56,7 +56,7 @@
 .message .description {
   margin: 6px 0 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   line-height: 1.65;
   letter-spacing: -0.025em;
 }
@@ -201,7 +201,7 @@
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   font-weight: 600;
   line-height: 1.6;
   cursor: pointer;

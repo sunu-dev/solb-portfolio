@@ -1,6 +1,5 @@
 .section { composes: section from './DetailReading.module.css'; }
 .heading { composes: title from './DetailReading.module.css'; }
-.kicker { composes: kicker from './DetailReading.module.css'; }
 .intro { composes: intro from './DetailReading.module.css'; }
 .facts { display:grid; gap:12px; }
 .fact { min-width:0; padding:22px 24px; border:1px solid var(--border-light); border-radius:12px; background:var(--bg-subtle); }

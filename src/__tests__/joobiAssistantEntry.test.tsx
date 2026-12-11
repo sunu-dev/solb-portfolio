@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import JoobiAssistantLauncher from '@/components/learning/JoobiAssistantLauncher';
+import JoobiAssistantLauncher, { needsUsClockNotice } from '@/components/learning/JoobiAssistantLauncher';
 import DeferredJoobiChat from '@/components/learning/DeferredJoobiChat';
 
 const state = vi.hoisted(() => ({
@@ -30,36 +30,33 @@ describe('discoverable Joobi entry and relevant clock notices', () => {
     expect(html).not.toContain('role="dialog"');
     expect(html).not.toContain('늦어졌어요');
   });
-  it('uses the same bottom-right entry inside the stock detail, asking about that stock', () => {
+  it('inside the stock detail, wraps the same floating button in a dock that asks about that stock', () => {
     const shell = renderToStaticMarkup(<JoobiAssistantLauncher />);
     const detail = renderToStaticMarkup(<JoobiAssistantLauncher symbol="005930.KS" name="삼성전자" inDialog />);
+    expect(shell).not.toContain('data-joobi-dock');
+    expect(detail).toMatch(/^<div[^>]* data-joobi-dock="true">/);
     expect(detail).toContain('주비에게 물어보기');
-    expect(detail).toContain('삼성전자, 어떤 점이 궁금하세요?');
+    expect(detail).toContain('aria-label="주비에게 물어보기 삼성전자, 어떤 점이 궁금하세요?"');
     expect(detail).not.toContain('>질문하기<');
-    const classes = (html: string) => html.match(/class="([^"]*)"/)?.[1].split(' ') ?? [];
-    expect(classes(detail)).toEqual(expect.arrayContaining(classes(shell)));
+    const buttonClasses = (html: string) => html.match(/<button[^>]*class="([^"]*)"/)?.[1].split(' ') ?? [];
+    expect(buttonClasses(detail)).toEqual(expect.arrayContaining(buttonClasses(shell)));
   });
-  it('announces the clock change while reading a US stock, even without a holding', () => {
-    const html = renderToStaticMarkup(<JoobiAssistantLauncher symbol="MU" name="마이크론" inDialog />);
-    expect(html).toContain('미국 정규장 시간이 한 시간 늦어졌어요');
-    state.now = Date.parse('2026-11-12T03:00:00Z');
-    const later = renderToStaticMarkup(<JoobiAssistantLauncher symbol="MU" name="마이크론" inDialog />);
-    expect(later).not.toContain('늦어졌어요');
-    expect(later).toContain('마이크론, 어떤 점이 궁금하세요?');
-  });
-  it('keeps a Korean detail about that stock even when the portfolio also contains US stocks', () => {
+  // 2026-12-11 P2: the clock-change notice stays in the chat and on the home dashboard, not in the launcher subtitle.
+  it('keeps a fixed purpose line as the subtitle even while the US clock notice is current', () => {
+    const us = renderToStaticMarkup(<JoobiAssistantLauncher symbol="MU" name="마이크론" inDialog />);
+    expect(us).not.toContain('늦어졌어요');
+    expect(us).toContain('마이크론, 어떤 점이 궁금하세요?');
     state.stocks.investing = [{ symbol: 'MU' }];
-    const html = renderToStaticMarkup(<JoobiAssistantLauncher symbol="340810.KQ" name="시선AI" inDialog />);
-    expect(html).toContain('시선AI, 어떤 점이 궁금하세요?');
-    expect(html).not.toContain('늦어졌어요');
-    expect(renderToStaticMarkup(<JoobiAssistantLauncher />)).toContain('늦어졌어요');
+    const shell = renderToStaticMarkup(<JoobiAssistantLauncher />);
+    expect(shell).not.toContain('늦어졌어요');
+    expect(shell).toContain('aria-label="주비에게 물어보기 궁금한 주식 이야기를 들려주세요"');
   });
-  it('includes an actual US watchlist, excludes sample records, and waits for the browser clock', () => {
-    state.stocks.watching = [{ symbol: 'SOXL', demo: true }];
-    expect(renderToStaticMarkup(<JoobiAssistantLauncher />)).not.toContain('늦어졌어요');
-    state.stocks.watching = [{ symbol: 'SOXL' }];
-    expect(renderToStaticMarkup(<JoobiAssistantLauncher />)).toContain('늦어졌어요');
-    state.now = 0;
-    expect(renderToStaticMarkup(<JoobiAssistantLauncher />)).not.toContain('늦어졌어요');
+  it('carries the clock notice into the chat for the US stock being read or a real US holding or watch', () => {
+    const none = { investing: [], watching: [] };
+    expect(needsUsClockNotice('MU', none)).toBe(true);
+    expect(needsUsClockNotice('340810.KQ', { investing: [{ symbol: 'MU' }], watching: [] })).toBe(false);
+    expect(needsUsClockNotice(undefined, none)).toBe(false);
+    expect(needsUsClockNotice(undefined, { investing: [], watching: [{ symbol: 'SOXL', demo: true }] })).toBe(false);
+    expect(needsUsClockNotice(undefined, { investing: [], watching: [{ symbol: 'SOXL' }] })).toBe(true);
   });
 });

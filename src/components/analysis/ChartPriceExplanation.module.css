@@ -6,7 +6,7 @@
 .link { display:inline-flex; min-height:44px; align-items:center; padding:10px 0; border:0; background:transparent; color:var(--text-primary); font:inherit; font-size:14px; font-weight:600; text-align:left; cursor:pointer; }
 .action.action:focus-visible, .link:focus-visible { outline:1px solid var(--text-secondary); outline-offset:3px; }
 .action + .note { margin-top:10px; }
-.note { margin:4px 0 12px; max-width:64ch; color:var(--text-secondary); font-size:12px; line-height:1.8; word-break:keep-all; overflow-wrap:anywhere; }
+.note { margin:4px 0 12px; max-width:64ch; color:var(--text-secondary); font-size:var(--type-caption-size); line-height:1.8; word-break:keep-all; overflow-wrap:anywhere; }
 .answer { max-width:66ch; font-size:15px; line-height:1.9; word-break:keep-all; overflow-wrap:anywhere; }
 .answer p { margin:0 0 12px; }
 .answer ul { margin:0 0 12px; padding-left:20px; }
@@ -18,7 +18,7 @@
 .observation h5 { margin:0 0 8px; font-size:15px; color:var(--text-primary); font-weight:650; }
 .observation .watch { color:var(--text-secondary); font-size:14px; }
 .watchLabel { font-weight:600; }
-.evidence { margin:8px 0 18px; color:var(--text-secondary); font-size:12px; }
-.evidence > summary { font-size:12px; }
+.evidence { margin:8px 0 18px; color:var(--text-secondary); font-size:var(--type-caption-size); }
+.evidence > summary { font-size:var(--type-caption-size); }
 .evidence > p { padding-top:8px; }
 @media (max-width:480px) { .action.action { width:100%; } }

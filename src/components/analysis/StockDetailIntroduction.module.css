@@ -15,9 +15,9 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.label { display: block; margin-bottom: 7px; font-size: 13px; line-height: 1.5; font-weight: 550; color: var(--text-secondary); }
-.headline { margin: 0; font-size: 20px; line-height: 1.48; letter-spacing: -.035em; font-weight: 670; text-wrap: pretty; }
-.card:has(.waferFigure) .headline { max-width: 12em; font-size: clamp(21px, 2vw, 26px); }
+/* Section title (shared 20px / 650); the one-line business summary below reads as body text. */
+.label { composes: title from './DetailReading.module.css'; margin-bottom: 6px; }
+.headline { margin: 0; font-size: 17px; line-height: 1.7; letter-spacing: -.02em; font-weight: 600; color: var(--text-primary); text-wrap: pretty; }
 .copy { margin: 7px 0 0; font-size: 15px; line-height: 1.7; color: var(--text-body); }
 .waferFigure {
   display: flex;
@@ -37,7 +37,7 @@
 }
 .film { bottom: 25px; border: 1px solid var(--text-secondary); background: color-mix(in srgb, var(--surface) 76%, transparent); }
 .waferFigure figcaption { color: var(--text-secondary); font-size: 11px; line-height: 1.6; }
-.waferFigure figcaption span { display: block; color: var(--text-body); font-size: 12px; font-weight: 600; }
+.waferFigure figcaption span { display: block; color: var(--text-body); font-size: var(--type-caption-size); font-weight: 600; }
 .open {
   display: inline-flex;
   align-items: center;
