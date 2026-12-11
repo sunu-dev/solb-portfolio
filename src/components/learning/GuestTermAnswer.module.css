@@ -1,0 +1,17 @@
+/* 로그인 전 사전 설명 답변. 채팅 본문과 같은 읽기 흐름에 두고, 상자는 예시·로그인 안내에만 쓴다. */
+.answer { color:var(--text-body); }
+.name { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; margin:0 0 6px; }
+.name strong { color:var(--text-primary); font-size:17px; font-weight:700; letter-spacing:-.02em; }
+.name span { color:var(--text-secondary); font-size:13px; }
+.answer p { margin:8px 0; word-break:keep-all; overflow-wrap:anywhere; }
+.note { margin:14px 0; padding:12px 14px; border-radius:var(--chat-control-radius,12px); background:var(--bg-subtle); }
+.note h4 { margin:0; color:var(--text-secondary); font-size:13px; font-weight:650; line-height:1.6; }
+.note p { margin:4px 0 0; font-size:15px; line-height:1.75; }
+.actions { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; margin:12px 0 4px; }
+.dictionary { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:8px 14px; border:1px solid var(--border-strong); border-radius:var(--chat-control-radius,12px); background:var(--surface); color:var(--text-primary); font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
+.dictionary:hover { background:var(--surface-hover); }
+.source { display:inline-flex; align-items:center; min-height:44px; color:var(--text-secondary); font-size:13px; text-underline-offset:3px; }
+.login { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; margin-top:16px; padding-top:12px; border-top:1px solid var(--border-light); }
+.login p { margin:0; color:var(--text-secondary); font-size:13px; line-height:1.6; }
+.login button { min-height:44px; padding:8px 0; border:0; background:transparent; color:var(--text-link); font:inherit; font-size:14px; font-weight:600; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.answer :is(button,a):focus-visible { outline:2px solid var(--text-primary); outline-offset:3px; }

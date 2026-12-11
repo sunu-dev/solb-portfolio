@@ -1,0 +1,6 @@
+.section { composes: section from './DetailReading.module.css'; }
+.title { composes: title from './DetailReading.module.css'; font-variant-numeric:tabular-nums; }
+.meta { composes: meta from './DetailReading.module.css'; }
+.meaning { margin:0 0 12px; max-width:64ch; color:var(--text-body); font-size:15px; line-height:1.85; }
+.source { margin:0; color:var(--text-secondary); font-size:13px; line-height:1.8; }
+.source a { color:var(--text-link); text-decoration:underline; text-underline-offset:3px; }

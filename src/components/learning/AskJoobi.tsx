@@ -28,6 +28,13 @@ import { assistantUnsupportedPeriodReply } from '@/lib/assistantPeriod';
 import { isAssistantSessionReference } from '@/lib/assistantSession';
 import ConversationHistory, { ConversationSaveStatus } from './ConversationHistory';
 import { assistantFollowUpStyleText } from '@/lib/assistantFollowUp';
+import { guestFollowUps, guestOfflineAnswer, joobiStarters } from '@/lib/joobiGuestAnswer';
+import type { ConversationAnswer } from '@/lib/joobiConversation';
+import { usageEvent } from '@/lib/usageTelemetry';
+import GuestTermAnswer from './GuestTermAnswer';
+
+/** 로그인 전 개념 질문에 주식사전 설명으로 바로 답한 차례. 화면에서만 쓰고 AI 대화 맥락으로 보내지 않는다. */
+type GuestTermTurn = ConversationAnswer & { guestTerm?: { termId: string; compareId?: string } };
 
 function ConversationOptions({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
@@ -79,7 +86,8 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
   const repliesToJoobi = (text: string) => answersJoobi && assistantShortReply(text);
   const clarifiesChoice = (text: string) => !!assistantChoiceClarification(text, answer?.currentStatus);
   const tooShort = (text: string) => text.length < 2 && !repliesToJoobi(text) && !clarifiesChoice(text);
-  const starters = symbol === GENERAL_SUBJECT ? ['오늘 시장에 무슨 일이 있었어요?', 'ETF는 주식과 뭐가 달라요?'] : ['최근 주가가 왜 움직였어요?', '이 종목을 쉽게 설명해 주세요'];
+  const guest = owner === 'guest';
+  const starters = joobiStarters(symbol === GENERAL_SUBJECT, guest);
   const entryName = initialName?.trim();
   const stockLabel = (ticker: string, alternate?: string) => {
     if (ticker === initialSymbol && entryName && entryName.toUpperCase() !== ticker.toUpperCase()) return entryName;
@@ -278,20 +286,43 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     requestAnimationFrame(() => scrollConversationTo(latestMessage.current));
     return true;
   };
+  // 로그인 전 개념 질문(기본 질문 표에 적힌 것, 또는 사전 단어 하나를 그대로 묻는 말)은 주식사전 설명으로 바로 답해요.
+  // AI·이용 횟수·로그인이 필요 없어요. 실시간 자료나 내 종목이 필요한 질문은 그대로 로그인으로 이어져요.
+  const answerFromDictionary = (text: string) => {
+    if (!guest || request.current) return false;
+    const found = guestOfflineAnswer(text);
+    if (!found) return false;
+    const turn: GuestTermTurn = { local: true, turnId: 0, question: text, symbol, market, period,
+      currentStatus: '', keyAdvice: [], conclusion: { desc: '' }, followUps: guestFollowUps(found), guestTerm: found };
+    setAnswers(previous => [...previous, { ...turn, turnId: (previous.at(-1)?.turnId ?? -1) + 1 }]);
+    setQuestion(''); resetTransient();
+    usageEvent('learning_open');
+    requestAnimationFrame(() => {
+      scrollConversationTo(latestMessage.current);
+      // 누른 질문 버튼이 사라지므로 새 답의 제목으로 옮겨요. 입력창에서 쓰는 중이면 그대로 둬요.
+      if (!input.current || document.activeElement !== input.current) heading.current?.focus({ preventScroll: true });
+    });
+    return true;
+  };
   const ask = (event: React.FormEvent) => {
     event.preventDefault();
     if (request.current || question.trim().length < 1) return;
     if (replyLocally(question.trim())) return;
+    if (answerFromDictionary(question.trim())) return;
     if (tooShort(question.trim()) || quota.remaining === 0) return;
     if (owner === 'guest') { savePendingQuestion(question, symbol === GENERAL_SUBJECT ? undefined : symbol); window.dispatchEvent(new CustomEvent('open-login')); return; }
     setConsent(true);
     void sendQuestion(true);
   };
   const followUpSends = consent && owner !== 'guest';
-  const followUpHint = question.trim() ? '작성 중인 질문을 먼저 보내거나 비워 주세요.' : followUpSends ? '누르면 질문 1회를 사용해요.' : '누르면 입력창에 담겨요.';
+  const followUpsFromDictionary = guest && !!answer?.followUps?.length && answer.followUps.every(text => !!guestOfflineAnswer(text));
+  const followUpHint = question.trim() ? '작성 중인 질문을 먼저 보내거나 비워 주세요.' : followUpSends ? '누르면 질문 1회를 사용해요.'
+    : followUpsFromDictionary ? '누르면 주식사전 설명을 바로 보여드려요.' : '누르면 입력창에 담겨요.';
+  // 로그인 전에는 기본 질문·이어 묻기 중 사전으로 답할 수 있는 것만 바로 답하고, 나머지는 입력창에 담아요.
+  const chooseStarter = (text: string) => { if (!answerFromDictionary(text)) fillQuestion(text); };
   const chooseFollowUp = (text: string) => {
     if (request.current || question.trim()) return;
-    if (!followUpSends) { fillQuestion(text); return; }
+    if (!followUpSends) { chooseStarter(text); return; }
     setConfirmedSymbol(undefined);
     if (!replyLocally(text)) void sendQuestion(true, text, null);
   };
@@ -307,7 +338,8 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     disabled={!!question.trim()} aria-describedby={`${id}-followup-hint`} onClick={() => chooseFollowUp(text)}>
     <span>{text}</span><ChevronRight size={16} aria-hidden="true" />
   </button>;
-  const localDraft = !!assistantSmallTalk(question.trim()) || clarifiesChoice(question.trim()) || !!assistantUnsupportedPeriodReply(question.trim());
+  const localDraft = !!assistantSmallTalk(question.trim()) || clarifiesChoice(question.trim()) || !!assistantUnsupportedPeriodReply(question.trim())
+    || (guest && !!guestOfflineAnswer(question.trim()));
   const quotaLabel = quota.status === 'signed-out' ? '로그인 필요'
     : typeof quota.remaining === 'number' ? `오늘 ${quota.remaining}회 남음`
     : quota.status === 'checking' ? '횟수 확인 중' : '질문당 1회';
@@ -332,11 +364,12 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
         <div><h3>{quotaEmpty ? '지난 답변을 다시 볼까요?' : symbol === GENERAL_SUBJECT ? '주식 이야기, 어디서 시작할까요?' : `${subject}, 어떤 점이 궁금하세요?`}</h3>
           <p>{quotaEmpty ? '이전 대화에서 궁금했던 내용을 찾아볼 수 있어요.' : '오늘 눈에 띈 종목이나 읽다가 막힌 단어를 물어보세요.'}</p></div>
       </div>
-      {!quotaEmpty && !question.trim() && <div className={chat.suggestions} role="group" aria-label="질문 예시">{starters.map(text => <button type="button" key={text} className={chat.starterBubble} onClick={() => fillQuestion(text)}><span>{text}</span><CornerDownLeft size={15} strokeWidth={1.6} aria-hidden="true" /></button>)}</div>}
+      {!quotaEmpty && !question.trim() && <div className={chat.suggestions} role="group" aria-label="질문 예시">{starters.map(text => <button type="button" key={text} className={chat.starterBubble} onClick={() => chooseStarter(text)}><span>{text}</span><CornerDownLeft size={15} strokeWidth={1.6} aria-hidden="true" /></button>)}</div>}
     </>}
     {!!answers.length && <div className={chat.thread} aria-label="주비와 나눈 대화">
       {answers.map((answer, index) => {
         const latest = index === answers.length - 1;
+        const guestTerm = (answer as GuestTermTurn).guestTerm;
         const packet = answer.assistantEvidence;
         const answerName = STOCK_KR[answer.symbol] || (packet?.price?.symbol === answer.symbol ? packet.price.label : undefined) || answer.symbol;
         const industries = answer.industryFocus ?? packet?.industryFocus ?? [];
@@ -363,12 +396,12 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
       {!answer.local && (!answer.pricePreview || sectorOutlook) && needsSubject && !sameSubjectAsPrevious && <p className={chat.answerSubject}>
         {subjectLabel}{quoteDay && !articleOutlook && <> · <time dateTime={quoteDay}>{quoteDay}</time> {sectorOutlook ? '기준' : '거래일'}</>}
       </p>}
-      <JoobiAnswerBody answer={answer} />
+      {guestTerm ? <GuestTermAnswer termId={guestTerm.termId} compareId={guestTerm.compareId} /> : <JoobiAnswerBody answer={answer} />}
       {answer.qualityReceipt && <AnswerFeedback receipt={answer.qualityReceipt} question={answer.question} answer={[answer.currentStatus, ...answer.keyAdvice, ...(answer.assistantInsights ?? []).map(insight => insight.text)].join('\n\n')} />}
     </article>
           {(answer.createdAt || answer.local) && <p className={chat.turnTime}>
             {answer.createdAt && <><time dateTime={answer.createdAt}>{new Date(answer.createdAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul' })}</time> · </>}
-            {answer.local ? '질문 횟수는 쓰지 않았어요.' : '당시 자료 기준'}
+            {guestTerm ? '주식사전에서 바로 찾은 설명이에요.' : answer.local ? '질문 횟수는 쓰지 않았어요.' : '당시 자료 기준'}
           </p>}
         </section>;
       })}

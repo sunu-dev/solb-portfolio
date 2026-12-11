@@ -35,8 +35,10 @@ export function StockSessionMetrics({ prices, currency }: { prices: ReturnType<t
   </dl>;
 }
 
-export default function StockDetailQuote({ quote, currency, fx, loading, onRetry }: {
+export default function StockDetailQuote({ quote, currency, fx, loading, onRetry, liveRefresh = false }: {
   quote: DetailPrice | null; currency: StockCurrency; fx: UsdKrwState; loading: boolean; onRetry: () => void;
+  /** 정규장 중 30초 자동 갱신이 켜져 있는지 — 출처 설명에만 적는다(화면 흔들림 없음). */
+  liveRefresh?: boolean;
 }) {
   const daily = quote?.source === 'daily';
   const provider = quote?.source === 'quote' ? quote.provider : 'Yahoo Finance';
@@ -56,7 +58,7 @@ export default function StockDetailQuote({ quote, currency, fx, loading, onRetry
         <p>{quote.at && when ? <><time dateTime={quote.at.toISOString()}>{when}</time> {zoneLabel} 기준</> : daily ? '일별 자료 날짜 미확인' : '시세 기준 시각 미확인'}</p>
         <details className={styles.source}>
           <summary className={styles.referenceSummary}>시세 출처</summary>
-          <p>{provider ?? '최근 받은 종목 시세'}{quote.source === 'quote' ? ' · 주당 가격' : daily ? ' · 일별 가격' : ' · 정규장 5분봉의 마지막 가격'}. 시세와 차트는 갱신 시각이 다를 수 있어요. 시가·고가·저가는 같은 거래일에 확인된 시세 또는 일별 차트 자료를 사용해요.</p>
+          <p>{provider ?? '최근 받은 종목 시세'}{quote.source === 'quote' ? ' · 주당 가격' : daily ? ' · 일별 가격' : ' · 정규장 5분봉의 마지막 가격'}. 시세와 차트는 갱신 시각이 다를 수 있어요. 시가·고가·저가는 같은 거래일에 확인된 시세 또는 일별 차트 자료를 사용해요.{liveRefresh ? ' 정규장 중에는 이 화면을 보는 동안 시세를 자동으로 다시 확인해요.' : ''}</p>
         </details>
         <details className={styles.fx}>
           <summary className={styles.referenceSummary}>{currency === 'KRW' ? '달러로 보기' : '원화로 보기'}</summary>

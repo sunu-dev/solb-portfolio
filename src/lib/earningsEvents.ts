@@ -14,6 +14,10 @@ export function toEarningsEvent(row: EarningsRow): EconomicEvent | null {
     sourceUrl: 'https://finnhub.io/calendar',
     ...(actual !== null ? { result: { headline: `${row.symbol}의 주당순이익은 $${actual.toFixed(2)}예요.`, actual: `$${actual.toFixed(2)}`, forecast: forecast === null ? undefined : `$${forecast.toFixed(2)}`, sourceUrl: 'https://finnhub.io/calendar', note: 'Finnhub 실적 자료. 예상치와 실제치의 회계 기준을 기업 발표문과 함께 확인해보세요.' } } : {}) };
 }
+/** Session the provider reported, recovered from the fields toEarningsEvent writes (it never gives a clock time). */
+export function earningsSessionOf(event: Pick<EconomicEvent, 'timingNote'>): 'bmo' | 'amc' | 'unknown' {
+  return event.timingNote?.includes('장 마감 후') ? 'amc' : event.timingNote?.includes('장 시작 전') ? 'bmo' : 'unknown';
+}
 export const getEarningsEvents = unstable_cache(async (symbol: string, from: string, to: string) => {
   const key = process.env.FINNHUB_API_KEY;
   if (!key) throw new Error('earnings unavailable');

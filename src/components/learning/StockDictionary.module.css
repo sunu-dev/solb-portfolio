@@ -163,3 +163,19 @@
 .readingTrail button { min-height:32px; border:0; padding:4px; background:none; font:inherit; color:var(--dict-accent); cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
 @media(max-width:760px) { .readingTrail { margin:0 0 14px; } }
 .notebook .search input:focus-visible { outline:none; }
+/* 경제 발표 용어의 최근·다음 발표(2026-12-11). 예시와 같은 두 칸 구성, 각 줄은 경제 일정의 그 발표로 이어진다. */
+.schedule { display:grid; grid-template-columns:44px minmax(0,1fr); gap:16px; padding:22px 0 0; margin:24px 0 0; border-top:1px solid var(--dict-line); }
+.schedule h4 { margin:3px 0 0; color:var(--dict-muted); font-size:13px; font-weight:550; line-height:1.75; }
+.scheduleTitle { margin:0 0 4px; font-size:14px; font-weight:600; line-height:1.75; }
+.schedule ul { display:grid; gap:2px; margin:0; padding:0; list-style:none; }
+.schedule li button { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:44px; padding:8px 0; border:0; border-bottom:1px solid var(--dict-line); background:transparent; color:var(--dict-ink); font:inherit; font-size:14px; line-height:1.6; text-align:left; word-break:keep-all; overflow-wrap:anywhere; cursor:pointer; }
+.schedule li button strong { font-weight:600; }
+.schedule li button svg { flex-shrink:0; color:var(--dict-muted); }
+.schedule li button:hover { color:var(--dict-accent); }
+.scheduleNote { margin:8px 0 0; font-size:12px; line-height:1.7; color:var(--dict-muted); }
+.suggestions { margin:0 0 20px; }
+.suggestions p { margin:0 0 8px; color:var(--dict-ink); font-size:13px; }
+.suggestions > div { display:flex; flex-wrap:wrap; gap:8px; }
+.suggestions button { display:inline-flex; align-items:center; gap:6px; min-height:44px; border:1px solid var(--dict-line); border-radius:8px; padding:8px 12px; font:inherit; font-size:13px; color:var(--dict-ink); background:transparent; cursor:pointer; }
+.suggestions button:hover { background:var(--reader-base); }
+@media(max-width:760px) { .schedule { grid-template-columns:1fr; gap:8px; padding-top:20px; margin-top:22px; } }

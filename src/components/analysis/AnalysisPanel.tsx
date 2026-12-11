@@ -27,6 +27,8 @@ import { getSearchCatalogState, subscribeSearchCatalog } from '@/lib/stockSearch
 import { findListedStock } from '@/lib/stockSearchIndex';
 import { detailSessionPrices, selectDetailPrice, withChartPrice, type ChartDetailPrice } from '@/lib/stockDetailQuote';
 import StockDetailQuote, { StockSessionMetrics } from './StockDetailQuote';
+import StockEarningsDate from './StockEarningsDate';
+import { DETAIL_QUOTE_REFRESH_MS, isNewerOrSameQuote, isRegularSessionOpen, nextDetailQuoteTick } from '@/lib/detailQuoteRefresh';
 import chartStyles from './StockChart.module.css';
 import SidecarNoticeBar from '../market/SidecarNoticeBar';
 import { isOwnedSidecarCandidate } from '@/lib/sidecarPresentation';
@@ -297,6 +299,43 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     Promise.allSettled([fetchCurrentCandles(), fetchFreshQuote()]).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [symbol, owner, quoteRequest]);
+
+  // 장중 자동 갱신: 이 종목 시장의 정규장 동안 30초마다 같은 시세 경로로 다시 받는다.
+  // 탭이 가려지면 쉬고, 패널을 닫으면(symbol 없음) 멈추며, 장이 끝나면 마감 가격을 한 번 더 받은 뒤 멈춘다.
+  // 시세만 바꾼다 — loading·차트·스크롤 상태는 건드리지 않는다.
+  useEffect(() => {
+    if (!symbol) return;
+    const sessionCurrency = getStockCurrency(symbol);
+    let active = true;
+    let inFlight = false;
+    let lastFetchedAt = Date.now();
+    let wasOpen = isRegularSessionOpen(sessionCurrency, new Date());
+    const tick = () => {
+      const now = new Date();
+      const state = usePortfolioStore.getState();
+      const decision = nextDetailQuoteTick({
+        visible: document.visibilityState === 'visible',
+        sessionOpen: isRegularSessionOpen(sessionCurrency, now),
+        wasOpen,
+        coveredByWorkspace: state.autoRefresh && state.getAllSymbols().includes(symbol),
+        inFlight,
+        lastFetchedAt,
+        now: now.getTime(),
+      });
+      wasOpen = decision.wasOpen;
+      if (!decision.fetch) return;
+      inFlight = true;
+      lastFetchedAt = now.getTime();
+      void fetchQuoteViaServer(symbol).then(d => {
+        if (!active || !d || !Number.isFinite(d.c) || d.c <= 0) return;
+        const store = usePortfolioStore.getState();
+        if (isNewerOrSameQuote(store.macroData[symbol] as QuoteData | undefined, d)) store.updateMacroEntry(symbol, d);
+      }).catch(() => { /* 다음 주기에 다시 확인한다. 보던 가격은 그대로 둔다. */ }).finally(() => { inFlight = false; });
+    };
+    const timer = setInterval(tick, DETAIL_QUOTE_REFRESH_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => { active = false; clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+  }, [symbol, owner]);
 
   useEffect(() => {
     if (!symbol) return;
@@ -1093,6 +1132,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                 <div className={panelStyles.overview}>
                 <div className={panelStyles.marketColumn}>
                 <StockDetailQuote quote={detailPrice} currency={quoteCurrency} fx={fx} loading={loading}
+                  liveRefresh={now > 0 && isRegularSessionOpen(getStockCurrency(symbol), new Date(now))}
                   onRetry={() => { setLoading(true); setQuoteRequest(request => request + 1); }} />
                 {isOwnedSidecarCandidate(symbol, stocks.investing) &&
                   <SidecarNoticeBar holdingSymbol={symbol} />}
@@ -1364,6 +1404,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
                 {!isFund && <div id="anchor-checkup" style={{ scrollMarginTop: 56 }}>
                   <StockCheckup checkup={buildStockCheckup({ price, candles: rawCandles[symbol], currency: quoteCurrency })} />
+                  <StockEarningsDate key={`earnings:${listingSymbol}`} symbol={listingSymbol} />
                 </div>}
 
 

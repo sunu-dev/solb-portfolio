@@ -10,6 +10,8 @@ import SaveTermButton from './SaveTermButton';
 import DictionaryReview from './DictionaryReview';
 import DictionaryStory from './DictionaryStory';
 import DictionaryConceptStage from './DictionaryConceptStage';
+import DictionarySchedule from './DictionarySchedule';
+import { suggestTermsInQuery } from '@/lib/dictionarySearch';
 import styles from './StockDictionary.module.css';
 import theme from './DictionaryTheme.module.css';
 
@@ -92,6 +94,7 @@ export default function StockDictionary({ initialTermId, titleId, onClose }: { i
   const activeIndex = list.findIndex(entry => entry.id === active?.id);
   const reviewCount = Math.min(3, dictionaryReviewEntries(entries).length);
   const related = definition?.related?.flatMap(termId => financialTerm(termId) ?? []) ?? [];
+  const suggestions = q && list.length === 0 ? suggestTermsInQuery(search) : [];
   const pick = (entryId: string, related = false) => {
     if (related && active && entryId !== active.id) setTrail(value => [...value, {id: active.id, title: active.title.split(' · ')[0]}].slice(-6));
     else if (!related) setTrail([]);
@@ -127,7 +130,7 @@ export default function StockDictionary({ initialTermId, titleId, onClose }: { i
           <div className={styles.wordList} aria-label="단어 목록">
             {list.map(entry => <button type="button" className={styles.word} key={entry.id} aria-pressed={active?.id === entry.id && !review} onClick={() => pick(entry.id)}><span><strong>{entry.title.split(' · ')[0]}</strong><small>{entry.title.split(' · ').slice(1).join(' · ') || (entry.termId ? '뜻과 예시 보기' : '직접 적은 단어')}</small></span>{entries.some(item => item.id === entry.id) ? <Bookmark size={15} aria-label="저장됨" /> : <ChevronRight size={16} aria-hidden="true" />}</button>)}
           </div>
-          {list.length === 0 && <div className={styles.emptyHint}><Bookmark size={28} strokeWidth={1.4} aria-hidden="true" /><h3>{!ready ? '저장한 단어를 확인하고 있어요' : q ? '일치하는 단어가 없어요' : filter === 'saved' && hideFamiliar && familiarCount > 0 ? '모두 이해한 단어예요' : filter === 'saved' ? '아직 저장한 단어가 없어요' : '헷갈리는 단어가 없어요'}</h3><p>{q ? '다른 이름이나 짧은 단어로 찾아보세요.' : '읽다가 다시 보고 싶은 단어를 저장해 보세요.'}</p><button type="button" className={theme.button} onClick={() => { if (filter === 'saved' && familiarCount > 0) setHideFamiliar(false); else chooseFilter('find'); setSearch(''); }}>{filter === 'saved' && familiarCount > 0 ? '이해한 단어 보기' : '전체 단어 보기'}</button></div>}
+          {list.length === 0 && <div className={styles.emptyHint}><Bookmark size={28} strokeWidth={1.4} aria-hidden="true" /><h3>{!ready ? '저장한 단어를 확인하고 있어요' : q ? '일치하는 단어가 없어요' : filter === 'saved' && hideFamiliar && familiarCount > 0 ? '모두 이해한 단어예요' : filter === 'saved' ? '아직 저장한 단어가 없어요' : '헷갈리는 단어가 없어요'}</h3><p>{q ? '다른 이름이나 짧은 단어로 찾아보세요.' : '읽다가 다시 보고 싶은 단어를 저장해 보세요.'}</p>{suggestions.length > 0 && <div className={styles.suggestions} role="group" aria-label="비슷한 단어"><p>이 단어를 찾으셨나요?</p><div>{suggestions.map(term => <button type="button" key={term.id} onClick={() => { const name = term.title.split(' · ')[0]; setFilter('find'); setSearch(name); pick(`term:${term.id}`); }}>{term.title.split(' · ')[0]}<ChevronRight size={14} aria-hidden="true" /></button>)}</div></div>}<button type="button" className={theme.button} onClick={() => { if (filter === 'saved' && familiarCount > 0) setHideFamiliar(false); else chooseFilter('find'); setSearch(''); }}>{filter === 'saved' && familiarCount > 0 ? '이해한 단어 보기' : '전체 단어 보기'}</button></div>}
         </div>
         <details className={styles.add}><summary data-ui-disclosure="composite"><Plus size={16} aria-hidden="true" />단어 직접 추가</summary><form onSubmit={async event => {
           event.preventDefault(); if (!ready || !word.trim() || saving) return;
@@ -147,6 +150,7 @@ export default function StockDictionary({ initialTermId, titleId, onClose }: { i
               <p className={styles.lead}><FinancialText current={definition.id} onOpen={termId => pick(`term:${termId}`, true)}>{sentences[0] ?? definition.meaning}</FinancialText></p>
               <DictionaryConceptStage key={definition.id} term={definition} onSelect={termId => pick(`term:${termId}`, true)} />
               <div className={styles.explanation}>{sentences.slice(1).map((sentence, index) => <p key={index} className={styles.meaning}><FinancialText current={definition.id} onOpen={termId => pick(`term:${termId}`, true)}>{sentence}</FinancialText></p>)}</div>
+              <DictionarySchedule termId={definition.id} onCloseDictionary={onClose} />
               {definition.example && <section className={styles.example} aria-label="이해를 돕는 예시"><h4>예시</h4><p>{definition.example}</p></section>}
               <DictionaryStory termId={definition.id} />
               {related.length > 0 && <section className={styles.related}><h4>함께 알아두면 좋아요</h4><div>{related.map(term => <button type="button" key={term.id} onClick={() => pick(`term:${term.id}`, true)}>{term.title.split(' · ')[0]}<ChevronRight size={14} aria-hidden="true" /></button>)}</div></section>}
