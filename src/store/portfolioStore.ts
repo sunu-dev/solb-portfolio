@@ -13,6 +13,7 @@ import type {
 } from '@/config/constants';
 import { DEFAULT_STOCKS, STOCK_KR, PRESET_EVENTS } from '@/config/constants';
 import { GUEST_DEMO_STOCKS } from '@/lib/guestDemo';
+import { GUEST_WATCHLIST_LIMIT, addGuestWatchEntry, guestWatchStock, readGuestWatchlist, removeGuestWatchEntry } from '@/lib/guestWatchlist';
 import type { DetailRecordRequest } from '@/lib/stockDetailRecords';
 import type { Alert } from '@/utils/alertsEngine';
 import { recordDismissal } from '@/utils/alertLearning';
@@ -66,6 +67,12 @@ export type PortfolioProtectionStatus = 'legacy' | 'locked' | 'opening' | 'ready
 
 // Categories that hold actual stock arrays (excludes 'all')
 type StockCategoryKey = 'investing' | 'watching' | 'sold';
+export type GuestWatchAddResult = 'added' | 'exists' | 'full' | 'storage-error' | 'not-guest';
+
+/** 로그인 기록이 없는 비로그인 상태. 이때만 비로그인 관심 종목을 만들거나 보여준다. */
+function isGuestState(state: { portfolioOwnerId: string | null; portfolioCloudLoadStatus: PortfolioCloudLoadStatus }): boolean {
+  return !state.portfolioOwnerId && state.portfolioCloudLoadStatus === 'guest';
+}
 
 interface PortfolioState {
   portfolioOwnerId: string | null;
@@ -212,6 +219,15 @@ interface PortfolioState {
   /** 게스트 체험 데모 보유 주입(demo:true, 빈 포트폴리오에만) / 제거. partialize 제외로 세션 한정. */
   loadGuestDemo: () => void;
   clearGuestDemo: () => void;
+  /**
+   * 비로그인 관심 종목(guestWatch:true, src/lib/guestWatchlist.ts). 로그인 기록이 없는 브라우저에서만 동작한다.
+   * 화면용 항목은 partialize·서버 저장에서 빠지고, 실제 보관은 별도 키에만 한다.
+   */
+  addGuestWatch: (entry: { symbol: string; name?: string }) => GuestWatchAddResult;
+  /** 별도 키에 저장된 비로그인 관심 종목을 관심 목록에 다시 보여준다(비로그인 화면 준비 직후). */
+  hydrateGuestWatchlist: () => void;
+  /** 화면의 비로그인 관심 항목만 걷어낸다. 별도 키는 로그인 후 선택이 끝날 때 지운다. */
+  clearGuestWatchView: () => void;
 
   // Helpers
   getAllSymbols: () => string[];
@@ -385,6 +401,13 @@ export const usePortfolioStore = create<PortfolioState>()(
       // 같은 broker에 같은 종목 추가 시 차단. 다른 broker는 허용 (분산 보유 지원).
       addStock: (category, stock) =>
         set((state) => {
+          if (stock.guestWatch) {
+            // 비로그인 관심 항목은 계정 기록에 섞지 않는다. 비로그인 화면의 되돌리기(Undo)만 이 길로 온다.
+            if (category !== 'watching' || !isGuestState(state)) return state;
+            if (state.stocks.watching.some(s => s.symbol.toUpperCase() === stock.symbol.toUpperCase())) return state;
+            if (!addGuestWatchEntry({ symbol: stock.symbol, name: stock.name })) return state;
+            return { stocks: { ...state.stocks, watching: [...state.stocks.watching, guestWatchStock({ symbol: stock.symbol.toUpperCase(), name: stock.name })] } };
+          }
           const total = (state.stocks.investing?.length || 0) + (state.stocks.watching?.length || 0) + (state.stocks.sold?.length || 0);
           if (total >= 50) {
             if (typeof window !== 'undefined') alert('종목은 최대 50개까지 등록할 수 있어요.');
@@ -414,7 +437,8 @@ export const usePortfolioStore = create<PortfolioState>()(
         set((state) => {
           const existing = state.stocks[category]?.[idx];
           if (!existing) return state;
-          if (!existing.demo) recordProDemandManagementAction();
+          if (existing.guestWatch) removeGuestWatchEntry(existing.symbol);
+          else if (!existing.demo) recordProDemandManagementAction();
           const updated = { ...state.stocks };
           updated[category] = updated[category].filter((_, i) => i !== idx);
           return { stocks: updated };
@@ -423,7 +447,8 @@ export const usePortfolioStore = create<PortfolioState>()(
       updateStock: (category, idx, data, destination) =>
         set((state) => {
           const existing = state.stocks[category]?.[idx];
-          if (!existing) return state;
+          // 비로그인 관심 항목은 고칠 수 없다(매수 정보·메모·목표가는 로그인 후).
+          if (!existing || existing.guestWatch) return state;
           if (!existing.demo) recordProDemandManagementAction();
           const updated = { ...state.stocks };
           const newStock = { ...updated[category][idx], ...data };
@@ -448,7 +473,7 @@ export const usePortfolioStore = create<PortfolioState>()(
         set((state) => {
           const updated = { ...state.stocks };
           const stock = updated[fromCat][idx];
-          if (!stock || fromCat === toCat) return state;
+          if (!stock || stock.guestWatch || fromCat === toCat) return state;
           if (!stock.demo) recordProDemandManagementAction();
           updated[fromCat] = updated[fromCat].filter((_, i) => i !== idx);
           updated[toCat] = [...updated[toCat], stock];
@@ -722,9 +747,10 @@ export const usePortfolioStore = create<PortfolioState>()(
 
       // 게스트 체험 데모 — 빈 포트폴리오에만 샘플 보유 주입(demo:true). partialize 제외=세션 한정, stripDemoStocks=서버 미동기화.
       loadGuestDemo: () => set((state) => {
-        const hasReal = state.stocks.investing.some(s => !s.demo)
-          || state.stocks.watching.some(s => !s.demo)
-          || state.stocks.sold.some(s => !s.demo);
+        // 비로그인 관심 종목은 보유가 아니므로 체험 샘플을 막지 않는다(서로 다른 표시로 섞이지 않음).
+        const hasReal = state.stocks.investing.some(s => !s.demo && !s.guestWatch)
+          || state.stocks.watching.some(s => !s.demo && !s.guestWatch)
+          || state.stocks.sold.some(s => !s.demo && !s.guestWatch);
         if (hasReal) return {};
         return { stocks: { ...state.stocks, investing: GUEST_DEMO_STOCKS.map(s => ({ ...s })) } };
       }),
@@ -735,6 +761,40 @@ export const usePortfolioStore = create<PortfolioState>()(
           sold: state.stocks.sold.filter(s => !s.demo),
         },
       })),
+
+      addGuestWatch: (entry) => {
+        const state = get();
+        if (!isGuestState(state)) return 'not-guest';
+        const symbol = entry.symbol.trim().toUpperCase();
+        if (!symbol) return 'storage-error';
+        if (state.stocks.watching.some(s => s.symbol.toUpperCase() === symbol)) return 'exists';
+        if (readGuestWatchlist().length >= GUEST_WATCHLIST_LIMIT
+          || state.stocks.watching.filter(s => s.guestWatch).length >= GUEST_WATCHLIST_LIMIT) return 'full';
+        if (!addGuestWatchEntry({ symbol, name: entry.name })) return 'storage-error';
+        set((current) => ({
+          stocks: { ...current.stocks, watching: [...current.stocks.watching, guestWatchStock({ symbol, name: entry.name?.trim() || undefined })] },
+        }));
+        return 'added';
+      },
+      hydrateGuestWatchlist: () => set((state) => {
+        if (!isGuestState(state)) return {};
+        const watching = state.stocks.watching.filter(s => !s.guestWatch);
+        const have = new Set(watching.map(s => s.symbol.toUpperCase()));
+        const guest = readGuestWatchlist().filter(entry => !have.has(entry.symbol)).map(guestWatchStock);
+        return { stocks: { ...state.stocks, watching: [...watching, ...guest] } };
+      }),
+      clearGuestWatchView: () => set((state) => {
+        if (!state.stocks.investing.some(s => s.guestWatch)
+          && !state.stocks.watching.some(s => s.guestWatch)
+          && !state.stocks.sold.some(s => s.guestWatch)) return {};
+        return {
+          stocks: {
+            investing: state.stocks.investing.filter(s => !s.guestWatch),
+            watching: state.stocks.watching.filter(s => !s.guestWatch),
+            sold: state.stocks.sold.filter(s => !s.guestWatch),
+          },
+        };
+      }),
 
       // --- Helpers ---
       getAllSymbols: () => {
@@ -855,10 +915,11 @@ export const usePortfolioStore = create<PortfolioState>()(
       partialize: (state) => ({
         portfolioOwnerId: state.portfolioOwnerId,
         // demo:true(게스트 체험 샘플)는 persist 제외 → localStorage 미저장(세션 한정, 리로드 시 소멸).
+        // guestWatch:true(비로그인 관심)도 계정 저장소에 넣지 않는다 — 별도 키(guestWatchlist)에만 보관.
         stocks: {
-          investing: state.stocks.investing.filter(s => !s.demo),
-          watching: state.stocks.watching.filter(s => !s.demo),
-          sold: state.stocks.sold.filter(s => !s.demo),
+          investing: state.stocks.investing.filter(s => !s.demo && !s.guestWatch),
+          watching: state.stocks.watching.filter(s => !s.demo && !s.guestWatch),
+          sold: state.stocks.sold.filter(s => !s.demo && !s.guestWatch),
         },
         recentSymbols: state.recentSymbols,
         currency: state.currency,

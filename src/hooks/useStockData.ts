@@ -8,6 +8,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { usePortfolioStore, delay } from '@/store/portfolioStore';
+import { withoutGuestWatch } from '@/lib/guestWatchlist';
 import type { QuoteData, CandleRaw } from '@/config/constants';
 import { PERIODS, MACRO_IND, NEWS_QUERIES } from '@/config/constants';
 import { macroEntryFromQuote } from '@/utils/macroQuote';
@@ -257,14 +258,15 @@ export function useStockData() {
 
     // 2. Run alerts with whatever candle data we have
     const state1 = usePortfolioStore.getState();
-    const alerts1 = checkAllAlerts(state1.stocks, state1.macroData, state1.rawCandles, state1.candleCache);
+    // 비로그인 관심 종목(guestWatch)으로는 알림을 만들지 않는다 — 비로그인에게는 알림·푸시가 없다.
+    const alerts1 = checkAllAlerts(withoutGuestWatch(state1.stocks), state1.macroData, state1.rawCandles, state1.candleCache);
     setAlerts(alerts1);
 
     // 3. Candles in background (slow, but prices already visible)
     void fetchAllCandles().then(() => {
       // Re-run alerts with full candle data
       const state2 = usePortfolioStore.getState();
-      const alerts2 = checkAllAlerts(state2.stocks, state2.macroData, state2.rawCandles, state2.candleCache);
+      const alerts2 = checkAllAlerts(withoutGuestWatch(state2.stocks), state2.macroData, state2.rawCandles, state2.candleCache);
       setAlerts(alerts2);
     }).catch(() => { /* A failed background refresh must not break the workspace. */ });
   }, [fetchAllQuotes, fetchAllCandles, setAlerts]);

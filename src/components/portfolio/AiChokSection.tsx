@@ -1,6 +1,6 @@
 'use client';
 
-import { requirePortfolioWriteAccess } from '@/lib/portfolioWriteAccess';
+import { addToWatchlist } from '@/lib/watchlistAccess';
 
 import { useState, useEffect, useRef } from 'react';
 import { Check, CircleAlert, RefreshCw, Target, ThumbsDown, ThumbsUp } from 'lucide-react';
@@ -252,7 +252,7 @@ function ChokCard({ pick, onAddWatch, inWatching, onFeedback, feedbackGiven }: {
 // Main section
 // ==========================================
 export default function AiChokSection() {
-  const { addStock, stocks, macroData, currentEventId, getAllEvents } = usePortfolioStore();
+  const { stocks, macroData, currentEventId, getAllEvents } = usePortfolioStore();
   const [state, setState] = useState<ChokState | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -369,14 +369,8 @@ export default function AiChokSection() {
   const handleAddWatch = (pick: ChokPick) => {
     if (watchingSet.has(pick.symbol)) return;
     trackChokInteraction('watch', pick.symbol);
-    if (!requirePortfolioWriteAccess()) return;
-    addStock('watching', {
-      symbol: pick.symbol,
-      avgCost: 0,
-      shares: 0,
-      targetReturn: 0,
-      buyBelow: 0,
-    });
+    // 비로그인은 이 브라우저에만 담고, 로그인은 기존 쓰기 확인을 거친다(addToWatchlist).
+    addToWatchlist({ symbol: pick.symbol });
   };
 
   return (

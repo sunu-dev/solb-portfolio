@@ -1,6 +1,7 @@
 'use client';
 
 import { requirePortfolioWriteAccess } from '@/lib/portfolioWriteAccess';
+import { addToWatchlist, isGuestWatchMode } from '@/lib/watchlistAccess';
 
 import { useShallow } from 'zustand/react/shallow';
 
@@ -10,7 +11,7 @@ import { searchStocks } from '@/hooks/useStockData';
 import { STOCK_KR } from '@/config/constants';
 import { searchStockIndex } from '@/lib/stockSearchIndex';
 import { getSearchCatalogState, subscribeSearchCatalog } from '@/lib/stockSearchClient';
-import type { StockItem } from '@/config/constants';
+import type { QuoteData, StockItem } from '@/config/constants';
 import { Search, Plus, Clock, X } from 'lucide-react';
 import { logApiCall } from '@/lib/apiLogger';
 import { logFeatureFirstUse } from '@/lib/tourTelemetry';
@@ -52,11 +53,33 @@ interface SearchBarProps {
   active?: boolean;
 }
 
+// 방금 추가한 종목의 첫 시세는 서버 라우트로 받는다.
+// (예전엔 미국 종목을 브라우저에서 Finnhub에 직접 조회하려고 클라이언트 API 키를 썼다.)
+async function fetchFirstQuote(sym: string, updateMacroEntry: (key: string, val: QuoteData) => void): Promise<void> {
+  try {
+    if (isKoreanStockSymbol(sym)) {
+      const r = await fetch(`/api/kr-quote?symbol=${sym}`);
+      const d = await r.json();
+      if (d?.c) updateMacroEntry(sym, d);
+    } else {
+      const r = await fetch('/api/quotes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbols: [sym] }),
+      });
+      const json = await r.json();
+      const d = json?.quotes?.[sym];
+      if (d?.c) updateMacroEntry(sym, d);
+    }
+  } catch { /* silent */ }
+}
+
 export default function SearchBar({ onClose, onExplore, active = true }: SearchBarProps) {
   const { user } = useAuth();
-  const { stocks, currentTab, addStock, updateMacroEntry, setEditingCat, setEditingIdx, setAnalysisSymbol } = usePortfolioStore(useShallow(state => ({
+  const { stocks, currentTab, addStock, updateMacroEntry, setEditingCat, setEditingIdx, setAnalysisSymbol, setCurrentTab } = usePortfolioStore(useShallow(state => ({
     stocks: state.stocks,
     currentTab: state.currentTab,
+    setCurrentTab: state.setCurrentTab,
     addStock: state.addStock,
     updateMacroEntry: state.updateMacroEntry,
     setEditingCat: state.setEditingCat,
@@ -160,13 +183,31 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
 
   // 실제 등록 — 레버리지 게이트 통과 후 또는 일반 종목에서 호출.
   const doAdd = useCallback(async (symbol: string, name: string) => {
+    const sym = symbol.toUpperCase();
+    const cleanName = (name || '').replace(/\s*\([A-Z]+\)\s*$/, '').trim() || name;
+    // 비로그인: 관심 종목만 이 브라우저에 담는다(보유 등록·수정 창은 로그인 후). 로그인 창을 띄우지 않는다.
+    if (isGuestWatchMode()) {
+      const outcome = addToWatchlist({ symbol: sym, name: cleanName });
+      if (outcome === 'blocked') return;
+      if (cleanName && !STOCK_KR[sym]) STOCK_KR[sym] = cleanName;
+      saveRecent({ symbol: sym, description: cleanName });
+      if (currentTab === 'investing' || currentTab === 'sold') setCurrentTab('watching');
+      setQuery('');
+      queryRef.current = '';
+      ++searchRequestRef.current;
+      abortSearchRef.current?.abort();
+      setShowResults(false);
+      setResults([]);
+      onClose?.();
+      if (outcome === 'added') await fetchFirstQuote(sym, updateMacroEntry);
+      return;
+    }
     if (!user) {
       window.dispatchEvent(new CustomEvent('open-login'));
       if (onClose) onClose();
       return;
     }
     if (!requirePortfolioWriteAccess()) return;
-    const sym = symbol.toUpperCase();
     // Phase M-1.3 — (symbol, broker) 페어 단위 중복 제어
     // SearchBar는 broker 미지정으로 추가하므로, 미지정 broker로 같은 종목이
     // 이미 있을 때만 차단. broker가 다른 곳에 등록돼 있어도 새 broker로 추가 가능
@@ -185,9 +226,8 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
         break;
       }
     }
-    // 저장·표시용 정제명 — "삼성전기 (KRX)" 같은 거래소 suffix 제거.
+    // 저장·표시용 정제명(cleanName) — "삼성전기 (KRX)" 같은 거래소 suffix 제거.
     // (레버리지 위험 게이트는 handleAdd에서 등록 전 처리)
-    const cleanName = (name || '').replace(/\s*\([A-Z]+\)\s*$/, '').trim() || name;
     if (cleanName && !STOCK_KR[sym]) STOCK_KR[sym] = cleanName;
 
     // 최근 검색에 저장
@@ -218,35 +258,21 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
     setResults([]);
     // Close search before mounting the editor; a slow quote must not keep two panels open.
     onClose?.();
-    // 방금 추가한 종목의 첫 시세는 서버 라우트로 받는다.
-    // (예전엔 미국 종목을 브라우저에서 Finnhub에 직접 조회하려고 클라이언트 API 키를 썼다.)
-    try {
-      if (isKoreanStockSymbol(sym)) {
-        const r = await fetch(`/api/kr-quote?symbol=${sym}`);
-        const d = await r.json();
-        if (d?.c) updateMacroEntry(sym, d);
-      } else {
-        const r = await fetch('/api/quotes', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ symbols: [sym] }),
-        });
-        const json = await r.json();
-        const d = json?.quotes?.[sym];
-        if (d?.c) updateMacroEntry(sym, d);
-      }
-    } catch { /* silent */ }
-  }, [stocks, currentTab, addStock, updateMacroEntry, setEditingCat, setEditingIdx, onClose, user]);
+    await fetchFirstQuote(sym, updateMacroEntry);
+  }, [stocks, currentTab, addStock, updateMacroEntry, setEditingCat, setEditingIdx, setCurrentTab, onClose, user]);
 
   // 등록 진입점 — 단일종목 레버리지면 위험 동의 게이트를 먼저 띄우고,
   // 통과 후 doAdd로 실제 등록 ('중간 옵션': 신규 추천 X, 보유 등록은 게이트 후 허용).
   const handleAdd = useCallback((symbol: string, name: string, serverLeverage = false) => {
-    if (!user) {
-      window.dispatchEvent(new CustomEvent('open-login'));
-      if (onClose) onClose();
-      return;
+    // 비로그인은 관심 종목으로만 담고(doAdd), 레버리지 위험 확인은 로그인 여부와 관계없이 같다.
+    if (!isGuestWatchMode()) {
+      if (!user) {
+        window.dispatchEvent(new CustomEvent('open-login'));
+        if (onClose) onClose();
+        return;
+      }
+      if (!requirePortfolioWriteAccess()) return;
     }
-    if (!requirePortfolioWriteAccess()) return;
     const sym = symbol.toUpperCase();
     // 서버 권위 플래그 OR 로컬 재계산 — 둘 중 하나라도 단일종목 레버리지면 위험 게이트.
     if (serverLeverage || isSingleStockLeverage(sym, name)) {

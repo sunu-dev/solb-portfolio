@@ -13,6 +13,7 @@ import AlertGroup from '@/components/common/AlertGroup';
 import { getStockCurrency } from '@/utils/stockCurrency';
 import { quoteCurrencyOf } from '@/utils/mergedHoldings';
 import { displayMoney, type Money } from '@/utils/holdingRowView';
+import GuestWatchNote from '@/components/common/GuestWatchNote';
 
 const sidebarMoney = (money: Money) => money.unit === 'KRW'
   ? formatKrw(money.value, { prefix: false, suffix: '원', short: false })
@@ -111,6 +112,8 @@ export default function RightSidebar() {
           </button>
         )}
       </div>
+
+      <GuestWatchNote style={{ margin: '8px 0 0' }} />
 
       {/* 오늘 한 줄 — top mover RAG 해설(방향0, §6 게이트 통과분만). 플래그 off면 렌더 안 됨 */}
       {moverNote && moverNote.symbol === topMoverSymbol && (

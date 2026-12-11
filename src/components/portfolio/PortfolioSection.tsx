@@ -43,6 +43,7 @@ import {
 } from '@/utils/stockCurrency';
 import { holdingQuoteOf, holdingTotals, holdingsForTotals, isRegisteredHolding, quoteCurrencyOf } from '@/utils/mergedHoldings';
 import { displayMoney, holdingRowView, type Money } from '@/utils/holdingRowView';
+import GuestWatchNote from '@/components/common/GuestWatchNote';
 import { SAMPLE_PORTFOLIO_STOCKS } from '@/lib/guestDemo';
 // 시장 발견(MarketMovers)·회고 6종(ShareCard·InvestmentJournal·StockPulse·PortfolioDNA·
 // ThrowbackCard·TradePatternMirror)은 AI 인사이트 탭으로 이관(IA P1-b/P2). ChapterShelf만 잔류.
@@ -648,6 +649,9 @@ export default function PortfolioSection() {
 
         <BrokerHoldingsFilter items={brokerFilterItems} active={appliedBrokerFilter} onSelect={setBrokerFilter} />
 
+        {/* 비로그인 관심 종목이 목록에 보일 때 저장 위치를 알린다(관심·전체 탭). */}
+        {(activeTab === 'watching' || activeTab === 'all') && <GuestWatchNote />}
+
         {/* 기간 탭 + 지연 시세 — 종목 있을 때만 */}
         {displayList.length > 0 && (
           <div className="flex items-center justify-between" style={{ marginBottom: 12, gap: 8 }}>
@@ -1049,13 +1053,14 @@ export default function PortfolioSection() {
                   {/* Edit/Delete actions */}
                   <div className={`row-actions flex items-center gap-0 ${actionRow === `${stock.category}-${i}` ? 'row-actions-open' : ''}`}>
 
-                    <button
+                    {/* 비로그인 관심 종목은 고칠 내용(매수 정보·목표가·메모)이 없다 — 삭제만. */}
+                    {!stock.guestWatch && <button
                       aria-label={`${stock.symbol} 수정`}
                       onClick={(e) => { e.stopPropagation(); setActionRow(null); setEditingCat(stock.category); setEditingIdx(stock.originalIdx); }}
                       style={{ padding: 10, borderRadius: 8, cursor: 'pointer', background: 'transparent', border: 'none', minWidth: 34, minHeight: 34 }}
                     >
                       <Edit3 size={14} color="currentColor" /><span className="stock-action-label">수정</span>
-                    </button>
+                    </button>}
                     <button
                       aria-label={`${stock.symbol} 삭제`}
                       onClick={(e) => {

@@ -49,6 +49,8 @@ export default function Home() {
           clearUserStorage({ preservePendingConsent: true, preserveGuestDiscovery: identity === null && !persisted.portfolioOwnerId });
           store.resetPortfolio();
         }, portfolioOwnerId => usePortfolioStore.setState({ portfolioOwnerId }));
+        // 비로그인 관심 종목은 계정 기록과 다른 키에 있다. 비로그인 화면이 준비된 뒤에만 보여준다.
+        if (identity === null) usePortfolioStore.getState().hydrateGuestWatchlist();
         setFailed(false);
         setPrepared({ identity });
       } catch {

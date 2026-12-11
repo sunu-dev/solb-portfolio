@@ -5,6 +5,7 @@ import {
   type PortfolioVersionEntry,
 } from '@/lib/portfolioReconciliation';
 import { normalizePortfolioSyncPayload } from '@/lib/portfolioSyncOutbox';
+import { stripLocalOnlyStocks } from '@/lib/guestWatchlist';
 import type { DailySnapshot } from '@/utils/dailySnapshot';
 import { allowLegacyPortfolioWrite, isProtectedPortfolioOwner } from '@/lib/portfolioVaultPolicy';
 
@@ -145,12 +146,9 @@ export async function loadPortfolioFromDB(userId: string): Promise<PortfolioStoc
  * 온보딩/비로그인 샘플(demo:true)이 실제 계좌 포트폴리오로 동기화되는 오염을 차단.
  * 로컬(Zustand persist) 표시는 그대로 두고, DB upsert 직전에만 걸러낸다.
  */
+// 비로그인 관심 종목(guestWatch:true)도 같은 자리에서 뺀다 — 이 브라우저에만 저장하는 항목이다.
 function stripDemoStocks(stocks: PortfolioStocks): PortfolioStocks {
-  return {
-    investing: (stocks.investing ?? []).filter(s => !s.demo),
-    watching: (stocks.watching ?? []).filter(s => !s.demo),
-    sold: (stocks.sold ?? []).filter(s => !s.demo),
-  };
+  return stripLocalOnlyStocks(stocks);
 }
 
 export async function savePortfolioToDB(

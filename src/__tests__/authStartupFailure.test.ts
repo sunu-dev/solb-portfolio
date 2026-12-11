@@ -5,7 +5,7 @@ vi.mock('@/lib/supabase',()=>({supabase:{auth:{getSession:m.getSession,onAuthSta
 vi.mock('@/lib/userStorage',()=>({clearUserStorage:m.clear}));
 vi.mock('@/lib/portfolioVaultHandoff',()=>({finishPortfolioVaultHandoff:m.handoff}));
 vi.mock('@/lib/portfolioIdentity',()=>({preserveUnsyncedPortfolio:m.preserve}));
-vi.mock('@/store/portfolioStore',()=>({usePortfolioStore:{getState:()=>({resetPortfolio:m.reset,clearGuestDemo:m.demo,portfolioSyncStatus:'error'}),persist:{getOptions:()=>({partialize:()=>({portfolioOwnerId:'A',stocks:{investing:[{symbol:'AAPL',shares:2}]}})})}}}));
+vi.mock('@/store/portfolioStore',()=>({usePortfolioStore:{getState:()=>({resetPortfolio:m.reset,clearGuestDemo:m.demo,clearGuestWatchView:vi.fn(),portfolioSyncStatus:'error'}),persist:{getOptions:()=>({partialize:()=>({portfolioOwnerId:'A',stocks:{investing:[{symbol:'AAPL',shares:2}]}})})}}}));
 import {useAuth as invokeAuthHarness} from '@/hooks/useAuth';
 let cleanup:(()=>void)|undefined;
 let event:((type:string,session:unknown)=>void)|undefined;

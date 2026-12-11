@@ -7,6 +7,7 @@ import { resolveOAuthRedirect } from '@/lib/oauthRedirect';
 import { preserveUnsyncedPortfolio, type LocalPortfolio } from '@/lib/portfolioIdentity';
 import { finishPortfolioVaultHandoff } from '@/lib/portfolioVaultHandoff';
 import { releaseBrowserPushOnSignOut } from '@/lib/browserPush';
+import { clearGuestWatchlist } from '@/lib/guestWatchlist';
 import type { User, Session } from '@supabase/supabase-js';
 
 async function preserveOutgoingEdits(ownerId: string | null) {
@@ -79,6 +80,7 @@ export function useAuth() {
         if (prevId && newId && prevId !== newId) {
           console.log('[useAuth] 계정 전환 감지 — 이전 데이터 정리');
           clearUserStorage();
+          clearGuestWatchlist();
           usePortfolioStore.getState().resetPortfolio();
         }
 
@@ -88,6 +90,8 @@ export function useAuth() {
         if (prevId && !newId) {
           console.log('[useAuth] 로그아웃 감지 — 로컬 데이터 정리');
           clearUserStorage();
+          // 로그아웃 뒤 비로그인 관심 목록은 빈 상태로 시작한다(아직 고르지 않은 이전 목록도 남기지 않음).
+          clearGuestWatchlist();
           usePortfolioStore.getState().resetPortfolio();
           // Signed out without this tab's signOut() (another tab, expired session): stop this browser's
           // push for the old account too. Unsubscribing makes the push service drop the server row (410).
@@ -99,6 +103,9 @@ export function useAuth() {
         if (!prevId && newId) {
           // 게스트 체험 데모(demo:true)는 계정으로 이전 금지 — 로컬 keep 정책 전에 먼저 제거.
           usePortfolioStore.getState().clearGuestDemo();
+          // 비로그인 관심 종목(guestWatch)도 화면에서 걷어낸다. 계정으로 옮길지는 로그인 후
+          // GuestWatchlistOffer에서 사용자가 고른다(자동 합치기 없음). 별도 키는 그때까지 남긴다.
+          usePortfolioStore.getState().clearGuestWatchView();
         }
 
         prevUserIdRef.current = newId;
@@ -174,6 +181,7 @@ export function useAuth() {
     } catch { /* 로그아웃은 계속한다 */ }
     // 원격 로그아웃 응답을 기다리는 동안에도 이전 계정의 조회/저장을 중단한다.
     clearUserStorage();
+    clearGuestWatchlist();
     usePortfolioStore.getState().resetPortfolio();
     // supabase.auth.signOut()이 실패해도(네트워크·토큰만료 등) 로컬은 반드시 정리.
     // 정리 누락 시 user=null인데 store 잔존하는 race가 발생함.

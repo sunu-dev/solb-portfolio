@@ -1,5 +1,6 @@
 'use client';
 
+import GuestWatchNote from '@/components/common/GuestWatchNote';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Newspaper, RefreshCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -122,6 +123,7 @@ export default function NewsSection() {
           onClick={() => { setBatch(0); setCurrentNewsMarket(tab.id); }}>{tab.label}</button>)}
       </div>
 
+      {currentNewsMarket === 'my' && <GuestWatchNote style={{ margin: '0 0 12px' }} />}
       {personal && targets.length > 0 && <div className={styles.coverage}>
         <p className={styles.companyNames}>{selectedTargets.map(target => target.name).join(' · ')}</p>
         <p>회사명으로 찾은 최근 7일의 기사예요. 검색 결과에는 다른 회사 이야기가 섞일 수 있어요.</p>

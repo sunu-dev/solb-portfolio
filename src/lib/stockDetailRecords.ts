@@ -17,6 +17,8 @@ export function getDetailRecords(stocks: Record<Category, StockItem[]>, symbol: 
     const counts = new Map<string, number>();
     for (const [index, stock] of (stocks[category] || []).entries()) {
       if (getStockIdentityKey(stock.symbol) !== identity) continue;
+      // 비로그인 관심 종목은 내 기록(메모·보유)이 아니다 — 상세는 등록 전 종목처럼 보여준다.
+      if (stock.guestWatch) continue;
       const broker = stock.broker || 'unspecified';
       const count = (counts.get(broker) || 0) + 1;
       counts.set(broker, count);

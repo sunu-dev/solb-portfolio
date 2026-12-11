@@ -126,10 +126,12 @@ export function clonePortfolioStocks(stocks: PortfolioStocks): PortfolioStocks {
     buyZones: stock.buyZones ? [...stock.buyZones] : undefined,
     notes: stock.notes ? stock.notes.map((note) => ({ ...note })) : undefined,
   });
+  // 체험 샘플(demo)과 비로그인 관심(guestWatch)은 이 브라우저 화면 전용이라 기록·동기화 사본에 넣지 않는다.
+  const kept = (stock: StockItem) => !stock.demo && !stock.guestWatch;
   return {
-    investing: stocks.investing.filter((stock) => !stock.demo).map(cloneStock),
-    watching: stocks.watching.filter((stock) => !stock.demo).map(cloneStock),
-    sold: stocks.sold.filter((stock) => !stock.demo).map(cloneStock),
+    investing: stocks.investing.filter(kept).map(cloneStock),
+    watching: stocks.watching.filter(kept).map(cloneStock),
+    sold: stocks.sold.filter(kept).map(cloneStock),
   };
 }
 

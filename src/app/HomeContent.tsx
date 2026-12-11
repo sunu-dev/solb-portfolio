@@ -38,6 +38,7 @@ import type { MarketGuideId } from '@/config/marketGuides';
 import { useDesktopViewport } from '@/hooks/useDesktopViewport';
 import UsageTelemetry from '@/components/common/UsageTelemetry';
 import { useWorkspaceNavigation } from '@/hooks/useWorkspaceNavigation';
+import { readGuestWatchlist } from '@/lib/guestWatchlist';
 
 const RightSidebar = dynamic(() => import('@/components/layout/RightSidebar'));
 const BadgeSection = dynamic(() => import('@/components/portfolio/BadgeSection'));
@@ -46,6 +47,7 @@ const MobileAlertSheet = dynamic(() => import('@/components/layout/MobileAlertSh
 const EditStockModal = dynamic(() => import('@/components/common/EditStockModal'));
 const LoginModal = dynamic(() => import('@/components/auth/LoginModal'));
 const OnboardingFlow = dynamic(() => import('@/components/onboarding/OnboardingFlow'));
+const GuestWatchlistOffer = dynamic(() => import('@/components/portfolio/GuestWatchlistOffer'));
 
 const AnalysisSection = dynamic(() => import('@/components/analysis/AnalysisSection'), { loading: () => <p role="status">화면을 불러오고 있어요…</p> });
 const NewsSection = dynamic(() => import('@/components/news/NewsSection'), { loading: () => <p role="status">화면을 불러오고 있어요…</p> });
@@ -71,6 +73,8 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
   const [showMobileAlerts, setShowMobileAlerts] = useState(false);
+  // 로그인 전에 담은 비로그인 관심 종목이 이 브라우저에 남아 있을 때만 선택 창 코드를 불러온다.
+  const [hasGuestWatchlist] = useState(() => typeof window !== 'undefined' && readGuestWatchlist().length > 0);
   const [guideRequest, setGuideRequest] = useState<{ id: MarketGuideId; key: number }>();
   const userId = user?.id;
 
@@ -345,6 +349,9 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
           onComplete={handleOnboardingComplete}
         />
       )}
+
+      {/* 로그인 전에 이 브라우저에 담은 관심 종목을 계정에 넣을지 한 번 묻는다(자동 합치기 없음). */}
+      {user && hasGuestWatchlist && !showOnboarding && <GuestWatchlistOffer key={user.id} />}
 
       {/* Coach mark tour — 본 화면 첫 진입 시 자동 시작 + 'open-tour' 이벤트로 재시작 */}
       {!showOnboarding && <CoachMark />}
