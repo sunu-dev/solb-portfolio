@@ -1,6 +1,16 @@
 import { STOCK_KR } from '@/config/constants';
 
 export const EXTRA_ALIASES: Record<string, string[]> = {
+  // Everyday short names Korean investors type (2026-12-11: "삼전" returned nothing).
+  '005930.KS': ['삼전'],
+  '000660.KS': ['하닉', '하이닉스', '닉스'],
+  '005380.KS': ['현차', '현대자동차'],
+  '066570.KS': ['엘전', '엘지전자'],
+  '068270.KS': ['셀트'],
+  '207940.KS': ['삼바'],
+  '373220.KS': ['엔솔', '엘지에너지솔루션'],
+  '005490.KS': ['포홀', '포스코홀딩스', '포스코'],
+  '006400.KS': ['삼SDI', '삼성에스디아이'],
   '340810.KQ': ['시선에이아이', '시선 에이아이'],
   '036540.KQ': ['에스에프에이반도체', 'SFA Semicon'],
   GOOGL: ['알파벳', '알파벳A', '알파벳 클래스 A', '구글', 'Alphabet', 'Google'],

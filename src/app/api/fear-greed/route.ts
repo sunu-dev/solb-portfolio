@@ -9,7 +9,9 @@ export interface FearGreedData {
 }
 
 function scoreToKr(rating: string): string {
-  switch (rating) {
+  // CNN now sends lowercase ratings ("fear"); match regardless of case (2026-12-11).
+  const titled = rating.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  switch (titled) {
     case 'Extreme Fear': return '극도의 공포';
     case 'Fear':         return '공포';
     case 'Neutral':      return '중립';

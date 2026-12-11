@@ -21,7 +21,8 @@ export interface SearchTag {
   order: number;
 }
 
-const ETF_BRAND = /KODEX|TIGER|ACE|RISE|PLUS|KBSTAR|KOSEF|ARIRANG|HANARO|\bSOL\b|\bETF\b/i;
+// 2026-12-11: 1Q·WON·KIWOOM·TIME·UNICORN·KoAct ETFs had no tag (DS is left out — it is also a company name prefix).
+const ETF_BRAND = /KODEX|TIGER|ACE|RISE|PLUS|KBSTAR|KOSEF|ARIRANG|HANARO|\bSOL\b|\bETF\b|\b1Q\b|\bWON\b|KIWOOM|\bTIME\b|UNICORN|KoAct/i;
 
 /**
  * 검색 결과 1건의 표시용 자산 태그.

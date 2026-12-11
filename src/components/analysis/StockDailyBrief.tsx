@@ -14,17 +14,23 @@ const koreanDate = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric',
 });
 
+const usDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** "2026-12-09" → "12월 9일" (화면 날짜 표기 통일). */
+const monthDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) ? `${Number(day.slice(5, 7))}월 ${Number(day.slice(8))}일` : day;
+
 function briefTime(at: string, format: Intl.DateTimeFormat) {
   const stamp = Date.parse(at);
   return Number.isFinite(stamp) ? <time dateTime={at}>{format.format(stamp)} · 한국시간</time> : '미확인';
 }
 
-export function StockDailyBriefContent({ brief }: { brief: DailyBrief }) {
+export function StockDailyBriefContent({ brief, quoteAt }: { brief: DailyBrief; quoteAt?: Date | null }) {
   const b = publicDailyBrief(brief);
   const rows = [b.quote, ...b.comparisons];
+  // The brief is built after each US close. While a newer session's quote is on screen, it is the previous trading day.
+  const earlier = !!quoteAt && Number.isFinite(quoteAt.getTime()) && b.quote.day < usDay.format(quoteAt);
   return <section className={styles.brief} aria-label="최근 거래일 브리핑">
-    <p className={styles.kicker}><time dateTime={b.quote.day}>{b.quote.day}</time> 미국 거래일</p>
-    <h3 className={styles.title}>{b.comparisons.length ? '시장과 비교한 등락률' : '이 종목의 등락률'}</h3>
+    <p className={styles.kicker}><time dateTime={b.quote.day}>{monthDay(b.quote.day)}</time> 미국 거래일 마감{earlier ? ' · 지난 거래일' : ''}</p>
+    <h3 className={styles.title}>{earlier ? '지난 거래일, 업종과 비교한 등락률' : b.comparisons.length ? '시장과 비교한 등락률' : '이 종목의 등락률'}</h3>
     <p className={styles.basis}>전 거래일 종가 대비</p>
     <dl className={styles.comparisons}>
       {rows.map(q => <div key={q.symbol}>
@@ -54,7 +60,7 @@ export function StockDailyBriefContent({ brief }: { brief: DailyBrief }) {
   </section>;
 }
 
-function DailyBriefFeed({ symbol }: { symbol: string }) {
+function DailyBriefFeed({ symbol, quoteAt }: { symbol: string; quoteAt?: Date | null }) {
   const [feed, setFeed] = useState<Feed | 'error' | null>(null);
   const [request, setRequest] = useState(0);
   useEffect(() => {
@@ -81,11 +87,11 @@ function DailyBriefFeed({ symbol }: { symbol: string }) {
     <button type="button" onClick={() => { setFeed(null); setRequest(value => value + 1); }}>다시 불러오기</button>
   </aside>;
   if (feed?.status === 'unsupported') return null;
-  if (feed?.brief) return <StockDailyBriefContent brief={feed.brief} />;
+  if (feed?.brief) return <StockDailyBriefContent brief={feed.brief} quoteAt={quoteAt} />;
   return <p className={styles.availability} role="status">{feed ? '첫 거래일 브리핑을 준비하고 있어요.' : '최근 거래일 브리핑을 확인하고 있어요…'}</p>;
 }
 
-export default function StockDailyBrief({ symbol }: { symbol: string }) {
+export default function StockDailyBrief({ symbol, quoteAt }: { symbol: string; quoteAt?: Date | null }) {
   const ticker = symbol.toUpperCase();
-  return BRIEF_TARGETS.some(([target]) => target === ticker) ? <DailyBriefFeed key={ticker} symbol={ticker} /> : null;
+  return BRIEF_TARGETS.some(([target]) => target === ticker) ? <DailyBriefFeed key={ticker} symbol={ticker} quoteAt={quoteAt} /> : null;
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-  parseFredSeriesCsv, toFedTarget, toCpiYoY, toUnemployment, fetchUsMacro, resetUsMacroCacheForTests,
+  parseFredSeriesCsv, parseNyFedTarget, toFedTarget, toCpiYoY, toUnemployment, fetchUsMacro, resetUsMacroCacheForTests,
 } from '@/lib/usMacro';
 
 describe('parseFredSeriesCsv', () => {
@@ -158,5 +158,34 @@ describe('fetchUsMacro — 소스 개별 실패·캐시', () => {
     // fed는 첫 호출에서만 나간다(시리즈 2개 = 2요청), 이후 캐시 히트
     const fredCalls = mock.mock.calls.filter(c => String(c[0]).includes('fred')).length;
     expect(fredCalls).toBe(2);
+  });
+
+  // 2026-12-11: FRED failed from Vercel for days (fed:null in production) while the New York Fed API answered.
+  it('uses the New York Fed target range first and keeps the last good value when both sources fail', async () => {
+    const nyFed = JSON.stringify({ refRates: [
+      { effectiveDate: '2026-08-18', type: 'EFFR', targetRateFrom: 3.5, targetRateTo: 3.75 },
+      { effectiveDate: '2026-08-19', type: 'EFFR', targetRateFrom: 3.5, targetRateTo: 3.75 },
+    ] });
+    let down = false;
+    const mock = vi.fn((url: string) => {
+      if (down && !String(url).includes('bls')) return Promise.reject(new Error('down'));
+      if (String(url).includes('newyorkfed')) return Promise.resolve(new Response(nyFed));
+      return Promise.resolve(new Response(BLS_OK));
+    });
+    vi.stubGlobal('fetch', mock);
+    expect((await fetchUsMacro()).fed).toEqual({ upper: 3.75, lower: 3.5, asOfDate: '2026-08-19' });
+    expect(mock.mock.calls.some(c => String(c[0]).includes('fred'))).toBe(false);
+    down = true;
+    vi.setSystemTime(new Date('2026-08-20T12:00:00Z')); // past the 3-hour cache
+    expect((await fetchUsMacro()).fed?.asOfDate).toBe('2026-08-19');
+  });
+});
+
+describe('parseNyFedTarget', () => {
+  it('reads the latest row and rejects malformed data', () => {
+    expect(parseNyFedTarget({ refRates: [{ effectiveDate: '2026-12-08', targetRateFrom: 3.75, targetRateTo: 4 }, { effectiveDate: '2026-12-09', targetRateFrom: 3.5, targetRateTo: 3.75 }] }))
+      .toEqual({ upper: 3.75, lower: 3.5, asOfDate: '2026-12-09' });
+    expect(parseNyFedTarget({ refRates: [{ effectiveDate: 'x', targetRateFrom: 1, targetRateTo: 2 }] })).toBeNull();
+    expect(parseNyFedTarget({})).toBeNull();
   });
 });

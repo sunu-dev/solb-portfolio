@@ -39,7 +39,9 @@ export default function StockCompanyOverview({ symbol, name, profile, onRetry, e
   const primarySource = comparison && guide.source;
   const sources = business.sources.filter(source => source.url !== primarySource?.url);
   const peer = comparison && sectorCompany(comparison.peer);
-  for (const source of [primarySource ? undefined : guide?.source, peer?.source]) {
+  // The comparison company's material is not evidence about this company (2026-12-11: Samsung listed a Sandisk source).
+  const peerSource = peer?.source && { ...peer.source, label: `비교 회사 자료 · ${peer.source.label}` };
+  for (const source of [primarySource ? undefined : guide?.source, peerSource]) {
     if (source && !sources.some(item => item.url === source.url)) sources.push(source);
   }
   const classification = classifiedSectors(symbol, profile);

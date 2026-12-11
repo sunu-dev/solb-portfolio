@@ -29,6 +29,14 @@ describe('종목 상세의 첫 소개와 가격 비교', () => {
     expect(html).toContain('검색일'); expect(html).not.toContain('발행일');
     expect(html).not.toContain('검증되지 않은 원인'); expect(html).not.toContain('이전 문장');
   });
+  // 2026-12-11: NVDA showed today's −4.88% next to the previous day's +2.28% under an ISO date.
+  it('labels the brief as the previous trading day while a newer session is on screen', () => {
+    const text = (quoteAt?: Date) => renderToStaticMarkup(<StockDailyBriefContent brief={brief} quoteAt={quoteAt} />).replace(/<[^>]+>/g, '');
+    expect(text(new Date('2026-11-30T15:00:00Z'))).toContain('11월 27일 미국 거래일 마감 · 지난 거래일');
+    expect(text(new Date('2026-11-30T15:00:00Z'))).toContain('지난 거래일, 업종과 비교한 등락률');
+    expect(text(new Date('2026-11-27T21:30:00Z'))).not.toContain('지난 거래일');
+    expect(text()).toContain('11월 27일 미국 거래일 마감');
+  });
   it('makes daily direction explicit even in the leveraged ETF introduction', () => {
     const intro = (symbol: string) => renderToStaticMarkup(<StockDetailIntroduction symbol={symbol} isFund />).replace(/<[^>]+>/g, '');
     expect(intro('SOXS')).toContain('반대 방향 3배'); expect(intro('SOXL')).toContain('같은 방향 3배');

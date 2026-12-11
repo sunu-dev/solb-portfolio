@@ -2,7 +2,6 @@
 
 import { usePortfolioStore } from '@/store/portfolioStore';
 import type { MacroEntry } from '@/config/constants';
-import { BRIEF_TARGETS } from '@/lib/stockDailyBrief';
 import { useNow } from '@/hooks/useNow';
 import { marketBenchmarkFor, relativeMove, relativeMoveCopy } from '@/utils/marketRelativeMove';
 import styles from './StockMarketComparison.module.css';
@@ -12,20 +11,19 @@ const direction = (value: number) => (value > 0 ? 'up' : value < 0 ? 'down' : 'f
 
 /**
  * 오늘 이 종목이 시장 전체와 같이 움직였는지 — 하루 등락률 두 개로만 보여준다(원인은 정하지 않는다).
- * 미국 일일 브리핑 대상 18개 종목은 업종까지 비교하는 브리핑이 따로 있어 여기서 다시 보여주지 않는다.
+ * 미국 일일 브리핑 대상 종목도 보여준다 — 브리핑은 전 거래일 마감 기준이라, 장중에는 오늘 등락률(위쪽 시세)과
+ * 어제 브리핑 등락률이 비교 없이 함께 보였다(2026-12-11 NVDA −4.88% 옆 +2.28%). 브리핑은 지난 거래일로 따로 표시한다.
  */
 export default function StockMarketComparison({ symbol, name, percent, at }: {
   symbol: string; name: string; percent: number | undefined; at: Date | null | undefined;
 }) {
   const now = useNow();
-  const ticker = symbol.toUpperCase();
-  const covered = BRIEF_TARGETS.some(([target]) => target === ticker);
   const benchmark = marketBenchmarkFor(symbol);
   // 숫자 하나만 고른다(새 객체를 고르면 매번 다시 그리게 된다).
   const indexPct = usePortfolioStore(state => benchmark
     ? (state.macroData[benchmark.key] as MacroEntry | undefined)?.changePercent ?? null
     : null);
-  const move = covered || !now ? null
+  const move = !now ? null
     : relativeMove({ symbol, stockPct: percent, stockAt: at, indexPct, now: new Date(now) });
   if (!move) return null;
   const copy = relativeMoveCopy(move, name);

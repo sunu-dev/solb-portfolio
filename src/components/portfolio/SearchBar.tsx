@@ -16,7 +16,7 @@ import { logApiCall } from '@/lib/apiLogger';
 import { logFeatureFirstUse } from '@/lib/tourTelemetry';
 import { useAuth } from '@/hooks/useAuth';
 import { eunNeun } from '@/utils/koreanJosa';
-import { isSingleStockLeverage, LEVERAGE_SEARCH_LABEL, LEVERAGE_BLOCK_SHORT } from '@/utils/leverageGuard';
+import { detectLeverageProfile, isSingleStockLeverage, LEVERAGE_SEARCH_LABEL, LEVERAGE_BLOCK_SHORT } from '@/utils/leverageGuard';
 import { getSearchTag } from '@/utils/searchAssetClass';
 import LeverageRiskGate from '@/components/portfolio/LeverageRiskGate';
 import { getRecent, saveRecent, removeRecent } from '@/lib/recentStockSearch';
@@ -407,6 +407,16 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
                           </span>
                         );
                       }
+                      // Index leverage/inverse (SOXL, TQQQ, SQQQ…) is also high risk for beginners; it read as a plain ETF (2026-12-11).
+                      const profile = detectLeverageProfile(item.symbol, display);
+                      if (profile.isLeverage) {
+                        const what = `지수 하루 수익률의 ${profile.isInverse ? '반대 방향 ' : ''}${profile.multiple ? `${Math.abs(profile.multiple)}배` : '여러 배'}를 목표로 하는 고위험 상품이에요`;
+                        return (
+                          <span title={what} style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 6, background: 'rgba(245,158,11,0.14)', color: '#B45309', letterSpacing: 0.2, flexShrink: 0, whiteSpace: 'nowrap' }}>
+                            {profile.isInverse ? '인버스·고위험' : '레버리지·고위험'}
+                          </span>
+                        );
+                      }
                       // 자산 클래스 칩 (P0-3) — 우선주·ETF·혼합. 위험 아닌 정보 → 중립 회색
                       // (토스풍 미니멀, 디자인 메모리 준수).
                       const tag = getSearchTag(item.symbol, display);
@@ -477,7 +487,7 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
               ‘{query}’ 검색 결과가 없어요
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-tertiary, #8B95A1)', lineHeight: 1.6 }}>
-              해외 종목은 한글 이름이 아직 연결되지 않았을 수 있어요. 영문 회사명이나 종목코드로도 검색해보세요. 예: 마이크론 · MU
+              국내 종목은 정식 회사명이나 6자리 종목코드로 검색해보세요(예: 삼성전자 · 005930). 해외 종목은 한글 이름이 아직 연결되지 않았을 수 있어 영문 회사명이나 종목코드로도 찾아보세요(예: 마이크론 · MU).
             </div>
           </div>
         ) : (

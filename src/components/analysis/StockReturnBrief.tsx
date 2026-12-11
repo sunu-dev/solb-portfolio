@@ -33,8 +33,10 @@ interface Props {
   isFund?: boolean;
   contextPacket?: StockContextPacket;
 }
+// Always Korean time (the device zone may differ); the quote line names it because the price above uses the market's zone.
 const date = (time: number) =>
   new Date(time).toLocaleString("ko-KR", {
+    timeZone: "Asia/Seoul",
     month: "long",
     day: "numeric",
     hour: "2-digit",
@@ -162,7 +164,7 @@ function ReturnVisit({
       )}
       <p className={styles.meta}>
         {current.quoteAt
-          ? `시세 기준 ${date(current.quoteAt)}`
+          ? `시세 기준 ${date(current.quoteAt)} 한국시간`
           : "시세 기준 시각 미확인"}
         {staleQuote
           ? " · 최신 거래 자료인지 확인이 필요해요. 휴장 중일 수도 있어요."

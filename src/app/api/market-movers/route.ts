@@ -139,7 +139,7 @@ async function fetchBatch(symbols: { symbol: string; krName: string; market: 'US
 export async function GET() {
   const now = Date.now();
   if (cache && now - cache.ts < TTL) {
-    return NextResponse.json({ ...cache.data, cached: true });
+    return NextResponse.json({ ...cache.data, cached: true }, { headers: moversCacheHeaders(cache.data) });
   }
 
   const apiKey = process.env.FINNHUB_API_KEY || '';
@@ -150,7 +150,15 @@ export async function GET() {
   // A cold request fans out to the whole list. Share that work until the first
   // response is complete instead of repeating it for every concurrent visitor.
   if (!pending) pending = loadMovers(apiKey).finally(() => { pending = null; });
-  return NextResponse.json(await pending);
+  const data = await pending;
+  return NextResponse.json(data, { headers: moversCacheHeaders(data) });
+}
+
+/** A cold instance fans out to ~160 quote requests; let the CDN share a good response (2026-12-11: every request
+ * was a MISS). An empty or failed response is never cached at the edge. */
+function moversCacheHeaders(data: MoversResp): Record<string, string> {
+  const hasData = [data.us, data.kr].some(market => Object.values(market ?? {}).some(value => Array.isArray(value) && value.length > 0));
+  return { 'Cache-Control': data.ok && hasData ? 's-maxage=300, stale-while-revalidate=600' : 'no-store' };
 }
 
 async function loadMovers(apiKey: string): Promise<MoversResp> {

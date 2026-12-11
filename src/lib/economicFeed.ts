@@ -41,6 +41,19 @@ const history = unstable_cache(async (series: string) => {
   if (!rows.size) throw new Error('empty observations');
   return [...rows];
 }, ['economic-history-v1'], { revalidate: 900 });
+/** FOMC target range by effective date from the New York Fed (FRED fails from Vercel — 2026-12-11: the 12/9 decision
+ * showed no rate for 34 hours). Used only where the FRED series has no value for that date. */
+const nyFedTargets = unstable_cache(async () => {
+  const res = await boundedFetch('https://markets.newyorkfed.org/api/rates/unsecured/effr/last/60.json', 4500, r => r.json(), { cache: 'no-store', headers: { Accept: 'application/json' } }) as { refRates?: unknown };
+  const rows = Array.isArray(res?.refRates) ? res.refRates : [];
+  const targets = rows.flatMap(row => {
+    const r = row as Record<string, unknown>;
+    return typeof r.effectiveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.effectiveDate) && Number.isFinite(r.targetRateFrom) && Number.isFinite(r.targetRateTo)
+      ? [[r.effectiveDate, r.targetRateFrom as number, r.targetRateTo as number] as const] : [];
+  });
+  if (!targets.length) throw new Error('empty New York Fed rates');
+  return targets;
+}, ['nyfed-targets-v1'], { revalidate: 900 });
 const shiftMonth = (period: string, delta: number) => { const d = new Date(`${period}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + delta); return d.toISOString().slice(0,10); };
 const pct = (n: number) => `${n.toFixed(1)}%`;
 export function attachEconomicResult(event: EconomicEvent, series: Record<string, Map<string, number>>, now: number): EconomicEvent {
@@ -74,7 +87,7 @@ export function attachEconomicResult(event: EconomicEvent, series: Record<string
     const oldLo = series.DFEDTARL?.get(date), oldHi = series.DFEDTARU?.get(date);
     if (lo !== undefined && hi !== undefined && hi >= lo) result = { headline: `발표 다음 날 미국 목표금리는 ${lo.toFixed(2)}~${hi.toFixed(2)}%예요.`, actual: `${lo.toFixed(2)}~${hi.toFixed(2)}%`, previous: oldLo !== undefined && oldHi !== undefined ? `${oldLo.toFixed(2)}~${oldHi.toFixed(2)}%` : undefined,
       meaning: oldHi === undefined ? undefined : hi > oldHi ? '목표금리 상단이 발표일보다 높아졌어요. 기업의 자금 조달 비용과 성장주의 가치 평가에 부담이 될 수 있어요. 실제 주가 반응은 시장이 예상한 결정과의 차이에도 달려 있어요.' : hi < oldHi ? '목표금리 상단이 발표일보다 낮아졌어요. 기업의 이자 부담에는 도움이 될 수 있지만, 경기 둔화에 대응한 결정인지는 연준의 설명을 함께 봐야 해요.' : '목표금리는 발표일과 같아요. 동결 자체보다 앞으로 얼마나 오래 유지할지에 대한 연준의 설명이 중요해요.',
-      sourceUrl: event.result.sourceUrl, note: '금리 수치는 FRED의 발표일·다음 날 목표금리 기준이에요. 점도표와 향후 정책 설명은 연준 결정문을 함께 확인해보세요.' };
+      sourceUrl: event.result.sourceUrl, note: '금리 수치는 발표일·다음 날 목표금리 기준이에요(FRED·뉴욕 연준). 점도표와 향후 정책 설명은 연준 결정문을 함께 확인해보세요.' };
   }
   return result ? { ...event, result } : event;
 }
@@ -101,9 +114,10 @@ export async function getEconomicFeed(): Promise<EconomicFeed> {
   const warnings: string[] = [];
   const items = new Map((snapshot.events as EconomicEvent[]).map(e => [e.key, e]));
   const ids = ['DFEDTARL','DFEDTARU','CPIAUCNS','PCEPI','UNRATE','PAYEMS'];
-  const [calendars, rows] = await Promise.all([
+  const [calendars, rows, nyFed] = await Promise.all([
     Promise.allSettled((Object.keys(SOURCES) as (keyof typeof SOURCES)[]).map(key => withDeadline(schedules(key), 5500))),
     Promise.allSettled(ids.map(id => withDeadline(history(id), 5500))),
+    withDeadline(nyFedTargets(), 5500).catch(() => [] as Awaited<ReturnType<typeof nyFedTargets>>),
   ]);
   calendars.forEach((res, i) => {
     const source = (Object.keys(SOURCES) as (keyof typeof SOURCES)[])[i];
@@ -118,6 +132,10 @@ export async function getEconomicFeed(): Promise<EconomicFeed> {
   });
   const data: Record<string, Map<string, number>> = {};
   rows.forEach((res,i) => { if (res.status === 'fulfilled') data[ids[i]] = new Map(res.value); });
+  for (const [date, lower, upper] of nyFed) {
+    if (!(data.DFEDTARL ??= new Map()).has(date)) data.DFEDTARL.set(date, lower);
+    if (!(data.DFEDTARU ??= new Map()).has(date)) data.DFEDTARU.set(date, upper);
+  }
   if (rows.some(row => row.status === 'rejected')) warnings.push('일부 발표 수치를 확인하지 못했어요. 미확인 결과는 브리핑에 넣지 않아요.');
   const now = Date.now();
   const events = [...items.values()].filter(e => Date.parse(e.at) > now - 120 * 86400000).map(e => attachEconomicResult(e,data,now));

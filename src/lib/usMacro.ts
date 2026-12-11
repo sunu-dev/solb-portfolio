@@ -148,7 +148,30 @@ async function fetchFredSeries(seriesId: string, cosd: string) {
   return parseFredSeriesCsv(await res.text(), seriesId);
 }
 
+/** New York Fed effective federal funds rate API: each daily row carries the FOMC target range. */
+export function parseNyFedTarget(json: unknown): FedTarget | null {
+  const rows = (json as { refRates?: unknown })?.refRates;
+  if (!Array.isArray(rows)) return null;
+  const latest = rows
+    .filter((r): r is { effectiveDate: string; targetRateFrom: number; targetRateTo: number } =>
+      !!r && typeof r === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String((r as Record<string, unknown>).effectiveDate))
+      && Number.isFinite((r as Record<string, unknown>).targetRateFrom) && Number.isFinite((r as Record<string, unknown>).targetRateTo))
+    .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate))[0];
+  if (!latest) return null;
+  return toFedTarget({ value: latest.targetRateTo, date: latest.effectiveDate }, { value: latest.targetRateFrom, date: latest.effectiveDate });
+}
+
+async function fetchNyFed(): Promise<FedTarget | null> {
+  const res = await fetch('https://markets.newyorkfed.org/api/rates/unsecured/effr/last/5.json',
+    { signal: AbortSignal.timeout(6000), cache: 'no-store', headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`nyfed status ${res.status}`);
+  return parseNyFedTarget(await res.json());
+}
+
 async function fetchFed(): Promise<FedTarget | null> {
+  // FRED fails from Vercel (2026-12-11: production returned fed:null for days while local was fine), so the
+  // New York Fed API comes first and FRED is the fallback.
+  try { const nyFed = await fetchNyFed(); if (nyFed) return nyFed; } catch { /* fall back to FRED */ }
   // 최근 400일만 — 단일 시리즈 요청에서는 cosd가 유효하다(다중 요청에서는 무시됨을 실측 확인).
   // 전체 히스토리 ~150KB → ~1KB.
   const cosd = new Date(Date.now() - 400 * 24 * 3600 * 1000).toISOString().slice(0, 10);
@@ -208,6 +231,8 @@ export async function fetchUsMacro(): Promise<UsMacroData> {
       fed = await fedInflight;
       if (fed) fedCache = { data: fed, ts: Date.now() };
     } catch { /* 소스 개별 실패 — 나머지 지표는 계속 서빙 */ }
+    // The target range changes only at FOMC decisions: an expired last-good value (with its asOfDate) beats a missing row.
+    fed ??= fedCache?.data ?? null;
   }
 
   let cpi: CpiYoY | null = null;
