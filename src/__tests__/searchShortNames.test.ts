@@ -21,3 +21,13 @@ it('recognizes index leverage and inverse funds for the search warning chip', ()
   expect(detectLeverageProfile('TQQQ', 'ProShares UltraPro QQQ').isLeverage).toBe(true);
   expect(detectLeverageProfile('QQQ', 'Invesco QQQ Trust').isLeverage).toBe(false);
 });
+
+it('tags US ETFs from the master list even without an issuer brand in the name', () => {
+  for (const [symbol, name] of [['SPY', 'SPDR S&P 500 트러스트'], ['VOO', '뱅가드 S&P 500'], ['QQQ', '인베스코 QQQ 트러스트'], ['SCHD', '슈왑 미국 배당주']]) {
+    expect(getSearchTag(symbol, name, true)?.label).toBe('ETF');
+    expect(getSearchTag(symbol, name)).toBeNull();
+  }
+  expect(getSearchTag('AAPL', '애플', false)).toBeNull();
+  expect(getSearchTag('580020.KS', '삼성 레버리지 WTI원유 선물 ETN', true)?.label).toBe('ETN');
+  expect(getSearchTag('069500.KS', 'KODEX 200', true)?.label).toBe('ETF');
+});

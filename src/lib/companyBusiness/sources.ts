@@ -183,16 +183,37 @@ export async function dartDirectory(key: string, d = defaults()): Promise<DartLi
   const files = boundedZip(await read(dartUrl('corpCode.xml', key), 'zip', d, 15_000_000));
   const xml = files['CORPCODE.xml']; if (!xml) throw new Error('dart_directory_file'); return parseDartDirectory(Buffer.from(xml).toString('utf8'));
 }
+/** 사업보고서 filings (final versions only) of the last 550 days, the same window the evidence stays valid. */
+function dartAnnualListUrl(issuerId: string, key: string, d: SourceDependencies): string {
+  const begin = new Date(Date.parse(d.now()) - 550 * 86400000).toISOString().slice(0, 10).replaceAll('-', '');
+  return dartUrl('list.json', key, { corp_code: issuerId, bgn_de: begin, pblntf_detail_ty: 'A001', last_reprt_at: 'Y', page_count: '100' });
+}
+export interface DartAnnualFiling { rcept_no: string; rcept_dt: string; report_nm: string; stock_code: unknown }
+/** The issuer's latest 사업보고서 from an OpenDART list.json response. Shared by collection and the daily recheck,
+ * so both pick the same filing (a corrected report replaces the original because last_reprt_at=Y). */
+export function latestDartAnnualFiling(list: unknown, issuerId: string): DartAnnualFiling {
+  if (!rec(list) || list.status !== '000' || !Array.isArray(list.list)) throw new Error('annual_filing_unavailable');
+  const filing = list.list.filter(rec).filter(r => r.corp_code === issuerId && typeof r.report_nm === 'string' && /사업보고서/.test(r.report_nm)).sort((a, b) => String(b.rcept_no).localeCompare(String(a.rcept_no)))[0];
+  if (!filing || !/^\d{14}$/.test(String(filing.rcept_no)) || !/^\d{8}$/.test(String(filing.rcept_dt))) throw new Error('annual_filing_unavailable');
+  return { rcept_no: String(filing.rcept_no), rcept_dt: String(filing.rcept_dt), report_nm: String(filing.report_nm), stock_code: filing.stock_code };
+}
+/** Daily recheck for Korean issuers: one OpenDART list.json request (same allow-list, size limit and 1.1 s spacing), no document download.
+ * The listing rows carry the issuer's stock code; a different code means the ticker no longer belongs to this issuer.
+ * An empty code (e.g. delisted) or any API status other than '000' is a failure that writes nothing, so the check time ages out. */
+export async function checkDartAnnualFiling(symbol: string, issuerId: string, key: string, d = defaults()): Promise<{ accession: string }> {
+  const code = symbol.replace(/\.(KS|KQ)$/, '');
+  if (!/^\d{8}$/.test(issuerId) || !/^[A-Z0-9]{6}$/.test(code)) throw new Error('issuer_mapping_changed');
+  const filing = latestDartAnnualFiling(await json(dartAnnualListUrl(issuerId, key, d), d), issuerId);
+  if (typeof filing.stock_code === 'string' && /^[A-Z0-9]{6}$/.test(filing.stock_code.trim()) && filing.stock_code.trim() !== code) throw new Error('issuer_mapping_changed');
+  if (typeof filing.stock_code !== 'string' || filing.stock_code.trim() !== code) throw new Error('dart_issuer_unconfirmed');
+  return { accession: filing.rcept_no };
+}
 export async function collectDartBusiness(symbol: string, listings: DartListing[], key: string, d = defaults()): Promise<BusinessEvidence> {
   const code = symbol.replace(/\.(KS|KQ)$/, ''), matches = listings.filter(r => r.symbol === code);
   if (matches.length !== 1) throw new Error(matches.length ? 'issuer_ambiguous' : 'issuer_not_found');
   const identity = matches[0]; const company = await json(dartUrl('company.json', key, { corp_code: identity.issuerId }), d);
   if (!rec(company) || company.status !== '000' || company.corp_code !== identity.issuerId || company.stock_code !== code) throw new Error('issuer_mapping_changed');
-  const begin = new Date(Date.parse(d.now()) - 550 * 86400000).toISOString().slice(0, 10).replaceAll('-', '');
-  const list = await json(dartUrl('list.json', key, { corp_code: identity.issuerId, bgn_de: begin, pblntf_detail_ty: 'A001', last_reprt_at: 'Y', page_count: '100' }), d);
-  if (!rec(list) || list.status !== '000' || !Array.isArray(list.list)) throw new Error('annual_filing_unavailable');
-  const filing = list.list.filter(rec).filter(r => r.corp_code === identity.issuerId && typeof r.report_nm === 'string' && /사업보고서/.test(r.report_nm)).sort((a, b) => String(b.rcept_no).localeCompare(String(a.rcept_no)))[0];
-  if (!filing || !/^\d{14}$/.test(String(filing.rcept_no)) || !/^\d{8}$/.test(String(filing.rcept_dt))) throw new Error('annual_filing_unavailable');
+  const filing = latestDartAnnualFiling(await json(dartAnnualListUrl(identity.issuerId, key, d), d), identity.issuerId);
   const files = boundedZip(await read(dartUrl('document.xml', key, { rcept_no: String(filing.rcept_no) }), 'zip', d));
   const main = files[`${filing.rcept_no}.xml`]; if (!main) throw new Error('dart_document_identity_unconfirmed');
   const now = d.now(), day = String(filing.rcept_dt), publishedAt = `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)}T00:00:00+09:00`;

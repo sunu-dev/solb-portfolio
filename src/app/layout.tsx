@@ -53,7 +53,8 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="주비" />
-        <link rel="apple-touch-icon" href="/icon-192.png?v=20260908" />
+        {/* iOS 홈 화면·링크 미리보기 기본 경로(/apple-touch-icon.png). 모서리는 iOS가 둥글리므로 바탕이 꽉 찬 그림. */}
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261212" />
         <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png?v=20260908" />
       </head>
       <body className="min-h-full bg-[#F2F4F6]">

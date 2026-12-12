@@ -83,6 +83,23 @@ def ai_publication_checks(claim):
  check('publication refuses an older annual report than the one stored',fails(publish(),'company business older annual report'))
  sql("update company_business_private.jobs set snapshot=jsonb_set(snapshot,'{evidence,publishedAt}','\"2026-02-01T00:00:00.000Z\"') where symbol='AIPUB';")
  check('the AI path can republish after a withdrawal',json.loads(sql(publish(),'service_role'))['draftHash']==rec['draftHash'])
+ dart_recheck_checks()
+def dart_recheck_checks():
+ # A published Korean (OpenDART) job: 14-digit 접수번호, 8-digit 고유번호 (migration 20261212000100).
+ sql("update company_business_private.jobs set state='published',approval='{\"kind\":\"ai-review\"}'::jsonb,ever_approved=true,snapshot=jsonb_build_object('evidence',jsonb_build_object("
+  "'identity',jsonb_build_object('symbol','654321.KS','provider','dart','market','KR','issuerId','00123456'),'documentId','20260315000123',"
+  "'publishedAt','2026-03-15T00:00:00+09:00','retrievedAt',to_char((clock_timestamp()-interval '13 days') AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))) where symbol='654321.KS';")
+ for role in ['anon','authenticated']:sql('select public.list_company_business_dart_rechecks(10);',role,True)
+ check('browser roles cannot list Korean rechecks',True)
+ listed=json.loads(sql('select public.list_company_business_dart_rechecks(100);','service_role'))
+ check('Korean recheck lists only the published DART job',[x['symbol'] for x in listed]==['654321.KS'] and listed[0]['documentId']=='20260315000123' and listed[0]['issuerId']=='00123456')
+ check('US recheck still excludes the Korean job',all(x['symbol']!='654321.KS' for x in json.loads(sql('select public.list_company_business_rechecks(100);','service_role'))))
+ check('Korean recheck refuses a newer report in the SEC format',fails("select public.record_company_business_recheck('654321.KS','20260315000123','newer_annual_report','0000000123-26-000002');",'invalid recheck'))
+ check('Korean recheck refuses a malformed report id',fails("select public.record_company_business_recheck('654321.KS','2026031500012','current','2026031500012');",'invalid recheck'))
+ check('confirmed Korean annual report refreshes the check time',sql("select public.record_company_business_recheck('654321.KS','20260315000123','current','20260315000123');",'service_role')=='confirmed'
+  and sql("select (snapshot#>>'{evidence,sourceCheckedAt}')::timestamptz>clock_timestamp()-interval '1 minute' from company_business_private.jobs where symbol='654321.KS';")=='t')
+ check('newer Korean annual report withdraws publication',sql("select public.record_company_business_recheck('654321.KS','20260315000123','newer_annual_report','20270316000456');",'service_role')=='withdrawn'
+  and sql("select state||':'||(approval is null)::text from company_business_private.jobs where symbol='654321.KS';")=='queued:true')
 def main():
  r=run(['docker','run','--detach','--rm','--name',b.NAME,'--network','none','--memory','512m','--cpus','1.5','--tmpfs','/var/lib/postgresql/data:rw,nosuid,size=256m','-e','POSTGRES_HOST_AUTH_METHOD=trust','postgres:17-alpine']);assert r.returncode==0,r.stderr
  try:
@@ -92,7 +109,7 @@ def main():
    time.sleep(.2)
   else:raise RuntimeError('database not ready')
   sql('CREATE ROLE anon NOLOGIN;CREATE ROLE authenticated NOLOGIN;CREATE ROLE service_role NOLOGIN BYPASSRLS;GRANT USAGE ON SCHEMA public TO anon,authenticated,service_role;')
-  for name in ['20261101_company_business_engine.sql','20261101_company_business_improvement.sql','20261209000100_company_business_ai_publication.sql']:
+  for name in ['20261101_company_business_engine.sql','20261101_company_business_improvement.sql','20261209000100_company_business_ai_publication.sql','20261212000100_company_business_dart_recheck.sql']:
    sql((b.ROOT/'supabase/migrations'/name).read_text())
   owner=str(uuid.uuid4());other=str(uuid.uuid4());h='a'*64;dh='b'*64
   seed=[{'symbol':'TEST','priority':0},{'symbol':'123456.KS','priority':0},{'symbol':'OTHER','priority':1},{'symbol':'0001A0.KQ','priority':0}]

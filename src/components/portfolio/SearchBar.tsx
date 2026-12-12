@@ -93,7 +93,7 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
   const [searchError, setSearchError] = useState(false);
   const abortSearchRef = useRef<AbortController | null>(null);
   useEffect(() => subscribeSearchCatalog(setCatalog), []);
-  const [results, setResults] = useState<{ symbol: string; description: string; isNewListing?: boolean; listedAt?: string | null; isLeverage?: boolean }[]>([]);
+  const [results, setResults] = useState<{ symbol: string; description: string; isNewListing?: boolean; listedAt?: string | null; isLeverage?: boolean; isEtp?: boolean }[]>([]);
   const [showResults, setShowResults] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [activeIdx, setActiveIdx] = useState<number>(-1); // 키보드 내비 활성 행
@@ -445,7 +445,7 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
                       }
                       // 자산 클래스 칩 (P0-3) — 우선주·ETF·혼합. 위험 아닌 정보 → 중립 회색
                       // (토스풍 미니멀, 디자인 메모리 준수).
-                      const tag = getSearchTag(item.symbol, display);
+                      const tag = getSearchTag(item.symbol, display, item.isEtp === true);
                       if (!tag) return null;
                       return (
                         <span style={{ fontSize: 10, fontWeight: 600, padding: '1px 6px', borderRadius: 6, background: 'var(--bg-subtle, #F2F4F6)', color: 'var(--text-secondary, #6B7684)', letterSpacing: 0.2, flexShrink: 0 }}>

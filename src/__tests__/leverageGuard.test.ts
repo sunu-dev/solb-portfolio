@@ -136,3 +136,35 @@ describe('두 분류 함수 정합성 — 같은 입력에 모순 없음', () =>
     });
   }
 });
+
+// 2026-12-12: 국내 지수 레버리지·인버스 ETF가 단일종목 레버리지로 분류돼 상세에서 '내 투자' 탭이 사라지고
+// 분석 거부 문구가 나왔다. TQQQ와 같은 지수 경로를 따르고, 단일종목 상품은 계속 단일종목이어야 한다.
+describe('국내 지수 레버리지·인버스 ETF는 TQQQ와 같은 지수 경로', () => {
+  const indexCases: [string, string, boolean, number][] = [
+    ['122630.KS', 'KODEX 레버리지', false, 2],
+    ['114800.KS', 'KODEX 인버스', true, -1],
+    ['252670.KS', 'KODEX 200선물인버스2X', true, -2],
+    ['233740.KS', 'KODEX 코스닥150레버리지', false, 2],
+    ['261260.KS', 'KODEX 미국달러선물인버스2X', true, -2],
+    ['122630', 'KODEX 레버리지', false, 2],
+  ];
+  it.each(indexCases)('%s %s', (symbol, name, inverse, multiple) => {
+    expect(detectLeverageProfile(symbol, name)).toEqual({ isLeverage: true, isSingle: false, isInverse: inverse, multiple });
+    expect(isSingleStockLeverage(symbol, name)).toBe(false);
+    expect(classifyAssetClass(symbol, name)).toBe(inverse ? 'inverse_index' : 'leveraged_index');
+  });
+  it('TQQQ도 같은 분류를 유지한다', () => {
+    expect(detectLeverageProfile('TQQQ', 'PROSHARES QQQ 3X')).toMatchObject({ isLeverage: true, isSingle: false });
+    expect(classifyAssetClass('TQQQ', 'PROSHARES QQQ 3X')).toBe('leveraged_index');
+  });
+  it.each([
+    ['0193W0.KS', 'KODEX 삼성전자단일종목레버리지'],
+    ['0197X0.KS', 'SOL SK하이닉스선물단일종목인버스2X'],
+    ['0999Z0.KS', 'KODEX 현대차단일종목레버리지'], // 목록에 없는 새 단일종목 상품도 이름으로 막는다
+    ['SK', '코기 SK하이닉스(SKHY) 2X CORGI SK HYNIX 2X DAILY ETF'],
+    ['TSLL', '디렉시온 테슬라(TSLA) 2X'],
+    ['520100.KS', '미래에셋 레버리지 삼성전자 단일종목 ETN'],
+  ])('단일종목 %s %s는 계속 단일종목 레버리지', (symbol, name) => {
+    expect(isSingleStockLeverage(symbol, name)).toBe(true);
+  });
+});

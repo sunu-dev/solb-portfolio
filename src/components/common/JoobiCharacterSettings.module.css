@@ -11,3 +11,8 @@
 .caption { color:var(--text-secondary); font-size:var(--type-caption-size); }
 .status { margin:0; color:var(--text-secondary); font-size:var(--type-caption-size); line-height:1.7; }
 .error { margin:8px 0 0; color:var(--text-primary); border-left:3px solid var(--color-danger); padding-left:10px; font-size:var(--type-caption-size); line-height:1.7; }
+/* Dark (2026-12-12): the page keeps color-scheme light, so the native unchecked radio drew a bright white
+   disc and the checked one a near-invisible #333D4B dot, and the selected card (bg-subtle) sat darker than
+   the unselected one (surface) — the choice read inverted. Light mode keeps the rules above. */
+:global(.dark) .option[data-selected=true], :global(.dark) .option:hover { background:var(--surface-hover); }
+:global(.dark) .option input { color-scheme:dark; accent-color:var(--text-primary); }

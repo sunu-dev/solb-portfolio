@@ -6,6 +6,7 @@ import { krxWatchEvents, parseWatchRss, quoteWatchEvent, sectorRotationEvent, wa
 import type { WatchCandidate, WatchCoverage, WatchEvent, WatchScope } from './marketWatch';
 import { enrichSidecar } from './marketWatchSidecarDocument';
 import { setTimeout as delay } from 'node:timers/promises';
+import { isKrxClosedDay } from '@/utils/krMarketLabel';
 
 type Request = typeof fetch;
 const headers = {
@@ -139,7 +140,11 @@ async function readExchange(now: number, request: Request): Promise<RssItem[]> {
       return parseWatchRss(xml, now);
     }
   }
-  if (!Number.isFinite(builtAt) || builtAt > now + 60000 || now - builtAt > 30 * 60000) throw new Error('Stale exchange feed');
+  if (!Number.isFinite(builtAt) || builtAt > now + 60000) throw new Error('Stale exchange feed');
+  // On weekends and KRX holidays KIND keeps serving the last business day's feed, so an old lastBuildDate on a
+  // successful response means "no new disclosures", not a failure (it raised 40+ false alerts per closed day, 2026-12-12).
+  // On trading days a feed older than 30 minutes still counts as stale.
+  if (now - builtAt > 30 * 60000 && !isKrxClosedDay(new Date(now))) throw new Error('Stale exchange feed');
   return parseWatchRss(xml, now);
 }
 async function readQuote(target: WatchTarget, now: number, request: Request): Promise<WatchCandidate> {

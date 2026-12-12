@@ -1,7 +1,7 @@
 import { getServiceClient, requireServiceClient } from '../supabaseServer';
 import { getStoredIndustry } from '../storedIndustry';
 import type { BusinessPort, BusinessSnapshot, BusinessPublicProfile, BusinessAiReviewRecord, BusinessApprovalKind } from './types';
-import type { RecheckPort, RecheckTarget } from './recheck';
+import type { RecheckPort, RecheckProvider, RecheckTarget } from './recheck';
 import { evidenceHash, hash, publicProjection } from './validation';
 export function createBusinessPort(market: 'US' | 'KR' | 'all', symbol?: string): BusinessPort {
   const db = requireServiceClient();
@@ -28,12 +28,13 @@ export async function publishBusinessWithAiReview(symbol: string, snapshot: Busi
   if (result?.symbol !== symbol || result.draftHash !== record.draftHash || typeof result.approvedAt !== 'string') throw new Error('business_publish_unconfirmed');
   return { approvedAt: result.approvedAt };
 }
-/** Daily recheck access through service-role RPCs only; the private tables stay closed to every API role. */
-export function createBusinessRecheckPort(): RecheckPort {
+/** Daily recheck access through service-role RPCs only; the private tables stay closed to every API role.
+ * Korean (DART) jobs are listed by list_company_business_dart_rechecks (migration 20261212000100). */
+export function createBusinessRecheckPort(provider: RecheckProvider = 'sec'): RecheckPort {
   const db = requireServiceClient();
   return {
     async list(limit) {
-      const { data, error } = await db.rpc('list_company_business_rechecks', { p_limit: limit });
+      const { data, error } = await db.rpc(provider === 'dart' ? 'list_company_business_dart_rechecks' : 'list_company_business_rechecks', { p_limit: limit });
       if (error || !Array.isArray(data)) throw new Error('business_recheck_unavailable');
       return data as RecheckTarget[];
     },

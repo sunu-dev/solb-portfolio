@@ -10,7 +10,7 @@ vi.mock('@/lib/supabaseServer', () => ({
 import { checkRateLimit, recordApiCall } from '@/lib/rateLimiter';
 const policy = { windowSec: 60, maxAnon: 2, maxLoggedIn: 3 };
 beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 it('a stalled ledger cannot hang public data; concurrent admissions still obey the limit', async () => {
   m.read.mockImplementation(() => new Promise(() => {}));
   const first = checkRateLimit('stall', 'guest', false, policy);
@@ -29,7 +29,9 @@ it('a shared ledger denial remains a denial and does not consume another identit
   expect((await checkRateLimit('shared', 'b', false, policy)).allowed).toBe(true);
 });
 it('recording cannot keep a response or background task alive indefinitely', async () => {
+  vi.stubEnv('VERCEL_ENV', 'production');
   m.write.mockImplementation(() => new Promise(() => {}));
   const write = recordApiCall({ endpoint: 'stall-write', userKey: 'guest', status: 200, latencyMs: 20 });
   await vi.advanceTimersByTimeAsync(1000); await expect(write).resolves.toBeUndefined();
+  expect(m.write).toHaveBeenCalledOnce();
 });

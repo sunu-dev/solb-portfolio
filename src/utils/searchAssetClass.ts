@@ -28,14 +28,19 @@ const ETF_BRAND = /KODEX|TIGER|ACE|RISE|PLUS|KBSTAR|KOSEF|ARIRANG|HANARO|\bSOL\b
  * 검색 결과 1건의 표시용 자산 태그.
  *
  * @param name 정제된 종목명 (거래소 suffix "(KRX)" 등 제거된 표시명)
+ * @param isEtp 공식 종목 마스터의 상장상품 구분(미국 ETP·국내 ETF/ETN). 이름에 운용사 브랜드가 없는
+ *   미국 ETF(SPY·VOO·QQQ·SCHD)도 이 값으로 구분한다(2026-12-12).
  * @returns 보통주면 null (칩 없음), 그 외 { label, order }
  */
-export function getSearchTag(_symbol: string, name: string): SearchTag | null {
+export function getSearchTag(_symbol: string, name: string, isEtp = false): SearchTag | null {
   const text = (name || '').trim();
   if (!text) return null;
 
+  // 국내 ETN도 마스터에서는 상장상품이다. 이름에 ETN이 있으면 ETF로 부르지 않는다.
+  if (isEtp && /ETN/i.test(text)) return { label: 'ETN', order: 1 };
+
   // ETF (혼합형 ETF는 '혼합'으로 세분)
-  if (ETF_BRAND.test(text)) {
+  if (isEtp || ETF_BRAND.test(text)) {
     if (/채권혼합|혼합/.test(text)) return { label: '혼합', order: 3 };
     return { label: 'ETF', order: 1 };
   }
@@ -49,6 +54,6 @@ export function getSearchTag(_symbol: string, name: string): SearchTag | null {
 }
 
 /** 정렬용 가중치만 필요할 때 (보통주 = 0) */
-export function searchTagOrder(symbol: string, name: string): number {
-  return getSearchTag(symbol, name)?.order ?? 0;
+export function searchTagOrder(symbol: string, name: string, isEtp = false): number {
+  return getSearchTag(symbol, name, isEtp)?.order ?? 0;
 }

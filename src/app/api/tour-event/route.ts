@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getClientIp } from '@/lib/rateLimiter';
+import { telemetryWritesEnabled } from '@/lib/telemetryWrites';
 import { TOUR_EVENT_SET, getGuideEventMeta, isGuideEvent } from '@/lib/tourEvents';
 
 /**
@@ -64,7 +65,8 @@ async function rateOk(ip: string): Promise<boolean> {
 
 /** rate-limit 회계 + 관측 (api_calls). 무효 요청도 기록해 throttle 윈도우에 포함. */
 async function record(ip: string, status: number, errorCode?: string): Promise<void> {
-  if (!supabaseAdmin) return;
+  // 운영 배포에서만 기록 — 로컬·프리뷰 실행이 운영 지표를 오염시키지 않게 (telemetryWrites.ts).
+  if (!supabaseAdmin || !telemetryWritesEnabled()) return;
   try {
     await supabaseAdmin.from('api_calls').insert({
       endpoint: ENDPOINT,

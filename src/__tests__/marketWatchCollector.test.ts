@@ -24,6 +24,25 @@ describe('scheduled market source collection', () => {
     expect(result.coverage.find(source => source.id === 'krx')?.available).toBe(0);
     expect(result.warnings.some(warning => warning.includes('거래소 공시'))).toBe(true);
   });
+  it.each([['a Saturday', '2026-12-12T03:00:00Z'], ['a KRX holiday (Christmas, Friday)', '2026-12-25T03:00:00Z']])(
+    'treats an old but successful exchange feed on %s as no new disclosures, not a failure', async (_, at) => {
+      const closed = Date.parse(at);
+      const lastFriday = Date.parse('2026-12-11T09:40:00Z');
+      const result = await collectMarketWatch('market', closed, request(feed(lastFriday)));
+      expect(result.coverage.find(source => source.id === 'krx')?.available).toBe(1);
+      expect(result.warnings.some(warning => warning.includes('거래소 공시'))).toBe(false);
+    });
+  it('still fails a closed day when the exchange answers with an error or a future build date', async () => {
+    const saturday = Date.parse('2026-12-12T03:00:00Z');
+    const failing = vi.fn(async (input: RequestInfo | URL) => String(input).includes('kind.krx.co.kr') ? new Response('', { status: 500 }) : request(feed(saturday))(input));
+    expect((await collectMarketWatch('market', saturday, failing)).coverage.find(source => source.id === 'krx')?.available).toBe(0);
+    expect((await collectMarketWatch('market', saturday, request(feed(saturday + 3600000)))).coverage.find(source => source.id === 'krx')?.available).toBe(0);
+  });
+  it('keeps the 30-minute freshness rule on a trading day', async () => {
+    const monday = Date.parse('2026-12-14T04:00:00Z');
+    const result = await collectMarketWatch('market', monday, request(feed(Date.parse('2026-12-11T09:40:00Z'))));
+    expect(result.coverage.find(source => source.id === 'krx')?.available).toBe(0);
+  });
   it('requires a fresh channel build date instead of borrowing one from an item', async () => {
     const exchange = feed().replace(/<lastBuildDate>[^<]+<\/lastBuildDate>/, '')
       .replace('</channel>', `<item><lastBuildDate>${new Date(now).toUTCString()}</lastBuildDate></item></channel>`);

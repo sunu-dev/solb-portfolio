@@ -1,5 +1,6 @@
 import { getServiceClient } from '@/lib/supabaseServer';
 import { withDeadline } from '@/lib/withDeadline';
+import { telemetryWritesEnabled } from '@/lib/telemetryWrites';
 
 
 /**
@@ -10,6 +11,8 @@ export async function logServerApi(
   action: string,
   metadata?: Record<string, unknown>,
 ) {
+  // 운영 배포에서만 기록 — 로컬·프리뷰 실행이 운영 지표를 오염시키지 않게 (telemetryWrites.ts).
+  if (!telemetryWritesEnabled()) return;
   const supabase = getServiceClient();
   if (!supabase) return;
   try {

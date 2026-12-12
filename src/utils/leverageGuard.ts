@@ -67,6 +67,11 @@ const LEVERAGE_DENY_SYMBOLS = new Set<string>([
   ...KR_LEVERAGE_ETF_2026.map(c => `${c}.KS`),
 ]);
 
+/** 국내 상장 코드 — 6자리(신형 알파뉴메릭 0193W0 포함), 거래소 접미사는 있어도 없어도 된다. */
+const KOREAN_LISTING_CODE = /^\d[0-9A-Z]{5}(?:\.K[SQ])?$/;
+/** 국내 단일종목 레버리지·인버스의 이름 표지 (금융당국 상품명 기준, 2026-05-27 상장분). */
+const KR_SINGLE_STOCK_NAME = /단일종목/;
+
 /** 한국 ETN 종목코드 패턴 — 5xxxxx 6자리 (520xxx 시리즈 포함) */
 const KOREAN_ETN_CODE = /^5\d{5}\.K[SQ]$/;
 
@@ -207,6 +212,16 @@ export function detectLeverageProfile(symbol: string, description?: string): Lev
   if (!isLeverage) return NO_LEVERAGE;
 
   const isInverse = INVERSE_SIGNAL.test(text);
+  // 국내 상장 ETF(ETN은 위 2)에서 처리): 개별 종목을 따르는 상품은 이름에 '단일종목'이 들어가고
+  // 위 deny-list로도 막힌다. 그 밖의 'KODEX 레버리지'·'KODEX 인버스'·'200선물인버스2X'·'코스닥150레버리지'·
+  // '미국달러선물인버스' 등은 모두 지수·선물을 따른다. 이름에 '지수'라는 말이 없어 단일종목으로 분류되던
+  // 결함(2026-12-12) — TQQQ와 같은 지수 레버리지·인버스로 본다.
+  if (KOREAN_LISTING_CODE.test(sym) && !KR_SINGLE_STOCK_NAME.test(text)) {
+    const stated = parseMultiple(text);
+    // 국내 레버리지 ETF는 2배, 배수 표기 없는 인버스는 -1배다(KODEX 인버스). '인버스2X'는 -2배.
+    const multiple = stated !== null ? (isInverse ? -Math.abs(stated) : stated) : isInverse ? -1 : 2;
+    return { isLeverage: true, isSingle: false, isInverse, multiple };
+  }
   const isSingle = !INDEX_UNDERLYING.test(text); // 지수 기초자산이 아니면 개별주(single) 기본 — 보수적
   return { isLeverage: true, isSingle, isInverse, multiple: parseMultiple(text) };
 }

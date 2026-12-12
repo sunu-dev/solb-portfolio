@@ -13,6 +13,8 @@ let POST: (request: NextRequest) => Promise<Response>;
 beforeAll(async () => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.invalid');
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-only');
+  // api_calls accounting is written only on the production deployment (telemetryWrites.ts).
+  vi.stubEnv('VERCEL_ENV', 'production');
   ({ POST } = await import('@/app/api/tour-event/route'));
 });
 afterAll(() => vi.unstubAllEnvs());

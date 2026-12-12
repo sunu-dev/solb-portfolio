@@ -2,11 +2,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import { readLatestIntraday } from '@/lib/intradaySource';
 import { logServerApi } from '@/lib/serverLogger';
 import { getYahooSymbolCandidates } from '@/utils/stockCurrency';
+import { parseCandleSymbol } from '@/utils/quoteSymbol';
 
+const NO_STORE = { 'Cache-Control': 'no-store' };
+/** 1년 일봉은 하루에 한 번 바뀐다. 값이 있을 때만 CDN에 5분 두고 10분까지 지난 값을 주며 뒤에서 새로 받는다. */
+const DAILY_CACHE = { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' };
+
+// 레이트리밋 래퍼(defineRoute)는 쓰지 않는다: 요청마다 api_calls 읽기·쓰기가 붙는다. 형식 검사와 CDN 캐시로 막는다.
 export async function GET(req: NextRequest) {
-  const symbol = req.nextUrl.searchParams.get('symbol');
+  const raw = req.nextUrl.searchParams.get('symbol');
+  if (!raw) {
+    return NextResponse.json({ error: 'symbol required' }, { status: 400, headers: NO_STORE });
+  }
+  const symbol = parseCandleSymbol(raw);
   if (!symbol) {
-    return NextResponse.json({ error: 'symbol required' }, { status: 400 });
+    return NextResponse.json({ error: 'invalid symbol' }, { status: 400, headers: NO_STORE });
   }
 
   const intraday = req.nextUrl.searchParams.get('range') === '1d';
@@ -16,7 +26,7 @@ export async function GET(req: NextRequest) {
       logServerApi('api_candle', { symbol, resolved_symbol: result.resolvedSymbol, points: result.data.t.length, interval: '5m' });
       return NextResponse.json(result.data, { headers: { 'Cache-Control': 'public, max-age=30, s-maxage=30' } });
     }
-    return result.status === 'none' ? NextResponse.json({ s: 'no_data' }) : NextResponse.json({ s: 'error' }, { status: 500 });
+    return result.status === 'none' ? NextResponse.json({ s: 'no_data' }, { headers: NO_STORE }) : NextResponse.json({ s: 'error' }, { status: 500, headers: NO_STORE });
   }
   let fetchFailed = false;
 
@@ -63,7 +73,9 @@ export async function GET(req: NextRequest) {
         resolved_symbol: yahooSymbol,
         points: t.length,
       });
-      return NextResponse.json(t.length ? { s: 'ok', t, o, h, l, c, v } : { s: 'no_data' });
+      return t.length
+        ? NextResponse.json({ s: 'ok', t, o, h, l, c, v }, { headers: DAILY_CACHE })
+        : NextResponse.json({ s: 'no_data' }, { headers: NO_STORE });
     } catch (e) {
       fetchFailed = true;
       console.error('Candle fetch error:', e);
@@ -71,6 +83,6 @@ export async function GET(req: NextRequest) {
   }
 
   return fetchFailed
-    ? NextResponse.json({ s: 'error' }, { status: 500 })
-    : NextResponse.json({ s: 'no_data' });
+    ? NextResponse.json({ s: 'error' }, { status: 500, headers: NO_STORE })
+    : NextResponse.json({ s: 'no_data' }, { headers: NO_STORE });
 }

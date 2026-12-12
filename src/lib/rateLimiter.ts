@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthClient, getServiceClient } from '@/lib/supabaseServer';
 import { withDeadline } from '@/lib/withDeadline';
 import { withAbortDeadline } from '@/lib/withAbortDeadline';
+import { telemetryWritesEnabled } from '@/lib/telemetryWrites';
 
 const METERING_DEADLINE_MS = 1000;
 // Admission is reserved before asynchronous I/O. During a DB outage this remains
@@ -164,6 +165,8 @@ export async function recordApiCall(params: {
   latencyMs: number;
   errorCode?: string;
 }) {
+  // 운영 배포에서만 기록 — 로컬·프리뷰 실행이 운영 지표를 오염시키지 않게 (telemetryWrites.ts).
+  if (!telemetryWritesEnabled()) return;
   const supabase = getServiceClient();
   if (!supabase) return;
   try {

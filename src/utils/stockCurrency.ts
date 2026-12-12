@@ -13,15 +13,18 @@ export function isKoreanStockSymbol(symbol: string): boolean {
     || KOREAN_STOCK_CODE.test(normalized);
 }
 
+/** BRK.B·BF.B — 미국 클래스 주식(한 글자 클래스). .KS/.KQ 같은 거래소 접미사와 구분된다. */
+const US_CLASS_SHARE_DOT = /^([A-Z]{1,5})\.([A-Z])$/;
+
 /**
  * 거래소 접미사가 유실된 6자리 한국 종목은 KOSPI 뒤 KOSDAQ 순으로 조회한다.
- * 접미사가 이미 있거나 미국 종목이면 정규화한 원래 심볼만 반환한다.
+ * 미국 클래스 주식은 Yahoo 표기(BRK-B)로 바꾼다. 과거 기록·직접 입력의 BRK.B도 같은 시세를 찾는다.
+ * 그 밖의 심볼은 정규화한 원래 심볼만 반환한다.
  */
 export function getYahooSymbolCandidates(symbol: string): string[] {
   const normalized = symbol.trim().toUpperCase();
-  return /^\d{6}$/.test(normalized)
-    ? [`${normalized}.KS`, `${normalized}.KQ`]
-    : [normalized];
+  if (/^\d{6}$/.test(normalized)) return [`${normalized}.KS`, `${normalized}.KQ`];
+  return [normalized.replace(US_CLASS_SHARE_DOT, '$1-$2')];
 }
 
 /**

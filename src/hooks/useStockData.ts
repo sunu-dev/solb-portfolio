@@ -41,6 +41,8 @@ export interface StockSearchResult {
   listedAt?: string | null;
   /** 서버 권위 단일종목 레버리지 플래그 (api/search) — 클라이언트는 로컬 재계산과 OR 합집합 */
   isLeverage?: boolean;
+  /** 공식 종목 마스터의 상장상품 구분 (검색 칩 'ETF') */
+  isEtp?: boolean;
 }
 export async function searchStocks(query: string, signal?: AbortSignal): Promise<StockSearchResult[]> {
   const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {

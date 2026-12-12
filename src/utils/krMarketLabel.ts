@@ -29,6 +29,14 @@ export function nextKrOpen(now: Date): number | null {
   return null;
 }
 
+/** 한국 날짜 기준으로 KRX가 하루 종일 쉬는 날(주말·국장 휴장일)인지. 휴장일 자료가 없는 해는 주말만 쉬는 날로 본다. */
+export function isKrxClosedDay(now: Date): boolean {
+  const kst = new Date(now.getTime() + KST_OFFSET_MS);
+  if ([0, 6].includes(kst.getUTCDay())) return true;
+  const date = kst.toISOString().slice(0, 10);
+  return MARKET_HOLIDAYS.some(h => h.date === date && h.market !== 'US');
+}
+
 /**
  * KRX 정규장 기준. NXT·시간외 거래 상태와 구분한다.
  * `text`는 지금 상태, `next`는 실제로 다음에 일어날 일(이미 지난 시각을 '다음 일정'으로 보여주지 않는다).

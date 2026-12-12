@@ -45,6 +45,14 @@ describe('getYahooSymbolCandidates', () => {
     expect(getYahooSymbolCandidates('247540.kq')).toEqual(['247540.KQ']);
     expect(getYahooSymbolCandidates(' aapl ')).toEqual(['AAPL']);
   });
+
+  it('미국 클래스 주식의 점 표기는 Yahoo 표기로 바꾸고 거래소 접미사는 건드리지 않는다', () => {
+    expect(getYahooSymbolCandidates('BRK.B')).toEqual(['BRK-B']);
+    expect(getYahooSymbolCandidates('bf.b')).toEqual(['BF-B']);
+    expect(getYahooSymbolCandidates('BRK-B')).toEqual(['BRK-B']);
+    expect(getYahooSymbolCandidates('0193W0.KS')).toEqual(['0193W0.KS']);
+    expect(getYahooSymbolCandidates('USDKRW=X')).toEqual(['USDKRW=X']);
+  });
 });
 
 describe('getStockIdentityKey', () => {

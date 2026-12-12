@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { presentWatchEvent, publicWatchEvent, PUBLIC_WATCH_HISTORY, type WatchEvent } from '@/lib/marketWatch';
+import { marketWatchCacheControl, presentWatchEvent, publicWatchEvent, PUBLIC_WATCH_HISTORY, type WatchEvent } from '@/lib/marketWatch';
 
 const revision = (i: number, title = `소식 ${i}`) => ({ at: `2026-12-0${(i % 8) + 1}T00:00:00Z`, asOf: `2026-12-08T0${i % 10}:00:00Z`, title, summary: `요약 ${i}`, status: 'reported' as const });
 const event = (history: WatchEvent['history']): WatchEvent => ({
@@ -26,5 +26,16 @@ describe('market watch payload sent to browsers', () => {
     const sent = publicWatchEvent(event(history));
     const { fingerprint: _f, ...full } = presentWatchEvent(event(history));
     expect(presentWatchEvent({ ...sent, fingerprint: '' } as WatchEvent)).toEqual({ ...full, fingerprint: '' });
+  });
+});
+
+describe('market watch CDN cache', () => {
+  const run = { scope: 'us', at: '2026-12-08T09:00:00Z' } as never;
+  it('caches a feed with data for 5 minutes and serves it stale while revalidating', () => {
+    expect(marketWatchCacheControl({ runs: [run], events: [event([])] })).toBe('public, s-maxage=300, stale-while-revalidate=600');
+  });
+  it('never caches an empty feed at the edge', () => {
+    expect(marketWatchCacheControl({ runs: [], events: [event([])] })).toBe('no-store');
+    expect(marketWatchCacheControl({ runs: [run], events: [] })).toBe('no-store');
   });
 });

@@ -5,6 +5,7 @@ import { createStockSearchIndex, searchStockIndex } from '@/lib/stockSearchIndex
 import { buildYahooQuote, isMacroQuoteSymbol, withIntradayPreviousClose } from '@/utils/yahooQuote';
 import { KOREAN_UNIVERSE_DEDUPED } from '@/config/koreanUniverse';
 import { getYahooSymbolCandidates } from '@/utils/stockCurrency';
+import { parseKrQuoteSymbol } from '@/utils/quoteSymbol';
 
 // ==========================================
 // 검색 카탈로그 — 9인 패널 P0 (2026-05-29): 검색 커버리지 30 → 110+종
@@ -87,21 +88,32 @@ const KR_NAME_BY_SYMBOL: Record<string, string> = Object.fromEntries(
   KR_CATALOG.map(s => [s.symbol, s.name]),
 );
 
-export async function GET(req: NextRequest) {
-  const symbol = req.nextUrl.searchParams.get('symbol');
+const NO_STORE = { 'Cache-Control': 'no-store' };
+/** 종목 상세가 정규장 중 30초마다 다시 묻는다. 같은 종목을 보는 방문자끼리 CDN에서 20초 동안 나눠 쓰고,
+ * 40초까지는 지난 값을 주면서 뒤에서 새로 받는다. 값이 있을 때만 캐시하고 오류·빈 응답은 no-store. */
+const QUOTE_CACHE = { 'Cache-Control': 'public, s-maxage=20, stale-while-revalidate=40' };
 
+// 레이트리밋 래퍼(defineRoute)는 쓰지 않는다: 요청마다 api_calls 개수 읽기와 기록 쓰기가 붙어
+// CDN이 막아 주는 시세 조회에 DB IO를 더한다. 대신 형식 검사와 CDN 캐시로 외부 호출을 줄인다.
+export async function GET(req: NextRequest) {
+  const raw = req.nextUrl.searchParams.get('symbol');
+  if (!raw) {
+    return NextResponse.json({ error: 'symbol parameter required' }, { status: 400, headers: NO_STORE });
+  }
+  const symbol = parseKrQuoteSymbol(raw);
   if (!symbol) {
-    return NextResponse.json({ error: 'symbol parameter required' }, { status: 400 });
+    return NextResponse.json({ error: 'invalid symbol' }, { status: 400, headers: NO_STORE });
   }
 
   let fetchFailed = false;
   for (const yahooSymbol of getYahooSymbolCandidates(symbol)) {
     try {
-      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${yahooSymbol}?range=5d&interval=1d`;
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=5d&interval=1d`;
       const resp = await fetch(url, {
         headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
         signal: AbortSignal.timeout(8000),
       });
+      if (!resp.ok) { fetchFailed = true; continue; }
       const data = await resp.json();
       const result = data?.chart?.result?.[0];
       if (!result) continue;
@@ -124,15 +136,15 @@ export async function GET(req: NextRequest) {
         ...quote,
         currency: meta.currency,
         exchange: meta.exchangeName,
-      });
+      }, { headers: QUOTE_CACHE });
     } catch {
       fetchFailed = true;
     }
   }
 
   return fetchFailed
-    ? NextResponse.json({ error: 'Failed to fetch' }, { status: 500 })
-    : NextResponse.json({ error: 'No data found' }, { status: 404 });
+    ? NextResponse.json({ error: 'Failed to fetch' }, { status: 500, headers: NO_STORE })
+    : NextResponse.json({ error: 'No data found' }, { status: 404, headers: NO_STORE });
 }
 
 // Search Korean stocks
