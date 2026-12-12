@@ -28,7 +28,7 @@ const COMPANY_EVIDENCE: Record<string, CompanyEvidence> = {
   AAPL: {
     name: '애플',
     business: '아이폰 등 기기와 서비스를 판매하며, 외화로 발생하는 매출·비용과 소비 여건을 사업 위험으로 설명해요.',
-    source: { label: '애플 2025 사업보고서 · 사업·위험 요인', url: 'https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm', period: '2025 회계연도', reviewedAt: '2026-10-04' },
+    source: { label: '애플 2026 사업보고서 · 사업·위험 요인', url: 'https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm', period: '2026 회계연도', reviewedAt: '2026-12-12' },
     paths: {
       rates: { path: '금리·경기 전망 → 소비자의 구매 여력 → 기기 교체 수요', condition: '신제품 출시와 지역별 수요가 함께 작용해요. 금리 결정만으로 아이폰 판매를 예측할 수는 없어요.', watch: '다음 실적에서 아이폰 매출과 지역별 매출, 회사의 수요 설명을 함께 확인해요.' },
       inflation: { path: '생활비 변화 → 기기를 살 여력 → 아이폰 등 제품 수요', condition: '미국 소비자물가는 애플의 부품 원가 지표가 아니에요. 제품 구성·가격·해외 수요도 함께 봐야 해요.', watch: '다음 실적에서 제품 매출과 매출총이익률, 수요에 관한 회사 설명을 확인해요.' },
@@ -39,7 +39,7 @@ const COMPANY_EVIDENCE: Record<string, CompanyEvidence> = {
   TSLA: {
     name: '테슬라',
     business: '전기차와 에너지 제품을 판매하며, 금리가 고객의 자동차 할부·리스 부담에 영향을 준다고 설명해요.',
-    source: { label: '테슬라 2025 사업보고서 · 경영진 설명', url: 'https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm', period: '2025 회계연도', reviewedAt: '2026-10-04' },
+    source: { label: '테슬라 2025 사업보고서 · 경영진 설명', url: 'https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm', period: '2025 회계연도', reviewedAt: '2026-12-12' },
     paths: {
       rates: { path: '금리 전망 → 자동차 할부·리스 부담 → 구매 수요와 판매 조건', condition: '실제 대출금리와 할인 정책, 신차 경쟁이 함께 작용해요. 금리 인하가 판매 증가를 보장하지는 않아요.', watch: '다음 실적에서 차량 인도량, 판매 가격·할인 설명, 자동차 부문의 이익률을 함께 봐요.' },
       inflation: { path: '생활비·금리 부담 → 자동차 구매 여력 → 판매량과 할인 정책', condition: '소비자물가를 배터리 원가로 읽으면 안 돼요. 판매 가격과 비용이 각각 어떻게 바뀌었는지 확인해야 해요.', watch: '차량 인도량과 자동차 매출, 할인 정책이 이익률에 미친 설명을 확인해요.' },
@@ -49,7 +49,7 @@ const COMPANY_EVIDENCE: Record<string, CompanyEvidence> = {
   MSFT: {
     name: '마이크로소프트',
     business: '클라우드 서비스를 판매하고 데이터센터·AI 기반 시설에 투자한다고 설명해요.',
-    source: { label: '마이크로소프트 2025 연차보고서 · 사업·설비 투자', url: 'https://www.microsoft.com/investor/reports/ar25/index.html', period: '2025 회계연도', reviewedAt: '2026-10-04' },
+    source: { label: '마이크로소프트 2026 사업보고서 · 사업·설비 투자', url: 'https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm', period: '2026 회계연도', reviewedAt: '2026-12-12' },
     paths: {
       rates: { path: '금리·경기 전망 → 기업 고객의 투자 판단 → 클라우드 수요를 확인할 필요', condition: '금리만으로 클라우드 수요를 정할 수는 없어요. AI 도입과 설비 공급, 기업의 예산도 함께 작용해요.', watch: '다음 실적에서 Azure 성장과 데이터센터 투자, 클라우드 이익률을 함께 확인해요.' },
       earnings: { path: '클라우드 매출과 설비 투자 → 운영 비용·이익 → 투자 회수 속도', condition: '설비 투자 지출과 손익에 반영되는 비용은 시점이 달라요. 매출 성장만으로 투자 성과를 확정하지 않아요.', watch: 'Azure 성장, 클라우드 이익률, 설비 투자와 현금흐름을 나란히 확인해요.' },
@@ -58,7 +58,7 @@ const COMPANY_EVIDENCE: Record<string, CompanyEvidence> = {
   NVDA: {
     name: '엔비디아',
     business: 'AI 데이터센터용 제품을 공급하며, 고객의 자금·전력·부지 확보가 데이터센터 구축에 필요하다고 설명해요.',
-    source: { label: '엔비디아 2027 회계연도 2분기 보고서 · 데이터센터 투자 조건', url: 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000075/nvda-20260726.htm', period: '2026.7.26 마감 분기', reviewedAt: '2026-10-04' },
+    source: { label: '엔비디아 2027 회계연도 3분기 보고서 · 데이터센터 투자 조건', url: 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000101/nvda-20261025.htm', period: '2026.10.25 마감 분기', reviewedAt: '2026-12-12' },
     paths: {
       rates: { path: '금융 여건 → 고객의 데이터센터 자금 조달 → 설비 구축과 제품 수요', condition: '금리가 내려도 전력·부지·공급 제약으로 구축이 늦어질 수 있어요. 고객별 자금 사정도 달라요.', watch: '다음 실적에서 데이터센터 매출과 고객의 구축 여건, 공급·수요 전망을 확인해요.' },
       earnings: { path: '데이터센터 제품 수요·공급 → 매출과 제품 구성 → 매출총이익', condition: '수요가 있어도 공급, 고객 설비 준비, 수출 규제에 따라 실적 반영 시점이 달라질 수 있어요.', watch: '데이터센터 매출, 매출총이익률, 공급 약정과 다음 분기 전망을 함께 확인해요.' },
@@ -67,18 +67,18 @@ const COMPANY_EVIDENCE: Record<string, CompanyEvidence> = {
   'KR:005930': {
     name: '삼성전자',
     business: '스마트폰과 가전제품을 만들고, 데이터를 저장하는 메모리 반도체도 공급해요. 실적을 볼 때는 메모리 가격과 스마트폰·가전 판매를 나눠 봐요.',
-    source: { label: '삼성전자 2025년 4분기·연간 실적 발표', url: 'https://news.samsung.com/global/samsung-electronics-announces-fourth-quarter-and-fy-2025-results', period: '2025년 4분기·연간', reviewedAt: '2026-10-04' },
+    source: { label: '삼성전자 2026년 3분기 실적 발표', url: 'https://news.samsung.com/global/samsung-electronics-announces-third-quarter-2026-results', period: '2026년 3분기', reviewedAt: '2026-12-12' },
     comparison: {
       title: '메모리 칩과 스마트폰·가전을 만들어요',
       rows: [
-        { label: '메모리 반도체', body: '칩을 얼마에 팔았는지, 얼마나 출하했는지 봐요.' },
+        { label: '메모리 반도체', body: '칩을 얼마에 팔았는지, AI 서버용 제품을 얼마나 팔았는지 봐요.' },
         { label: '스마트폰·가전', body: '제품이 몇 대 팔렸는지, 그중 고가 제품이 얼마나 되는지 봐요.' },
       ],
       peer: 'SNDK',
       peerReason: '샌디스크도 데이터를 보관하는 SSD를 만들어요. 두 회사의 저장장치 사업을 나란히 볼 수 있어요.',
     },
     paths: {
-      inflation: { path: '소비 여건 → 스마트폰·가전 수요를 점검 → 반도체 부문과 구분해 실적 확인', condition: '미국 소비자물가는 메모리 가격 지표가 아니에요. 이 발표만으로 삼성전자 전체 이익의 방향을 정할 수 없어요.', watch: '다음 회사 발표에서 메모리 수요·가격 설명과 스마트폰·가전 수요를 나눠 확인해요.' },
+      inflation: { path: '소비 여건 → 스마트폰·가전 수요를 점검 → 반도체 부문과 구분해 실적 확인', condition: '미국 소비자물가는 메모리 가격 지표가 아니에요. 이 발표만으로 삼성전자 전체 이익의 방향을 정할 수 없어요.', watch: '다음 회사 발표에서 메모리 수요·가격 설명과 스마트폰·가전의 수요·원가 부담을 나눠 확인해요.' },
       earnings: { path: '메모리 가격·판매 구성과 기기 수요 → 부문별 매출·이익 → 전체 실적', condition: '반도체와 스마트폰의 실적 흐름이 다를 수 있어요. 한 부문의 개선을 회사 전체에 그대로 적용하지 않아요.', watch: '반도체와 스마트폰·가전의 매출·이익을 나눠 보고, 회사가 설명하는 수요 조건을 확인해요.' },
     },
   },

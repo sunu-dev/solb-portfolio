@@ -74,11 +74,11 @@ describe('company-first reading', () => {
     expect(overview.replace(/<[^>]+>/g, '')).not.toContain(intro);
     expect(overview).toContain('메모리 칩과 스마트폰·가전을 만들어요');
     const primary = overview.match(/<a[^>]+data-company-primary-source[^>]*>[\s\S]*?<\/a>/)?.[0];
-    expect(primary).toContain('samsung-electronics-announces-fourth-quarter-and-fy-2025-results');
-    expect(primary).toContain('삼성전자 2025년 4분기·연간 실적 발표');
-    expect(overview.match(/samsung-electronics-announces-fourth-quarter-and-fy-2025-results/g)).toHaveLength(1);
+    expect(primary).toContain('samsung-electronics-announces-third-quarter-2026-results');
+    expect(primary).toContain('삼성전자 2026년 3분기 실적 발표');
+    expect(overview.match(/samsung-electronics-announces-third-quarter-2026-results/g)).toHaveLength(1);
     const comparison = overview.match(/<dl[^>]+data-business-comparison[^>]*>[\s\S]*?<\/dl>/)?.[0];
-    expect(comparison).toContain('출하');
+    expect(comparison).toContain('AI 서버용 제품');
     expect(comparison).toContain('고가 제품');
     const peer = overview.match(/<p[^>]+data-company-peer-comparison[^>]*>[\s\S]*?<\/p>/)?.[0];
     expect(peer).toContain('href="/read/SNDK"');
@@ -116,7 +116,7 @@ describe('company-first reading', () => {
   it('shows verified revenue without opening an industry or business disclosure', () => {
     const html = renderToStaticMarkup(<StockCompanyOverview symbol="MSFT" name="마이크로소프트" />);
     expect(html.indexOf('Azure 등 클라우드 사용료')).toBeLessThan(html.indexOf('<details'));
-    expect(html).toContain('2025 연차보고서');
+    expect(html).toContain('2026 사업보고서');
   });
   it('does not turn a summary-only company into a fabricated revenue breakdown', () => {
     const html = renderToStaticMarkup(<StockCompanyOverview symbol="TSLA" name="테슬라" />);

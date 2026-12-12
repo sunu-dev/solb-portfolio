@@ -18,7 +18,7 @@ export interface CompanyStory {
   sources: StorySource[];
 }
 const checkedAt = '2026-10-11';
-const source = (label: string, url: string): StorySource => ({ label, url, reviewedAt: checkedAt });
+const source = (label: string, url: string, reviewedAt = checkedAt): StorySource => ({ label, url, reviewedAt });
 
 /** Reviewed business explanations. No company facts are inferred from an industry label. */
 export const COMPANY_STORIES: Record<string, CompanyStory> = {
@@ -111,7 +111,7 @@ export const COMPANY_STORIES: Record<string, CompanyStory> = {
       { id: 'spending', question: '데이터센터에 돈을 많이 쓰면 좋은 건가요?', answer: '앞으로 서비스를 제공할 능력을 늘리는 투자예요. 주비에서는 실제 고객 수요가 따라오는지와 투자 이후의 현금흐름·이익률을 함께 살펴봐요. 지출 시점과 비용이 실적에 반영되는 시점도 달라요.' },
     ],
     watch: '주비의 점검 관점이에요. 클라우드 성장, 업무용 소프트웨어 구독, 데이터센터 투자와 현금흐름을 함께 확인해요.',
-    sources: [source('마이크로소프트 · 2025 연차보고서 (사업·매출·투자)', 'https://www.microsoft.com/investor/reports/ar25/index.html')],
+    sources: [source('마이크로소프트 · 2026 사업보고서 (사업·매출·투자)', 'https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm', '2026-12-12')],
   },
   ORCL: {
     name: '오라클',
