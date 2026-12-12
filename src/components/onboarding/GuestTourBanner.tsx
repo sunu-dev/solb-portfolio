@@ -22,13 +22,15 @@ const DISMISS_KEY = 'solb_guest_banner_dismissed';
 
 const bannerStyle: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 10,
-  padding: '8px 12px', borderRadius: 12, marginBottom: 16,
+  // Buttons inside carry the 44px hit area, so the banner itself needs almost no vertical padding (2026-12-12).
+  padding: '2px 2px 2px 12px', borderRadius: 12, marginBottom: 16,
   background: 'var(--bg-subtle)', border: '1px solid var(--border-light)',
 };
 
 const closeBtnStyle: React.CSSProperties = {
   display: 'flex', alignItems: 'center', justifyContent: 'center',
-  background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)', padding: 8, flexShrink: 0, lineHeight: 1,
+  width: 44, height: 44, borderRadius: 10,
+  background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)', padding: 0, flexShrink: 0, lineHeight: 1,
 };
 
 export default function GuestTourBanner() {
@@ -82,7 +84,7 @@ export default function GuestTourBanner() {
           <button
             onClick={() => { logTourEvent('demo_to_login', { from: 'demo-banner' }); window.dispatchEvent(new CustomEvent('open-login')); }}
             className="reading-copy"
-            style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+            style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
           >
             로그인하면 내 종목으로 시작 →
           </button>
@@ -99,7 +101,7 @@ export default function GuestTourBanner() {
       <Compass size={18} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
       <button
         onClick={startDemo}
-        style={{ flex: 1, textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+        style={{ flex: 1, display: 'flex', alignItems: 'center', minHeight: 44, textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
       >
         <span className="reading-copy" style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>샘플로 주비 둘러보기 →</span>
       </button>

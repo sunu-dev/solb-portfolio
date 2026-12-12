@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState, type ComponentProps } from 'react';
-import { X } from 'lucide-react';
+import OverlayCloseButton from '@/components/ui/OverlayCloseButton';
+import overlay from '@/components/ui/OverlayHeader.module.css';
 import { isKoreanStockSymbol } from '@/utils/stockCurrency';
 import { parseConversationContext } from '@/lib/joobiConversation';
 import { peekPendingQuestion } from '@/lib/joobiPendingQuestion';
@@ -33,10 +34,8 @@ export default function DeferredJoobiChat(props: Props) {
   }, [ChatView]);
 
   if (ChatView && entry) return <ChatView {...props} initialContext={parseConversationContext(entry) ?? undefined} />;
-  return <div className={styles.loadingHeader}>
-    <p role="status">{failed ? '질문창을 불러오지 못했어요. 잠시 후 다시 열어주세요.' : !entry ? '최근 대화를 불러오고 있어요.' : '질문 입력창을 열고 있어요.'}</p>
-    <button type="button" aria-label={props.embedded ? '주비 질문창 닫기' : '질문 접기'} onClick={props.onClose}>
-      <X size={21} aria-hidden="true" />
-    </button>
+  return <div className={`${overlay.header} ${styles.loadingHeader}`}>
+    <p role="status" className={overlay.titleBlock}>{failed ? '질문창을 불러오지 못했어요. 잠시 후 다시 열어주세요.' : !entry ? '최근 대화를 불러오고 있어요.' : '질문 입력창을 열고 있어요.'}</p>
+    <OverlayCloseButton label={props.embedded ? '주비 질문창 닫기' : '질문 접기'} onClick={props.onClose} />
   </div>;
 }

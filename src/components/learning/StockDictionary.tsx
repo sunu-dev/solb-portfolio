@@ -1,10 +1,12 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Bookmark, Check, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Bookmark, Check, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus, Search } from 'lucide-react';
 import { financialTerm, FINANCIAL_TERMS } from '@/lib/financialTerms';
 import { buildDictionaryReview, dictionaryReviewEntries, DICTIONARY_LIMIT, type DictionaryEntry, type ReviewQuestion } from '@/lib/personalDictionary';
 import FinancialText from '@/components/common/FinancialText';
 import readingUI from '@/components/ui/ReadingUI.module.css';
+import OverlayCloseButton from '@/components/ui/OverlayCloseButton';
+import overlay from '@/components/ui/OverlayHeader.module.css';
 import { usePersonalDictionary } from './PersonalLearningProvider';
 import SaveTermButton from './SaveTermButton';
 import DictionaryReview from './DictionaryReview';
@@ -113,9 +115,10 @@ export default function StockDictionary({ initialTermId, titleId, onClose }: { i
         if (event.key === 'ArrowLeft' && activeIndex > 0) { event.preventDefault(); pick(list[activeIndex - 1].id); }
       }
     }}>
-    <header className={styles.header}>
-      <div className={styles.identity}><Bookmark size={23} strokeWidth={1.8} aria-hidden="true" /><div><h2 ref={heading} id={titleId} tabIndex={-1} data-dialog-initial-focus>내 주식사전</h2><p>뜻을 읽고, 움직여 보며 이해해요.</p></div></div>
-      <div className={styles.headerActions}><button type="button" className={styles.focusToggle} aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)}>{focusMode ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}{focusMode ? '목록 함께 보기' : '넓게 보기'}</button><button type="button" className={styles.close} aria-label="내 주식사전 닫기" onClick={onClose}><X size={22} aria-hidden="true" /></button></div>
+    <header className={`${overlay.header} ${styles.header}`}>
+      <div className={overlay.titleBlock}><h2 className={overlay.title} ref={heading} id={titleId} tabIndex={-1} data-dialog-initial-focus>내 주식사전</h2><p className={overlay.sub}>뜻을 읽고, 움직여 보며 이해해요.</p></div>
+      <div className={overlay.actions}><button type="button" className={styles.focusToggle} aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)}>{focusMode ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}{focusMode ? '목록 함께 보기' : '넓게 보기'}</button></div>
+      <OverlayCloseButton label="내 주식사전 닫기" onClick={onClose} />
     </header>
     {error && <div role="alert" className={styles.connectionNotice}><span>저장한 단어 확인 필요 · {error}</span><button type="button" className={theme.button} onClick={reload}>다시 불러오기</button></div>}
     {!ready && !error && <p className={styles.loading} role="status">저장한 단어를 확인하고 있어요. 기본 용어부터 읽을 수 있어요.</p>}

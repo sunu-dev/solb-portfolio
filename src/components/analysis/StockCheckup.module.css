@@ -14,5 +14,5 @@
 .sources summary { min-height:44px; padding:10px 0; font-size:13px; color:var(--text-secondary); }
 .sources p { margin:0 0 10px; color:var(--text-secondary); font-size:13px; line-height:1.8; }
 .sources a { display:block; width:fit-content; min-height:44px; padding:10px 0; color:var(--text-body); font-size:13px; text-underline-offset:3px; }
-@media(min-width:900px) { .facts {grid-template-columns:repeat(3,minmax(0,1fr));} .fact {padding:20px;} }
+@media(min-width:900px) { .facts {grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));} .fact {padding:20px;} }
 @media(max-width:480px) { .fact {padding:20px;} .value {font-size:24px;} }

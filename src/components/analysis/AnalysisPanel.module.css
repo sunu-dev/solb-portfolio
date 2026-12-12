@@ -9,23 +9,24 @@
   background: var(--surface);
   color: var(--text-primary);
 }
-.header {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 2px var(--detail-edge);
-  min-height: 50px;
-  border-bottom: 1px solid var(--border-light);
-}
-.identity { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-width: 0; padding: 20px var(--detail-edge) 10px; }
-.identity > div { min-width: 0; }
-.name { margin: 0; font-size: clamp(22px, 2.5vw, 33px); font-weight: 730; letter-spacing: -.045em; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
-.name:focus { outline: none; }
-.symbol { display: flex; align-items: baseline; flex-wrap: wrap; margin: 6px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+/* Header (2026-12-12): the shared overlay header (ui/OverlayHeader.module.css) with a back arrow, the stock name as
+   the title and the market/ticker line. Scrolling down swaps that line for the current price on one line
+   ("{종목명} {현재가}"); scrolling up brings it back. Both states keep the same height so the reading position
+   never jumps. The arrow's icon and the watch button line up with the body's content edge. */
+.panel .header { padding-inline: calc(var(--detail-edge) - 11px) var(--detail-edge); border-bottom: 0; }
+.identity { min-width: 0; }
+.titleLine { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.name { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.headerPrice { display: none; flex-shrink: 0; color: var(--text-primary); font-size: 15px; font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.symbol { display: flex; align-items: baseline; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .symbol > span { margin-inline-start: 8px; padding-inline-start: 8px; border-inline-start: 1px solid var(--border-strong); }
-.controls { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
+.header[data-condensed='true'] .name { display: block; font-size: 17px; white-space: nowrap; text-overflow: ellipsis; }
+.header[data-condensed='true'] .headerPrice { display: inline; }
+.header[data-condensed='true'] .symbol { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .header[data-condensed='true'] .headerPrice, .header[data-condensed='false'] .symbol { animation: headerSwap 180ms ease-out; }
+}
+@keyframes headerSwap { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 .control {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-width: 44px; height: 44px; padding: 0 8px; border: 0; border-radius: 8px;
@@ -49,8 +50,13 @@
 .filing a > span { color: var(--text-secondary); font-size: 13px; }
 .filingJump { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--text-body); font-size: 14px; }
 @media (min-width: 900px) {
-  .overview:has(> .contextColumn > *) { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(240px, 1fr); gap: clamp(24px, 4vw, 56px); align-items: start; }
+  .body { --detail-column-gap: clamp(24px, 4vw, 56px); }
+  .overview:has(> .contextColumn > *) { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(240px, 1fr); gap: var(--detail-column-gap); align-items: start; padding-bottom: 0; border-bottom: 0; }
   .contextColumn:not(:empty) { padding-inline-start: clamp(18px, 2.5vw, 34px); border-inline-start: 1px solid var(--border-light); }
+  /* One content width: beside the company column, the price column and every section below end at the same
+     right edge (the price column's track, computed from the same grid ratio and gap). */
+  .overview:has(> .contextColumn > *) > .marketColumn { padding-bottom: 18px; border-bottom: 1px solid var(--border-light); }
+  .body:has(> .overview > .contextColumn > *) > :not(.overview) { max-width: calc((100% - var(--detail-column-gap)) * 1.85 / 2.85); }
 }
 .chartAvailability { margin: 16px 0; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
 .details, .assistantReading { min-width: 0; }
@@ -80,9 +86,6 @@
   .panel:global(.wide) { --detail-width: 1360px; --detail-gutter: 18px; }
 }
 @media (max-width: 768px) {
-  .header { gap: 8px; }
-  .controls { gap: 0; }
-  .identity { padding-block: 12px 4px; }
   .body { padding-block: 17px 40px; }
   .body :global(.detail-chart-col) { padding: 8px 0 12px; }
 }
@@ -91,6 +94,5 @@
 }
 @media (max-width: 359px) {
   .panel { --detail-gutter: 14px; }
-  .header { gap: 2px; }
-  .identity { gap: 6px; }
+  .panel .header { gap: 4px; }
 }

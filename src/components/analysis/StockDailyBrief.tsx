@@ -35,7 +35,7 @@ export function StockDailyBriefContent({ brief, quoteAt }: { brief: DailyBrief; 
       {rows.map(q => <div key={q.symbol}>
         <dt>{q.label}</dt>
         <dd data-direction={q.change > 0 ? 'up' : q.change < 0 ? 'down' : 'flat'}>
-          {q.change > 0 ? '+' : ''}{q.change.toFixed(2)}%
+          {q.change > 0 ? '+' : q.change < 0 ? '−' : ''}{Math.abs(q.change).toFixed(2)}%
         </dd>
       </div>)}
     </dl>

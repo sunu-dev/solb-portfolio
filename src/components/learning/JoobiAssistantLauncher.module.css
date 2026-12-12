@@ -46,7 +46,6 @@
   :global(body:has(input:focus,textarea:focus,select:focus)) .dock { display:none; }
 }
 
-.loadingHeader { display:flex; align-self:flex-start; align-items:center; justify-content:space-between; gap:12px; width:100%; padding:8px 12px 8px 16px; box-sizing:border-box; color:var(--text-body); }
-.loadingHeader p { margin:0; font-size:14px; line-height:1.6; }
-.loadingHeader button { display:grid; place-items:center; flex:0 0 44px; height:44px; padding:0; background:transparent; border:0; border-radius:8px; color:var(--text-primary); cursor:pointer; }
-.loadingHeader button:focus-visible { outline:2px solid currentColor; }
+/* Same bar as the chat header (ui/OverlayHeader.module.css) so nothing jumps when the chat finishes loading. */
+.loadingHeader { align-self:stretch; width:100%; }
+.loadingHeader p { margin:0; color:var(--text-body); font-size:14px; line-height:1.6; }

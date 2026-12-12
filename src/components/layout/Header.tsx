@@ -1,6 +1,5 @@
 'use client';
 
-import appUI from '../ui/AppUI.module.css';
 import styles from './Navigation.module.css';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -134,7 +133,7 @@ export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
         </div>
         {user ? <UserMenu user={user} onSignOut={onSignOut || (() => {})} /> : <>
           <button type="button" className={`${styles.action} ${styles.guestSettings}`} onClick={() => window.dispatchEvent(new CustomEvent('toggle-settings'))} aria-label="설정 열기"><Settings size={18} aria-hidden="true" /></button>
-          <button type="button" onClick={onLoginClick} className={`${appUI.textButton} ${styles.login}`}>로그인</button>
+          <button type="button" onClick={onLoginClick} className={styles.login}>로그인</button>
         </>}
       </div>
     </div>

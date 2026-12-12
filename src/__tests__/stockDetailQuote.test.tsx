@@ -34,6 +34,55 @@ describe('종목 상세 가격과 기준', () => {
     expect(detailSessionPrices(price, { c: 10, pc: 10, o: 10, h: 10, l: 10, t }, undefined, 'USD'))
       .toMatchObject({ previous: 10, open: undefined, high: undefined, low: undefined });
   });
+  it('fills the session open, high and low from the same-day Yahoo bar when the meta omits them, never from another day', () => {
+    // 005930.KS 2026-12-11: meta has high/low but no open; the 5d/1d response's last bar is that session.
+    const kst = 32400, closeTime = Date.parse('2026-12-11T06:30:12Z') / 1000;
+    const stamps = ['2026-12-10', '2026-12-11'].map(day => Date.parse(day + 'T00:00:00Z') / 1000);
+    const chart = (meta: Record<string, number>, bars = { open: [190000, 178300], high: [191700, 179300], low: [184100, 175900], close: [186900, 175900] }) => ({
+      meta: { regularMarketTime: closeTime, regularMarketPrice: 175900, previousClose: 186900, gmtoffset: kst, ...meta },
+      timestamp: stamps, indicators: { quote: [bars] },
+    });
+    const kr = buildYahooQuote(chart({ regularMarketDayHigh: 179300, regularMarketDayLow: 175900 }))!;
+    expect(kr).toMatchObject({ o: 178300, h: 179300, l: 175900, reportedSessionFields: ['o', 'h', 'l'] });
+    const quote = { ...kr, pc: kr.pc!, d: kr.d!, dp: kr.dp! };
+    const price = selectDetailPrice(quote, undefined, 'KRW');
+    expect(detailSessionPrices(price, quote, undefined, 'KRW')).toMatchObject({ previous: 186900, open: 178300, high: 179300, low: 175900 });
+    // Meta without high/low: the single daily bar supplies them.
+    expect(buildYahooQuote(chart({}))).toMatchObject({ o: 178300, h: 179300, l: 175900 });
+    // The last bar belongs to an earlier day: nothing is borrowed.
+    const stale = buildYahooQuote({ ...chart({}), timestamp: [stamps[0] - 86400, stamps[0]] })!;
+    expect(stale.reportedSessionFields).toEqual([]);
+    // Without the exchange offset the bar's day cannot be proven.
+    const noOffset = chart({ regularMarketDayHigh: 179300 }); delete (noOffset.meta as { gmtoffset?: number }).gmtoffset;
+    expect(buildYahooQuote(noOffset)!.reportedSessionFields).toEqual(['h']);
+    // A bar open outside the reported range is dropped.
+    expect(buildYahooQuote(chart({ regularMarketDayHigh: 177000, regularMarketDayLow: 175900 }))!.reportedSessionFields).toEqual(['h', 'l']);
+  });
+
+  it('lays out fewer than four session prices on one line without empty columns', () => {
+    const four = renderToStaticMarkup(<StockSessionMetrics prices={{ date: '2026-12-10', previous: 182400, open: 190000, high: 191700, low: 184100 }} currency="KRW" />);
+    expect(four).toContain('data-layout="columns"');
+    expect(four).toContain('aria-label="12월 10일 거래일 가격"');
+    const one = renderToStaticMarkup(<StockSessionMetrics prices={{ date: '2026-12-10', previous: 182400, open: undefined, high: undefined, low: undefined }} currency="KRW" />);
+    expect(one).toContain('data-layout="inline"');
+    expect(one.match(/<dt>/g)).toHaveLength(1);
+    expect(one).not.toContain('시가');
+  });
+
+  it('puts one time caption under the price and keeps the source and conversion in one collapsed disclosure', () => {
+    const stamp = Date.parse('2026-12-10T20:04:00Z') / 1000;
+    const html = quoteHtml({ c: 342.68, pc: 352.27, t: stamp });
+    expect(html).toContain('12월 10일 15:04</time> 기준 · 미국 동부시간');
+    expect(html).not.toContain('2026년');
+    expect(html.match(/<details/g)).toHaveLength(1);
+    expect(html).toMatch(/<details[^>]*><summary[^>]*>시세 정보<\/summary>/);
+    expect(html).toContain('<dt>시세 출처</dt>');
+    expect(html).toContain('<dt>원화로 보기</dt>');
+    const kr = quoteHtml({ c: 186900, pc: 182400, t: Date.parse('2026-12-10T06:30:00Z') / 1000 }, 'KRW');
+    expect(kr).toContain('12월 10일 15:30</time> 기준 · 한국시간');
+    expect(kr).toContain('<dt>달러로 보기</dt>');
+  });
+
   it('uses the quoted currency, previous close, and exchange-local time', () => {
     const stamp = Date.parse('2026-11-27T01:00:00Z') / 1000;
     const us = quoteHtml({ c: 112.5, pc: 100, t: stamp });

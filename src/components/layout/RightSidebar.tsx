@@ -6,7 +6,7 @@ import { usePortfolioStore } from '@/store/portfolioStore';
 import { STOCK_KR, getAvatarColor } from '@/config/constants';
 import type { QuoteData } from '@/config/constants';
 import type { Alert } from '@/utils/alertsEngine';
-import { Plus } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import UndoToast from '@/components/common/UndoToast';
 import { isAlertSuppressed } from '@/utils/alertLearning';
 import AlertGroup from '@/components/common/AlertGroup';
@@ -28,6 +28,8 @@ const ALERT_TABS: { id: AlertFilter; label: string }[] = [
   { id: 'opportunity', label: '주목' },
   { id: 'insight', label: '인사이트' },
 ];
+
+const openSearch = () => document.querySelector<HTMLButtonElement>('[data-slot="search-trigger"]')?.click();
 
 function filterAlerts(alerts: Alert[], filter: AlertFilter): Alert[] {
   if (filter === 'all') return alerts;
@@ -100,7 +102,7 @@ export default function RightSidebar() {
       {/* 관심 종목 header */}
       <div className="flex items-center gap-1.5">
         <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-primary, #191F28)' }}>관심 종목</h3>
-        <span className="text-[13px] text-[var(--text-secondary)] font-normal">{watchingStocks.length}</span>
+        {watchingStocks.length > 0 && <span className="text-[13px] text-[var(--text-secondary)] font-normal">{watchingStocks.length}</span>}
         {watchingStocks.length > 1 && (
           <button
             onClick={() => setWatchSort((s) => (s === 'added' ? 'movement' : 'added'))}
@@ -184,18 +186,31 @@ export default function RightSidebar() {
         })}
       </div>
 
-      {/* Add button */}
-      <button
-        onClick={() => {
-          const searchBtn = document.querySelector('[data-slot="search-trigger"]') as HTMLElement;
-          if (searchBtn) searchBtn.click();
-        }}
-        className="w-full flex items-center justify-center gap-1.5 border-[1.5px] border-dashed border-[#D5DAE0] dark:border-[var(--border-light)] rounded-[12px] text-[13px] text-[var(--text-body)] cursor-pointer hover:bg-[#F9FAFB] dark:hover:bg-[var(--surface-hover)] transition-colors"
-        style={{ marginTop: sortedWatching.length ? 16 : 12, padding: '12px 0', minHeight: '44px' }}
-      >
-        <Plus className="w-3.5 h-3.5" />
-        관심 회사 찾기
-      </button>
+      {/* Empty: one line saying what appears here, then the search action (guests can keep a watchlist in this browser, 2026-12-11).
+          With stocks: the dashed add button under the list. */}
+      {sortedWatching.length === 0 ? (
+        <div data-slot="watch-empty" style={{ marginTop: 6 }}>
+          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--text-body)', wordBreak: 'keep-all' }}>관심 종목을 추가하면 여기서 시세를 볼 수 있어요.</p>
+          <button
+            type="button"
+            onClick={openSearch}
+            className="inline-flex items-center cursor-pointer hover:underline underline-offset-4"
+            style={{ gap: 4, minHeight: 44, padding: 0, background: 'none', border: 'none', fontSize: 13, fontWeight: 650, color: 'var(--text-primary)' }}
+          >
+            <Search className="w-3.5 h-3.5" aria-hidden="true" />
+            종목 검색해서 추가하기
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={openSearch}
+          className="w-full flex items-center justify-center gap-1.5 border-[1.5px] border-dashed border-[#D5DAE0] dark:border-[var(--border-light)] rounded-[12px] text-[13px] text-[var(--text-body)] cursor-pointer hover:bg-[#F9FAFB] dark:hover:bg-[var(--surface-hover)] transition-colors"
+          style={{ marginTop: 16, padding: '12px 0', minHeight: '44px' }}
+        >
+          <Plus className="w-3.5 h-3.5" />
+          관심 회사 찾기
+        </button>
+      )}
 
       {/* 최근 본 종목 — descriptive 재진입 칩 (점수·배지·추천 색채 없음) */}
       {recentChips.length > 0 && (
@@ -225,7 +240,7 @@ export default function RightSidebar() {
         role="region"
         aria-live="polite"
         aria-label={`내 종목 알림 ${visibleAlerts.length}개`}
-        style={{ marginTop: '40px' }}
+        style={{ marginTop: watchingStocks.length || stocks.investing.length ? 40 : 28 }}
       >
         {/* Header + badge */}
         <div className="flex items-center justify-between" style={{ marginBottom: '12px' }}>
@@ -305,7 +320,9 @@ export default function RightSidebar() {
           />
         ) : (
           <p style={{ fontSize: 13, color: 'var(--text-body)', lineHeight: 1.7, margin: 0 }}>
-            {visibleAlerts.length ? '이 분류의 새 알림은 없어요.' : '표시할 새 알림이 없어요.'}
+            {visibleAlerts.length ? '이 분류의 새 알림은 없어요.'
+              : watchingStocks.length || stocks.investing.length ? '표시할 새 알림이 없어요.'
+              : '종목을 추가하면 크게 움직인 날 같은 변화를 여기서 알려드려요.'}
           </p>
         )}
       </section>

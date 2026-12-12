@@ -6,13 +6,8 @@
 /* Dark paper uses the app's navy surface tokens, like the menu sheet and cards (2026-12-08 decision; was gray-blue #1b2025). */
 :global(.dark) .notebook.notebook { --dict-paper:var(--surface); --dict-ink:#edf2f4; --dict-muted:#a0acb5; --dict-line:var(--border-light); --dict-accent:#8ac9ae; --dict-on-accent:#16271f; --dict-note:#263b32; --reader-base:var(--bg-subtle); }
 .notebook .termHeader > div:last-child { --dict-paper:inherit; --dict-ink:inherit; --dict-muted:inherit; --dict-line:inherit; --dict-accent:inherit; --dict-note:inherit; }
-.header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:20px 30px; border-bottom:1px solid var(--dict-line); flex-shrink:0; }
-.identity { display:flex; align-items:center; gap:15px; }
-.identity > svg { color:var(--dict-accent); }
-.header h2 { margin:0; font-size:21px; letter-spacing:-.045em; font-weight:750; line-height:1.4; }
-.header p { margin:4px 0 0; font-size:13px; color:var(--dict-muted); }
-.close { display:grid; place-items:center; width:44px; height:44px; flex-shrink:0; border:0; border-radius:50%; background:var(--reader-base); color:var(--dict-muted); cursor:pointer; }
-.close:hover { color:var(--dict-ink); background:var(--dict-line); }
+/* Layout, title and close come from the shared overlay header (ui/OverlayHeader.module.css); only the paper colors stay here. */
+.notebook .header { border-bottom-color:var(--dict-line); background:var(--dict-paper); }
 .workspace { display:grid; grid-template-columns:264px minmax(0,1fr); flex:1; min-height:0; }
 .index { display:flex; flex-direction:column; min-height:0; min-width:0; background:linear-gradient(180deg,var(--reader-base),var(--dict-paper)); border-right:1px solid var(--dict-line); }
 .finder { padding:24px 20px 0; }
@@ -102,9 +97,6 @@
 @media(max-width:760px) {
  .overlay { width:calc(100vw - 24px); height:calc(var(--modal-viewport-height,100dvh) - 24px); border-radius:18px; }
  .notebook { border-radius:18px; }
- .header { padding:18px 20px; }
- .header h2 { font-size:19px; }
- .header p { font-size:12px; }
  .workspace { display:flex; }
  .index { width:100%; border-right:0; }
  .readingPane { display:none; width:100%; }
@@ -131,10 +123,9 @@
  .readerEmpty { margin:20px 0; }
  .connectionNotice { flex-wrap:wrap; padding:10px 16px; }
 }
-@media(prefers-reduced-motion:no-preference) { .word,.related button,.close { transition:background-color 140ms ease,color 140ms ease; } }
+@media(prefers-reduced-motion:no-preference) { .word,.related button { transition:background-color 140ms ease,color 140ms ease; } }
 
 /* The scene is the focal point; navigation stays quiet at the edge. */
-.headerActions { display:flex; align-items:center; gap:18px; }
 .focusToggle { display:inline-flex; align-items:center; gap:7px; min-height:44px; padding:8px 0; border:0; background:none; color:var(--dict-muted); font:inherit; font-size:12px; cursor:pointer; }
 .focusToggle:hover { color:var(--dict-accent); }
 .searchKey { display:grid; place-items:center; width:21px; height:24px; border:1px solid var(--dict-line); border-radius:5px; flex-shrink:0; font:inherit; font-size:11px; color:var(--dict-muted); }
@@ -151,7 +142,6 @@
  @keyframes definitionReveal { from { opacity:.35; } to { opacity:1; } }
 }
 @media(max-width:760px) {
- .headerActions { gap:0; }
  .focusToggle,.searchKey { display:none; }
  .notebook[data-focus=true]:not([data-reading=true]) .index { display:flex; }
  .explanation { margin-top:24px; }

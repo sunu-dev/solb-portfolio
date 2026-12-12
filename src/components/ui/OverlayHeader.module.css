@@ -1,0 +1,62 @@
+/* One header for every overlay and panel (2026-12-12): stock detail, economic calendar, dictionary, Joobi chat.
+   Title 20px/650 (--type-section-*), one close button look, the same side padding.
+   The close icon sits 11px inside its 44px target, so the end padding is the gutter minus 11px:
+   the icon's edge lines up with the title's start edge on the other side. */
+.header {
+  --overlay-gutter: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  min-height: 64px;
+  min-width: 0;
+  padding: 8px calc(var(--overlay-gutter) - 11px) 8px var(--overlay-gutter);
+  border-bottom: 1px solid var(--border-light);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+.titleBlock { flex: 1 1 auto; min-width: 0; }
+.title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--type-section-size);
+  font-weight: var(--type-section-weight);
+  line-height: 1.35;
+  letter-spacing: -.03em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.title:focus { outline: none; }
+.sub {
+  margin: 1px 0 0;
+  color: var(--text-body); /* 4.5:1+ in light and dark (axe color-contrast on the stock detail sub line, 2026-12-12) */
+  font-size: var(--type-caption-size);
+  line-height: 1.4;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.actions { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; margin-inline-start: auto; }
+.close {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.close.close { color: var(--text-secondary); } /* beats globals' `.dark button` so the icon tone matches in both themes */
+.close.close:hover { background: var(--bg-subtle); color: var(--text-primary); }
+.close:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .close { transition: background-color 140ms ease, color 140ms ease; }
+}
+@media (max-width: 480px) {
+  .header { --overlay-gutter: 20px; min-height: 60px; padding-block: 6px; }
+}

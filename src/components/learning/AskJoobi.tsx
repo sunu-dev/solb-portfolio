@@ -20,6 +20,8 @@ import JoobiStageScene from './JoobiStageScene';
 import AnswerFeedback, { SharedAnswerCases } from './AnswerFeedback';
 import chat from './JoobiChat.module.css';
 import reading from '@/components/ui/ReadingUI.module.css';
+import OverlayCloseButton from '@/components/ui/OverlayCloseButton';
+import overlay from '@/components/ui/OverlayHeader.module.css';
 import { STOCK_KR } from '@/config/constants';
 import { assistantAsksBack, assistantSmallTalk, assistantSmallTalkReply } from '@/lib/assistantSmallTalk';
 import { assistantChoiceClarification, assistantShortReply } from '@/lib/assistantIntent';
@@ -345,15 +347,16 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     : quota.status === 'checking' ? '횟수 확인 중' : '질문당 1회';
   return <div data-empty={!answers.length && !loading && !failedQuestion} className={`${chat.chat}${!answers.length && !loading && !failedQuestion ? ` ${chat.empty}` : ''}${embedded ? ` ${chat.embedded}` : ''}`}>
     <div className={chat.surface} inert={options !== null}>
-    <header className={chat.chatHeader}>
+    {/* A div, not <header>: inside the dialog a header element would be a second banner landmark. */}
+    <div className={`${overlay.header} ${chat.chatHeader}`}>
       {(answers.length > 0 || loading || failedQuestion) && <JoobiAvatar size={36} />}
       <button type="button" className={chat.headerContext} aria-label="대화 설정" aria-describedby={`${id}-scope`} aria-haspopup="dialog" onClick={() => setOptions('context')}>
-        <strong>주비</strong>
+        <strong className={overlay.title}>주비</strong>
         <span id={`${id}-scope`}><span className="sr-only">질문 기본값 </span>{subject} · {ASSISTANT_PERIOD_LABELS[period]} <ChevronDown size={13} aria-hidden="true" /></span>
       </button>
       {owner !== 'guest' && <button type="button" className={chat.historyButton} disabled={loading} aria-haspopup="dialog" onClick={() => setOptions('history')}><History size={17} aria-hidden="true" /><span>이전 대화</span></button>}
-      {onClose && <button type="button" className={chat.closeChat} aria-label={embedded ? '주비 질문창 닫기' : '질문 접기'} onClick={onClose}><X size={21} aria-hidden="true" /></button>}
-    </header>
+      {onClose && <OverlayCloseButton className={chat.closeChat} label={embedded ? '주비 질문창 닫기' : '질문 접기'} onClick={onClose} />}
+    </div>
     {owner !== 'guest' && <ConversationSaveStatus />}
     <div className={chat.readingArea}>
     <div ref={transcript} className={chat.transcript} role="region" aria-label="주비와 나눈 대화, 위아래로 스크롤" tabIndex={0}><div ref={transcriptContent}>

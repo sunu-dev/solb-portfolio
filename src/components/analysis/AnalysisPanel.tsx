@@ -54,7 +54,8 @@ import StockCompanyOverview from './StockCompanyOverview';
 import { companyDisplayName, isDetailEtp, type DetailCompanyProfile } from '@/lib/companyBusinessProfile';
 import { fetchDetailCompanyProfile } from '@/lib/fetchDetailCompanyProfile';
 import StockVisitSummary from './StockVisitSummary';
-import JoobiLockup from '../brand/JoobiLockup';
+import OverlayCloseButton from '../ui/OverlayCloseButton';
+import overlay from '../ui/OverlayHeader.module.css';
 import WatchToggle from '../common/WatchToggle';
 import { selectDetailFiling, StockFilingLink } from './StockFilingLink';
 import { usageEvent } from '@/lib/usageTelemetry';
@@ -159,6 +160,13 @@ const serverWideMode = () => false;
 type ChartLevel = 'basic' | 'detail';
 
 import { formatKrw, formatUsd, resolveUsdKrwState } from '@/utils/koreanNumber';
+
+// Condensed header price, written like the price section (원 suffix for KRW, $ for USD).
+const HEADER_CONDENSE_AFTER = 96;
+const HEADER_SCROLL_INTENT = 6;
+function headerPrice(value: number, currency: 'KRW' | 'USD'): string {
+  return currency === 'KRW' ? formatKrw(value, { prefix: false, short: false, suffix: '원' }) : formatUsd(value);
+}
 
 function fmtNativePrice(val: number, nativeCurrency: 'KRW' | 'USD'): string {
   return nativeCurrency === 'KRW'
@@ -493,6 +501,31 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
 
   // 모달 접근성 — ESC 닫기 + 포커스 트랩 + 복원 (거짓 aria-modal 해소)
   useFocusTrap(!!symbol, dialogRef, close);
+
+  // The header condenses to "{종목명} {현재가}" while the reader scrolls down and returns on scroll up (2026-12-12).
+  // Keyed by readingKey so another stock or account opens with the full header.
+  const [headerState, setHeaderState] = useState<{ key: string; condensed: boolean } | null>(null);
+  useEffect(() => {
+    const body = analysisBodyRef.current;
+    if (!body) return;
+    let last = body.scrollTop;
+    let frame = 0;
+    const show = (condensed: boolean) => setHeaderState(previous =>
+      previous?.key === readingKey ? (previous.condensed === condensed ? previous : { key: readingKey, condensed })
+        : condensed ? { key: readingKey, condensed } : previous);
+    const update = () => {
+      frame = 0;
+      const top = body.scrollTop;
+      if (top < HEADER_CONDENSE_AFTER) { last = top; show(false); return; }
+      const delta = top - last;
+      if (Math.abs(delta) < HEADER_SCROLL_INTENT) return;
+      last = top;
+      show(delta > 0);
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    body.addEventListener('scroll', onScroll, { passive: true });
+    return () => { body.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
+  }, [readingKey]);
 
   // Cancel the previous company/account's requests without resetting unrelated reader state.
   useEffect(() => () => {
@@ -1061,9 +1094,19 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
           aria-modal="true"
           aria-label={`${displayName} 살펴보기`}
         >
-          <div className={panelStyles.header}>
-            <JoobiLockup variant="header" />
-            <div className={panelStyles.controls}>
+          {/* A div, not <header>: inside the dialog a header element would be a second banner landmark. */}
+          <div className={`${overlay.header} ${panelStyles.header}`}
+            data-condensed={headerState?.key === readingKey ? String(headerState.condensed) : undefined}>
+            <OverlayCloseButton icon="back" label={`${displayName} 닫기`} onClick={close} />
+            <div className={`${overlay.titleBlock} ${panelStyles.identity}`}>
+              <div className={panelStyles.titleLine}>
+                <h2 className={`${overlay.title} ${panelStyles.name}`} tabIndex={-1} data-dialog-initial-focus>{displayName}</h2>
+                {/* Visible only while condensed; the price section below is what screen readers hear. */}
+                {price > 0 && <span className={panelStyles.headerPrice} aria-hidden="true">{headerPrice(price, quoteCurrency)}</span>}
+              </div>
+              <p className={`${overlay.sub} ${panelStyles.symbol}`}>{listingMarket} <span>{symbol.replace(/\.(?:KS|KQ)$/i, '')}</span>{isFund && <span>{isLev ? '레버리지·인버스 상품' : '상장상품'}</span>}</p>
+            </div>
+            <div className={overlay.actions}>
               <button
                 onClick={(event) => {
                   if (event.detail > 0) event.currentTarget.blur();
@@ -1099,22 +1142,8 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                   </button>
                 </>
               )}
-              <button
-                onClick={close}
-                aria-label="닫기"
-                className={panelStyles.control}
-              >
-                <X size={20} aria-hidden="true" />
-              </button>
+              <WatchToggle symbol={listingSymbol} name={displayName} />
             </div>
-          </div>
-
-          <div className={panelStyles.identity}>
-            <div>
-              <h2 className={panelStyles.name} tabIndex={-1} data-dialog-initial-focus>{displayName}</h2>
-              <p className={panelStyles.symbol}>{listingMarket} <span>{symbol.replace(/\.(?:KS|KQ)$/i, '')}</span>{isFund && <span>{isLev ? '레버리지·인버스 상품' : '상장상품'}</span>}</p>
-            </div>
-            <WatchToggle symbol={listingSymbol} name={displayName} />
           </div>
           <AnalysisNavigation key={symbol} scrollRef={analysisBodyRef}
             hasChart={true} hasCheckup={!isFund} hasResources={!isLev} hasAssistant={!isLev}

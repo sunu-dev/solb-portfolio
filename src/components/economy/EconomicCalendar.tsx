@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { isGuideId } from '@/lib/guideNotebook';
-import { X } from 'lucide-react';
+import OverlayCloseButton from '@/components/ui/OverlayCloseButton';
+import overlay from '@/components/ui/OverlayHeader.module.css';
 import styles from './EconomicCalendar.module.css';
 
 // Mounted on every page so it can answer 'open-economic-calendar'; the contents load on first open.
@@ -33,5 +34,5 @@ export default function EconomicCalendar() {
       window.removeEventListener('open-market-guide', openGuide);
     };
   }, []);
-  return <dialog ref={ref} className={styles.dialog} aria-labelledby="economic-calendar-title" onClose={()=>setOpen(false)} onClick={e=>{if(e.target===ref.current)ref.current.close();}}><header className={styles.header}><div className={styles.heading}><h2 id="economic-calendar-title" ref={titleRef} tabIndex={-1}>경제 일정</h2><button className={styles.close} aria-label="경제 일정 닫기" onClick={()=>ref.current?.close()}><X size={20} aria-hidden="true" /></button></div></header><div className={styles.body}>{open&&<EconomicCalendarContent key={focusKey||'all'} focusKey={focusKey}/>}</div></dialog>;
+  return <dialog ref={ref} className={styles.dialog} aria-labelledby="economic-calendar-title" onClose={()=>setOpen(false)} onClick={e=>{if(e.target===ref.current)ref.current.close();}}><header className={overlay.header}><div className={overlay.titleBlock}><h2 id="economic-calendar-title" className={overlay.title} ref={titleRef} tabIndex={-1}>경제 일정</h2></div><OverlayCloseButton label="경제 일정 닫기" onClick={()=>ref.current?.close()} /></header><div className={styles.body}>{open&&<EconomicCalendarContent key={focusKey||'all'} focusKey={focusKey}/>}</div></dialog>;
 }

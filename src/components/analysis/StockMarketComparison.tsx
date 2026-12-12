@@ -3,6 +3,8 @@
 import { usePortfolioStore } from '@/store/portfolioStore';
 import type { MacroEntry } from '@/config/constants';
 import { useNow } from '@/hooks/useNow';
+import { BRIEF_TARGETS } from '@/lib/stockDailyBrief';
+import { getUsTradingSession } from '@/utils/usTradingSession';
 import { marketBenchmarkFor, relativeMove, relativeMoveCopy } from '@/utils/marketRelativeMove';
 import styles from './StockMarketComparison.module.css';
 
@@ -23,7 +25,10 @@ export default function StockMarketComparison({ symbol, name, percent, at }: {
   const indexPct = usePortfolioStore(state => benchmark
     ? (state.macroData[benchmark.key] as MacroEntry | undefined)?.changePercent ?? null
     : null);
-  const move = !now ? null
+  // Daily-brief stocks also get a sector comparison after each close. Show this live comparison for them only while
+  // the US regular session is open, so the two blocks never repeat the same day (2026-12-12 review).
+  const covered = BRIEF_TARGETS.some(([target]) => target === symbol.toUpperCase());
+  const move = !now || (covered && getUsTradingSession(new Date(now)).phase !== 'open') ? null
     : relativeMove({ symbol, stockPct: percent, stockAt: at, indexPct, now: new Date(now) });
   if (!move) return null;
   const copy = relativeMoveCopy(move, name);

@@ -1,40 +1,38 @@
-.quote {
-  display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap;
-  gap:8px 20px; padding:0 0 12px; color:var(--text-primary); word-break:keep-all; overflow-wrap:anywhere;
-}
+.quote { padding:0 0 4px; color:var(--text-primary); word-break:keep-all; overflow-wrap:anywhere; }
 .unavailable { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; }
 .retry { min-height:44px; padding-inline:4px; color:var(--text-body); background:none; border:0; font:inherit; font-size:14px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
-.retry:focus-visible, .referenceSummary:focus-visible { outline:2px solid var(--text-secondary); outline-offset:2px; }
-.value, .context { min-width:0; }
-.label, .price, .context p, .empty { margin:0; }
+.retry:focus-visible { outline:2px solid var(--text-secondary); outline-offset:2px; }
+.label, .price, .caption, .empty { margin:0; }
 .label { color:var(--text-secondary); font-size:13px; font-weight:550; }
 .price { margin:3px 0 4px; font-size:clamp(36px,4.5vw,56px); font-weight:690; line-height:1.08;
   letter-spacing:-.06em; font-variant-numeric:tabular-nums; }
 .comparison { display:flex; align-items:baseline; flex-wrap:wrap; gap:1px 6px; }
-.comparison, .context, .empty { color:var(--text-secondary); font-size:13px; line-height:1.5; }
+.comparison, .caption, .empty { color:var(--text-secondary); font-size:13px; line-height:1.5; }
+.caption { margin-top:2px; font-variant-numeric:tabular-nums; }
 .change { color:var(--text-body); font-size:15px; font-weight:640; font-variant-numeric:tabular-nums; }
 .change[data-direction='up'] { color:var(--color-gain); }
 .change[data-direction='down'] { color:var(--color-loss); }
-.context { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:flex-end; column-gap:12px; max-width:29ch; text-align:end; }
-.context > p { width:100%; }
-.fx, .source { min-width:0; }
-.source[open], .fx[open] { flex-basis:100%; }
-.referenceSummary { composes:disclosure from "../ui/ReadingUI.module.css"; width:fit-content; min-height:36px; margin-inline-start:auto; }
-.fx > p { font-variant-numeric:tabular-nums; }
-.metrics { display:flex; flex-wrap:wrap; gap:12px 8px; margin:7px 0 16px; padding:13px 0;
-  border-block:1px solid var(--border-strong); color:var(--text-primary); }
-.metrics div { flex:1; min-width:max-content; }
+/* One collapsed place for the quote source and the currency conversion. */
+.info { min-width:0; }
+.referenceSummary { composes:disclosure from "../ui/ReadingUI.module.css"; width:fit-content; min-height:40px; gap:8px; padding:8px 0;
+  color:var(--text-secondary); font-size:13px; }
+.infoList { display:grid; gap:10px; max-width:62ch; margin:2px 0 8px; padding:12px 14px; border-radius:12px;
+  background:var(--bg-subtle); color:var(--text-body); font-size:13px; line-height:1.6; }
+.infoList dt { color:var(--text-secondary); font-weight:600; }
+.infoList dd { margin:1px 0 0; }
+.fx { font-variant-numeric:tabular-nums; }
+.metrics { margin:7px 0 16px; padding:13px 0; border-block:1px solid var(--border-strong); color:var(--text-primary); }
 .metrics dt { font-size:var(--type-caption-size); color:var(--text-secondary); }
 .metrics dd { margin:2px 0 0; font-size:clamp(14px,1.45vw,18px); font-weight:640; line-height:1.45; font-variant-numeric:tabular-nums; }
+.metrics[data-layout='columns'] { display:flex; flex-wrap:wrap; gap:12px 8px; }
+.metrics[data-layout='columns'] div { flex:1; min-width:max-content; }
+/* Fewer than four values: one line of label·value pairs, no empty columns. */
+.metrics[data-layout='inline'] { display:flex; flex-wrap:wrap; gap:4px 20px; padding:10px 0; }
+.metrics[data-layout='inline'] div { display:flex; align-items:baseline; gap:6px; }
+.metrics[data-layout='inline'] dd { margin:0; font-size:15px; }
 @media(max-width:600px){
-  .quote { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; column-gap:8px; }
-  .unavailable { grid-column:1/-1; }
   .price { font-size:clamp(34px,8.6vw,42px); }
-  .comparison,.context { font-size:12px; }
+  .comparison, .caption { font-size:12px; }
   .change { font-size:14px; }
-  .context { display:flex; flex-direction:column; align-items:flex-end; width:116px; max-width:100%; gap:0; }
-  .context > details { width:auto; }
-  .context:has(details[open]) { width:min(150px,42vw); }
-  .context > p { width:100%; }
-  .context .referenceSummary { min-height:32px; gap:6px; padding:3px 0; font-size:12px; }
+  .referenceSummary { font-size:12px; }
 }

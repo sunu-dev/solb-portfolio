@@ -40,7 +40,6 @@ export default function HomeLearningEntry() {
       <div className={styles.subjects}>{SUBJECTS.map(subject => <button
         key={subject.id}
         type="button"
-        className={subject.id === 'currency' ? styles.featured : undefined}
         ref={button => { triggers.current[subject.id] = button; }}
         onClick={() => {
           setSelected(subject.id);
