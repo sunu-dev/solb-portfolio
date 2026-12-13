@@ -94,7 +94,7 @@ function ReturnVisit({
   const context = !isFund && contextPacket && newsStatus === 'ok' && shown.some(item => matchesStockContext(contextPacket, symbol, item, now)) ? contextPacket : undefined;
   const backgroundTopics = shown.map(item => context && matchesStockContext(context, symbol, item, now) ? null : isFund ? 'watch' : discoveryTags(item.title)[0] ?? 'evidence');
   const watch = isFund
-    ? "운용사 공지에서 투자 대상·배수·분배금·분할 및 병합 여부가 바뀌었는지 확인해요. 상품 구조와 실제 가격 변동 원인은 나눠 봐요."
+    ? "운용사 공지에서 투자 대상·배수·분배금·분할 및 병합 여부가 바뀌었는지 확인해요. 상품 구조와 실제 가격 변동 원인은 같은 것이 아니에요."
     : topics.includes("backlog")
     ? "계약 규모뿐 아니라 납품 시기·취소 조건·매출 반영을 회사 원문에서 확인해요."
     : topics.includes("earnings") || topics.includes("guidance")

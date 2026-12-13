@@ -473,7 +473,7 @@ export const INDUSTRY_SECTORS: SectorDefinition[] = [
         "body": "많이 팔아도 할인 폭이 커지면 제품당 이익은 줄 수 있어요."
       },
       {
-        "title": "회사별 사업을 나눠요",
+        "title": "회사마다 사업이 달라요",
         "body": "아마존은 쇼핑 외에 클라우드도 운영해요. 소비 변화로 회사 전체를 설명하지 않아요."
       }
     ],
@@ -559,7 +559,7 @@ export const INDUSTRY_SECTORS: SectorDefinition[] = [
         "body": "원유를 사서 연료를 만드는 사업은 원유 원가와 판매하는 제품 가격의 차이를 봐요."
       },
       {
-        "title": "사업 구성을 나눠요",
+        "title": "사업 구성이 달라요",
         "body": "엑슨모빌처럼 여러 사업을 운영하면 생산·정유·화학을 나눠 실적을 확인해요."
       }
     ],
@@ -603,7 +603,7 @@ export const INDUSTRY_SECTORS: SectorDefinition[] = [
         "body": "고객이 대출을 갚지 못할 위험에 대비하는 비용이 늘 수 있어요."
       },
       {
-        "title": "사업별 영향을 나눠요",
+        "title": "사업마다 영향이 달라요",
         "body": "은행·투자금융·결제망은 금리와 경기의 영향을 받는 경로가 달라요."
       }
     ],
@@ -907,7 +907,7 @@ export const INDUSTRY_SECTORS: SectorDefinition[] = [
         "body": "판매 허가 뒤 생산 능력·가격·보험 적용·환자 접근성이 실제 판매에 영향을 줘요."
       },
       {
-        "title": "개발과 위탁생산을 나눠요",
+        "title": "개발과 위탁생산은 다른 사업이에요",
         "body": "노보 노디스크의 의약품 사업과 삼성바이오로직스의 위탁 개발·생산은 수익 구조가 달라요."
       }
     ],
@@ -1006,7 +1006,7 @@ export const INDUSTRY_SECTORS: SectorDefinition[] = [
         "body": "항공기·엔진·우주 시스템을 민간과 국방 분야에 공급하는 회사가 있어요."
       },
       {
-        "title": "고객과 예산은 나눠요",
+        "title": "고객과 예산이 달라요",
         "body": "민간 항공 수요와 정부 방위 예산은 다른 시장이므로 사업별 매출을 확인해요."
       }
     ],

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ContextExploration from '@/components/explore/ContextExploration';
 import { FUNDS, fundComparisonReason, fundDailyExplanation, fundNextQuestions, fundQuestions, fundScenarioCaption, fundSummary, relatedFunds, type FundQuestionId } from '@/lib/fundExploration';
@@ -15,12 +16,20 @@ import { koreanCompanyNames } from '@/lib/companyBusiness/delivery';
  */
 const sentences = (text: string) => text.split(/(?<=[.?!])\s+/).map(s => s.trim()).filter(Boolean);
 const repeatedWord = (text: string) => text.match(/(?:^|\s)(\S{2,})\s+\1(?=\s|$)/)?.[1];
-const BANNED = [/나눠 ?봐요/, /먼저 볼까요/, /부터 살펴보세요/, /그 하루 변화/];
+// '나눠봐요'만 막았더니 '나눠 보세요·나누어 봐요·…을 나눠요'가 남았다(2026-12-13 현대자동차 걷기) — 같은 부류를 함께 막는다.
+const BANNED = [/(나눠|나누어) ?(봐요|보세요|봐야|보고)/, /(나눠|나누어)요/, /먼저 볼까요/, /부터 (살펴보세요|살펴봐요|볼까요)/, /그 하루 변화/];
+/** 설명 문장을 담은 원본 파일. 화면 조립을 거치지 않는 문장(회사 이야기·근거·시장 안내)도 같은 규칙으로 본다. */
+const CONTENT_FILES = ['src/lib/companyStories.ts', 'src/lib/guideCompanyEvidence.ts', 'src/lib/guideConnections.ts', 'src/lib/sectorExploration.ts',
+  'src/lib/businessSubsectors.ts', 'src/lib/contextExploration.ts', 'src/lib/fundExploration.ts', 'src/lib/fundLearning.ts',
+  'src/config/marketGuides.ts', 'src/config/marketWatch.ts', 'src/components/analysis/StockReturnBrief.tsx'];
 
 describe('설명 문장 품질', () => {
   it('검사 자체가 실제 결함을 잡는다(음성 확인)', () => {
     expect(repeatedWord('TSLA 보통주는 보통주는 회사의 일부를 소유하는 권리예요.')).toBe('보통주는');
     expect(BANNED.some(rule => rule.test('테슬라부터 살펴보세요.'))).toBe(true);
+    for (const probe of ['서버와 PC 판매를 나눠 보세요', '사업별 매출을 먼저 나누어 봐요.', '달러 가격과 환율을 나눠요', '역할이 분명한 기업부터 살펴봐요'])
+      expect(BANNED.some(rule => rule.test(probe)), probe).toBe(true);
+    expect(BANNED.some(rule => rule.test('주식을 여러 주로 나눠 발행해요.'))).toBe(false);
     expect(repeatedWord('테슬라 주가가 오르면 TSLL도 올라요.')).toBeUndefined();
   });
   it('ETF 설명: 겹친 낱말·같은 문장 반복·가리킬 말 없는 표현이 없다', () => {
@@ -101,6 +110,24 @@ describe('설명 문장 품질', () => {
     expect(third).toContain('차량에서 배터리로');
     expect(questionsOf(third).length).toBeGreaterThan(0);
     expect(questionsOf(third)).not.toContain(explorationTopic('sector:automotive:driver').title);
+  });
+
+  it('설명 원본 파일 전체에 지시형 표현이 남아 있지 않다', () => {
+    for (const file of CONTENT_FILES) {
+      const source = readFileSync(file, 'utf8');
+      for (const rule of BANNED) expect(source.match(rule)?.[0], `${file}: ${rule}`).toBeUndefined();
+    }
+  });
+
+  it('국내 종목에는 미국 주식 환율 질문을, 다른 산업을 읽을 때는 반도체·AI 질문을 앞에 두지 않는다', () => {
+    const questionsOf = (html: string) => [...html.matchAll(/<button[^>]*aria-label="([^"]+)"[^>]*><span[^>]*aria-hidden="true">(?:다음|함께)/g)].map(match => match[1]);
+    const read = (symbol: string, trail: { topic: string }[]) => renderToStaticMarkup(createElement(ContextExploration, { symbol, context: '자동차', topics: ['sector:automotive'], industryOnly: true,
+      initialReadingState: { trail, expanded: true, catalogDismissed: false } } as never));
+    const currency = explorationTopic('currency').title;
+    expect(questionsOf(read('005380.KS', [{ topic: 'compare' }]))).not.toContain(currency);
+    expect(read('005380.KS', [{ topic: 'compare' }])).not.toContain(currency);
+    expect(questionsOf(read('TSLA', [{ topic: 'compare' }]))).toContain(currency);
+    expect(questionsOf(read('005380.KS', [{ topic: 'earnings' }]))).not.toContain(explorationTopic('ai').title);
   });
 
   it('산업·시장 설명: 겹친 낱말과 주어 없는 권유가 없다', () => {

@@ -21,7 +21,7 @@ export const WATCH_TARGETS: WatchTarget[] = [
     symbol, label, market: market as 'kr' | 'us', kind: 'index' as const, sectors: [], threshold: 1.5,
     meaning: '주가지수는 여러 기업의 주가를 묶어 시장의 흐름을 보여주는 숫자예요. 기업별 비중이 달라 일부 대형주가 지수를 크게 움직일 수도 있어요.',
     path: ['여러 기업의 주가 변화', '주가지수에 반영', '업종·개별 기업의 차이 확인'],
-    watch: '지수의 움직임과 내 종목의 움직임을 나눠 보세요. 지수 하락률만으로 거래 중단 발동 여부를 판단하지 않아요.',
+    watch: '지수의 움직임과 내 종목의 움직임은 다를 수 있어요. 지수 하락률만으로 거래 중단 발동 여부를 판단하지 않아요.',
   })),
   sector('XLK', '미국 정보기술', 'technology'),
   sector('XLC', '미국 통신·미디어', 'communication'),

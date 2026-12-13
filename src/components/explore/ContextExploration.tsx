@@ -32,6 +32,8 @@ interface Props {
 }
 
 /** Local, session-only reading trail. No AI call, portfolio write, or tracking of reading content. */
+const CHIP_TOPICS = new Set<ExplorationId>(['ai', 'semiconductors', 'hbm', 'hbm-production', 'gpu', 'memory-cycle']);
+const CHIP_READING_SECTORS = new Set<string>(['semiconductors', 'technology', 'servers', 'cloud-data', 'networking', 'data-center-power', 'equipment', 'nand-storage', 'hdd-storage']);
 export default function ContextExploration({ topics, context, industryOnly = false, compact = false, symbol, profile, isFund, initialReadingState, onReadingChange, onOpenStock, onNews, onClose }: Props) {
   const [trail, setTrail] = useState<Step[]>(initialReadingState?.trail ?? []);
   const [expanded, setExpanded] = useState(initialReadingState?.expanded ?? !compact);
@@ -54,7 +56,12 @@ export default function ContextExploration({ topics, context, industryOnly = fal
   const isOverview = !!topic && !!sector && topic.id === sectorOverview(sector.id);
   // 이미 읽은 질문을 '다음'으로 다시 띄우지 않는다. 산업 첫 화면은 그 산업의 회사 목록 질문과 같은 내용이라 빼요.
   const readTopics = new Set([...trail.flatMap(item => 'topic' in item ? [item.topic] : []), ...(sectorIntro && sector ? [sectorOverview(sector.id)] : [])]);
-  const nextChoices = choices.filter(next => !readTopics.has(next));
+  // 국내 종목을 읽는데 '미국 주가는 그대로인데…'(미국 주식 환율)를 띄우지 않고, 자동차처럼 다른 산업을 읽을 때는
+  // 반도체·AI 질문을 '더 보기' 뒤로 보낸다(2026-12-13 현대자동차 걷기).
+  const koreanStock = !!symbol && getStockIdentityKey(symbol).startsWith('KR:');
+  const offSector = (id: ExplorationId) => !!sector && !CHIP_READING_SECTORS.has(sector.parent ?? sector.id) && !CHIP_READING_SECTORS.has(sector.id) && CHIP_TOPICS.has(id);
+  const unread = choices.filter(next => !readTopics.has(next) && !(koreanStock && next === 'currency'));
+  const nextChoices = [...unread.filter(next => !offSector(next)), ...unread.filter(offSector)];
   const title = topic?.title ?? (company ? `${company.name}${eunNeun(company.name)} 어떤 역할을 하나요?` : sectorIntro && !compact ? !step && originCompany && !industryOnly ? `${originCompany.name}${eunNeun(originCompany.name)} 어떤 회사인가요?` : `${sector.name} 분야에는 어떤 회사들이 있나요?` : '투자를 이해하는 기본 개념');
   const navigate = (next: Step[]) => {
     if (next.length > trail.length) usageEvent('explore_step');

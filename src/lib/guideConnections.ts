@@ -68,7 +68,7 @@ export function stockGuideConnections(topic: MarketGuideId, stocks: StockItem[],
       basis: '등록된 거래 통화를 기준으로 달러 자산의 원화 환산 가치를 살펴봐요.',
       path: '달러 주가 × 수량 × 원·달러 환율 → 원화 평가액',
       condition: '계좌의 환산 효과와 회사의 실적 영향은 달라요. 이 회사의 판매·구입 통화는 아직 확인하지 못했어요.',
-      watch: '달러 주가와 환율 변화를 나눠 보고, 매수 당시 환율을 입력했다면 환율 효과도 함께 비교해요.',
+      watch: '달러 주가 변화와 환율 변화를 각각 보고, 매수 당시 환율을 입력했다면 환율 효과도 함께 비교해요.',
     };
     return {
       stock, name, level: 'unverified' as const,
