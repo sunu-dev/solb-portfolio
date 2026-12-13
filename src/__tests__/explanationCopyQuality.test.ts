@@ -131,7 +131,10 @@ describe('설명 문장 품질', () => {
     expect(questionsOf(read('005380.KS', [{ topic: 'compare' }]))).not.toContain(currency);
     expect(read('005380.KS', [{ topic: 'compare' }])).not.toContain(currency);
     expect(questionsOf(read('TSLA', [{ topic: 'compare' }]))).toContain(currency);
-    expect(questionsOf(read('005380.KS', [{ topic: 'earnings' }]))).not.toContain(explorationTopic('ai').title);
+    // 남은 질문이 둘뿐인 화면(비교 → 실적, 금리)에서도 칩·AI 질문이 '함께' 자리에 오지 않아야 한다(운영 현대차 걷기에서 발견).
+    for (const trail of [[{ topic: 'earnings' }], [{ topic: 'compare' }, { topic: 'earnings' }], [{ topic: 'compare' }, { topic: 'earnings' }, { topic: 'leaders' }, { topic: 'rates' }]])
+      expect(questionsOf(read('005380.KS', trail)), JSON.stringify(trail)).not.toContain(explorationTopic('ai').title);
+    expect(read('005380.KS', [{ topic: 'compare' }, { topic: 'earnings' }])).toContain(explorationTopic('ai').title);
   });
 
   it('산업·시장 설명: 겹친 낱말과 주어 없는 권유가 없다', () => {

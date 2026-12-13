@@ -37,7 +37,7 @@ function candidates() {
   return JSON.parse(out.trim().split('\n').at(-1));
 }
 
-const BANNED = [/(나눠|나누어) ?(봐요|보세요|봐야|보고)/, /(나눠|나누어)요/, /먼저 볼까요/, /부터 (살펴보세요|살펴봐요|볼까요)/, /그 하루 변화/, /(\S{2,})\s+\1(?=\s)/];
+const BANNED = [/(나눠|나누어) ?(봐요|보세요|봐야|보고)/, /(나눠|나누어)요/, /먼저 볼까요/, /부터 (살펴보세요|살펴봐요|볼까요)/, /그 하루 변화/, /(\S{2,})[ \t]+\1(?=[ \t\n])/];
 const sentences = text => text.split(/(?<=[.?!])\s+|\n+/).map(s => s.trim()).filter(s => s.length >= 20 && /요[.?]$/.test(s));
 
 async function main() {

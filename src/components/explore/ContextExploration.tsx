@@ -62,6 +62,9 @@ export default function ContextExploration({ topics, context, industryOnly = fal
   const offSector = (id: ExplorationId) => !!sector && !CHIP_READING_SECTORS.has(sector.parent ?? sector.id) && !CHIP_READING_SECTORS.has(sector.id) && CHIP_TOPICS.has(id);
   const unread = choices.filter(next => !readTopics.has(next) && !(koreanStock && next === 'currency'));
   const nextChoices = [...unread.filter(next => !offSector(next)), ...unread.filter(offSector)];
+  // 뒤로 미루기만 하면 남은 질문이 둘뿐일 때 다시 '함께' 자리에 온다(운영 현대차 실적 화면) — 다른 산업의 칩·AI 질문은 '더 보기'에만 둔다.
+  const buttonChoices = nextChoices.filter(next => !offSector(next)).slice(0, 2);
+  const restChoices = nextChoices.filter(next => !buttonChoices.includes(next));
   const title = topic?.title ?? (company ? `${company.name}${eunNeun(company.name)} 어떤 역할을 하나요?` : sectorIntro && !compact ? !step && originCompany && !industryOnly ? `${originCompany.name}${eunNeun(originCompany.name)} 어떤 회사인가요?` : `${sector.name} 분야에는 어떤 회사들이 있나요?` : '투자를 이해하는 기본 개념');
   const navigate = (next: Step[]) => {
     if (next.length > trail.length) usageEvent('explore_step');
@@ -93,11 +96,11 @@ export default function ContextExploration({ topics, context, industryOnly = fal
   const questionsBesideArtwork = sectorIntro && !compact;
   const nextQuestions = nextChoices.length > 0 && <div className={styles.nextReading}>
       <div className={styles.sectionHeading}><h4>{step ? '이 설명에서 한 걸음 더' : symbol && !compact ? '이 회사를 이해하는 다음 질문' : '먼저 이 질문부터'}</h4></div>
-      <div className={styles.questions} aria-label="연결된 질문">{nextChoices.slice(0, 2).map((next, index) => <button type="button" key={next} className={index===0?styles.primaryQuestion:undefined} aria-label={explorationTopic(next).title} onClick={() => navigate([...trail, { topic: next }])}>
+      <div className={styles.questions} aria-label="연결된 질문">{buttonChoices.map((next, index) => <button type="button" key={next} className={index===0?styles.primaryQuestion:undefined} aria-label={explorationTopic(next).title} onClick={() => navigate([...trail, { topic: next }])}>
         <span className={styles.questionNumber} aria-hidden="true">{index===0?'다음':'함께'}</span>
         <span className={styles.questionCopy}><strong>{explorationTopic(next).title}</strong><small>{explorationFollowupReason(topic?.id,next)}</small></span><span aria-hidden="true"> →</span>
       </button>)}</div>
-      {nextChoices.length > 2 && <details key={topic?.id ?? title} className={styles.selection}><summary className={readingUI.disclosure}><span>연결된 질문 더 보기 · {nextChoices.length - 2}개<span className={styles.nextPreview}>{explorationTopic(nextChoices[2]).title}</span></span></summary><div className={styles.sectorLinks}>{nextChoices.slice(2).map(next => <button type="button" key={next} onClick={() => navigate([...trail, { topic: next }])}>{explorationTopic(next).title} →</button>)}</div></details>}
+      {restChoices.length > 0 && <details key={topic?.id ?? title} className={styles.selection}><summary className={readingUI.disclosure}><span>연결된 질문 더 보기 · {restChoices.length}개<span className={styles.nextPreview}>{explorationTopic(restChoices[0]).title}</span></span></summary><div className={styles.sectorLinks}>{restChoices.map(next => <button type="button" key={next} onClick={() => navigate([...trail, { topic: next }])}>{explorationTopic(next).title} →</button>)}</div></details>}
   </div>;
   return <section className={`${styles.explore} ${symbol && !compact ? styles.stockReader : ""}`} aria-label={`${context} 이어서 알아보기`} data-context-exploration data-sector-id={sector?.id ?? 'unclassified'}>
     {compact && <button type="button" className={styles.toggle} aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>이 소식의 배경 알아보기 <span aria-hidden="true">{expanded ? '−' : '+'}</span></button>}
