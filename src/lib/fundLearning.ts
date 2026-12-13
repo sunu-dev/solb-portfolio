@@ -49,7 +49,7 @@ export function benchmarkLesson(fund: FundProfile): BenchmarkLesson | undefined 
     const company = fund.target.replace(/\s*\(.*$/, '');
     return {name:`${fund.underlyingSymbol} 보통주`,
       meaning:`${company} 회사의 일부를 소유하는 주식이에요. ${fund.symbol}${eunNeun(fund.symbol)} 여러 회사를 묶은 지수가 아니라 이 한 회사의 하루 주가 변화를 기준으로 삼아요.`,
-      detail:`${company}의 실적 발표처럼 이 회사에만 해당하는 소식도 여러 회사에 나뉘지 않고 그대로 반영돼요. 그래서 같은 배수의 지수 상품보다 하루 움직임이 클 수 있어요.`,
+      detail:`한 회사의 주가는 여러 회사를 묶은 지수보다 대체로 크게 오르내려요. 그래서 같은 배수라도 지수를 기준으로 하는 상품보다 ${fund.symbol}의 하루 움직임이 클 수 있어요.`,
       source:fund.issuerUrl};
   }
   if (['TMF','TMV'].includes(fund.symbol)) return {name:'장기 미국 국채 지수',meaning:'미국 정부가 발행한 국채 중 만기가 20년 이상 남은 채권들의 수익률을 묶는 기준이에요. 배수를 곱하는 대상은 금리 숫자가 아닌 채권 지수의 하루 변화예요.',detail:'시장금리가 내리면 기존 고정금리 채권의 가격을 높이는 방향으로 작용하고, 금리가 오르면 반대예요. 만기가 긴 채권은 이 변화에 더 민감할 수 있어요.',source:fund.issuerUrl};

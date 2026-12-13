@@ -146,23 +146,23 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
       { title: '다음 발표에서 무엇을 확인할지', body: '회사가 전망을 바꾼 이유를 읽고 다음 분기의 수요·가격·비용 설명과 이어서 봐요. 이미 알려진 기대가 주가에 반영됐을 수도 있어요.' },
     ], watch: '같은 회계 기간의 매출 성장, 이익률, 회사 전망을 나란히 봐요.',
     condition: '회계 기준과 사업 구성이 다르면 숫자만으로 우열을 정하기 어려워요.',
-    related: ['earnings', 'semiconductors', 'currency', ...INDUSTRY_SECTORS.map(sector => sectorOverview(sector.id))], companies: [], sources: MARKET_GUIDES.find(guide => guide.id === 'earnings')!.sources },
+    related: ['earnings', 'currency', 'semiconductors', ...INDUSTRY_SECTORS.map(sector => sectorOverview(sector.id))], companies: [], sources: MARKET_GUIDES.find(guide => guide.id === 'earnings')!.sources },
   ...INDUSTRY_SECTORS.flatMap((sector): ExplorationTopic[] => {
     const sources = sector.companies.map(symbol => explorationCompany(symbol)!.source);
     const overview = sectorOverview(sector.id);
     const driver: ExplorationId = `sector:${sector.id}:driver`;
     const check: ExplorationId = `sector:${sector.id}:check`;
-    const [comparisonLead, ...comparisonSteps] = sector.checks;
     const condition = '산업을 이해하기 위한 일반적인 연결 설명이에요. 실제 영향은 계약·제품·시점에 따라 달라지며, 오늘 주가 변동의 원인을 확인한 내용은 아니에요.';
     return [
       { id: overview, shortTitle: `${sector.name} 관련 기업`, title: `${sector.name} 분야에는 어떤 회사들이 있나요?`,
         summary: sector.intro,
         steps: sector.companies.map(symbol => { const company = explorationCompany(symbol)!; return { title: company.name, body: company.business }; }),
-        watch: sector.watch, condition: '공식 사업 자료에서 제품과 역할을 확인해 선정했어요. 최신 시가총액·점유율 순위나 투자 추천이 아니에요.',
+        watch: '', condition: '공식 사업 자료에서 제품과 역할을 확인해 선정했어요. 최신 시가총액·점유율 순위나 투자 추천이 아니에요.',
         related: [driver, check, 'leaders'], companies: sector.companies, sources },
-      { id: driver, title: sector.driver, summary: sector.intro, steps: sector.steps, watch: sector.watch, condition,
+      // 요약·확인할 것을 세 화면에 똑같이 붙이면 이어 읽을 때 같은 문장이 반복된다(2026-12-13 운영 걷기 검토).
+      { id: driver, title: sector.driver, summary: '', steps: sector.steps, watch: sector.watch, condition,
         related: [check, ...sector.connections.map(sectorOverview), 'earnings'], companies: sector.companies, sources },
-      { id: check, title: sector.check, summary: comparisonLead.body, steps: comparisonSteps, watch: sector.watch, condition,
+      { id: check, title: sector.check, summary: '', steps: sector.checks, watch: '', condition,
         related: [driver, 'compare', ...sector.connections.map(sectorOverview)], companies: sector.companies, sources },
     ];
   }),
@@ -177,7 +177,7 @@ export function explorationFollowupReason(current:ExplorationId|undefined, next:
   if(next==='earnings') return '이 변화가 실제 매출과 이익에 나타났는지 읽는 방법을 봐요.';
   if(next==='compare') return '앞에서 본 역할과 수익 구조를 회사별로 비교하는 기준을 잡아요.';
   if(next==='leaders') return '대표 기업을 알았다면, 크기·점유율·주가 흐름의 기준을 구분해요.';
-  if(next.endsWith(':check')) return '앞에서 설명한 변화가 실제로 나타났는지 확인할 항목을 봐요.';
+  if(next.endsWith(':check')) return '이 분야의 변화가 어느 분야로 이어지는지 봐요.';
   if(next.endsWith(':driver')) return '기업의 제품과 고객을 알았다면, 수요와 비용이 실적에 닿는 과정을 봐요.';
   return explorationTopic(next).summary.split(/(?<=요\.)\s/)[0];
 }

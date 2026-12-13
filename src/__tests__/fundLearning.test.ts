@@ -5,7 +5,8 @@ describe('explain the target before its effect',()=>{
  it('covers every catalog product with an asset definition and a concrete check',()=>{
   for(const fund of FUNDS) {
    expect(FUND_FOUNDATIONS[fund.kind].meaning.length,fund.symbol).toBeGreaterThan(30);
-   expect(fundQuestions(fund).watch.paragraphs).toContain(FUND_FOUNDATIONS[fund.kind].watch);
+   // 한 회사 주가를 따르는 상품에는 '기초지수'가 없으므로 기준 회사를 이름으로 적는다(2026-12-13).
+   expect(fundQuestions(fund).watch.paragraphs[0]).toBe(fund.underlyingSymbol ? `기준이 되는 ${fund.target.replace(/\s*\(.*$/, '')}(${fund.underlyingSymbol}) 주가, 배수와 방향, 하루 기준, 여러 날의 누적 결과를 봐요.` : FUND_FOUNDATIONS[fund.kind].watch);
   }
  });
  it('keeps KORU, US semiconductor, Nasdaq and single-stock targets distinct',()=>{

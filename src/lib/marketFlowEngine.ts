@@ -101,7 +101,7 @@ export function buildMarketFlowBriefs(events: WatchEvent[], runs: WatchRun[], no
         : `${name} 주요 지수가 함께 내렸어요`
       : pattern === 'advance' ? `${name} 주요 지수가 함께 올랐어요`
         : Math.max(Math.abs(broad), Math.abs(growth)) < 0.3 ? `${name} 주요 지수의 변화가 크지 않아요`
-          : `${name} 주요 지수의 등락 폭을 나눠서 봐야 해요`;
+          : `${name} 주요 지수의 움직임 폭이 서로 달라요`;
     let summary = `${benchmarks.map(item => `${item.label} ${signed(item.change)}`).join(', ')}예요.`;
     if (widespread) summary += ` 확인된 미국 업종 ETF ${breadth!.available}개 중 ${breadth!.declining}개가 내려 하락이 여러 업종에 걸쳤어요.`;
     else if (breadth && breadth.available >= 8) summary += ` 미국 업종 ETF ${breadth.available}개 중 ${breadth.declining}개 하락, ${breadth.advancing}개 상승으로 업종별 차이가 있어요.`;

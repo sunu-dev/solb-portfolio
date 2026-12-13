@@ -1,7 +1,7 @@
 import { benchmarkLesson, FUND_FOUNDATIONS } from './fundLearning';
 import catalogue from '@/data/etf-explanations.json';
 import { getStockIdentityKey } from '@/utils/stockCurrency';
-import { euroRo, eunNeun, hasJongseong, iGa, ieyoYeyo } from '@/utils/koreanJosa';
+import { eulReul, euroRo, eunNeun, hasJongseong, iGa, ieyoYeyo } from '@/utils/koreanJosa';
 
 export interface FundMechanism {
   label: string;
@@ -38,7 +38,7 @@ export const FUND_MECHANISMS = {
   'commodity-futures':{label:'원자재 선물',icon:'futures',flow:['원자재 선물 가격','만기 계약을 교체','상품 가치 변화'],returns:'원자재를 창고에 계속 보관하는 대신 미래 인도 계약인 선물 등을 활용해요. 선물 가격 변화와 만기가 가까운 계약을 새 계약으로 교체하는 과정이 성과에 영향을 줘요.',risk:'현물 가격이 올라도 교체하는 선물의 가격 조건과 비용 때문에 같은 수익률이 나오지 않을 수 있어요.',question:'원유·가스 가격이 회복했는데 왜 손실일까요?',answer:'뉴스의 현물 가격과 펀드가 들고 있는 선물은 달라요. 다음 만기 계약이 더 비싸거나 싼 상황에서 계약을 교체하므로 장기 성과가 현물 가격과 달라질 수 있어요.'},
   'bitcoin-spot':{label:'비트코인 현물',icon:'bitcoin',flow:['비트코인 가격','보유 코인의 달러 가치','비용을 뺀 상품 가치'],returns:'보유한 비트코인의 달러 가격이 변하면 상품 가치도 움직여요. 투자자가 이 상품을 보유하는 것과 코인을 개인 지갑에 직접 보유하는 것은 달라요.',risk:'코인 가격 변동과 보관·운영 위험이 있어요. 코인은 주말에도 거래되지만 상장상품은 거래소 운영 시간의 영향을 받아요.',question:'주말 코인 가격과 ETF 차트는 왜 다를까요?',answer:'거래 가능한 시간이 다르기 때문이에요. 거래소가 닫힌 동안 코인이 움직이면 다음 거래 때 상장상품 가격에 반영될 수 있어요. 기준 시각을 맞춰 비교해야 해요.'},
   'bitcoin-futures':{label:'비트코인 선물',icon:'futures',flow:['비트코인 선물 가격','선물 교체·담보 운용','상품 가치·분배금'],returns:'비트코인 선물 계약을 통해 가격 변화에 참여해요. 선물 교체 조건과 담보 운용 등도 성과에 영향을 주므로 현물 보유 상품과 결과가 다를 수 있어요.',risk:'비트코인이 오르는 정도와 똑같이 오르는 것은 아니에요. 선물 구조와 가격 변동, 비용을 함께 봐야 해요.',question:'비트코인 현물 ETF와 무엇이 다른가요?',answer:'현물 상품은 코인을 보유하고, 선물 상품은 만기가 있는 계약을 활용해요. 계약을 계속 교체하는 조건과 분배금 지급도 차트 차이를 만들 수 있어요.'},
-  leverage:{label:'일일 레버리지·인버스',icon:'leverage',flow:['기초지수의 하루 변화','정해진 배수 목표','매일 다시 맞추기'],returns:'기초지수는 이 상품이 수익률의 기준으로 삼는 지수예요. 그 지수의 하루 변화에 정해진 배수를 적용하는 것이 목표예요. 매일 달라진 금액을 기준으로 투자 규모를 다시 맞추므로 여러 날 수익률은 단순 배수와 달라져요.',risk:'오를 때뿐 아니라 내릴 때의 손실도 커질 수 있어요. 비용과 실제 운용 결과, 매수 시각에 따라 목표와 실제 수익률이 달라질 수 있어요.',question:'지수가 제자리인데 왜 내 돈은 줄었나요?',answer:'매일 달라진 금액에 다음 날 수익률이 곱해져요. 오르내리는 과정 자체가 결과를 바꾸므로, 시작과 끝의 지수만 비교해서는 설명이 안 돼요. 아래 가상 예시로 확인해 보세요.'},
+  leverage:{label:'일일 레버리지·인버스',icon:'leverage',flow:['기초지수의 하루 변화','정해진 배수 목표','매일 다시 맞추기'],returns:'기초지수는 이 상품이 수익률의 기준으로 삼는 지수예요. 그 지수의 하루 변화에 정해진 배수를 적용하는 것이 목표예요. 매일 달라진 금액을 기준으로 투자 규모를 다시 맞추므로 여러 날 수익률은 단순 배수와 달라져요.',risk:'그래서 오르내림이 반복되는 기간에는 지수가 처음 값으로 돌아와도 상품 가격은 처음보다 낮을 수 있어요.',question:'지수가 제자리인데 왜 내 돈은 줄었나요?',answer:'매일 달라진 금액에 다음 날 수익률이 곱해져요. 오르내리는 과정 자체가 결과를 바꾸므로, 시작과 끝의 지수만 비교해서는 설명이 안 돼요. 아래 가상 예시로 확인해 보세요.'},
   quality:{label:'기준으로 고르는 주식',icon:'stocks',flow:['재무·위험 등 선정 기준','선택한 기업과 비중','주가·배당의 결과'],returns:'정해진 재무·위험·비재무 기준으로 기업을 고르거나 비중을 조절해요. 선택된 주식의 가격과 배당이 실제 수익을 만들어요.',risk:'선정 기준이 좋다고 항상 시장보다 나은 성과가 나는 것은 아니에요. 특정 기업·업종에 비중이 쏠릴 수 있어요.',question:'좋은 기업만 고르면 좋은 수익이 보장되나요?',answer:'좋은 기업도 비싸게 사면 수익이 낮을 수 있어요. 무엇을 좋은 기업으로 정의하는지와 지금 담는 기업·비중을 함께 살펴봐야 해요.'},
   momentum:{label:'주가 흐름 기준',icon:'stocks',flow:['최근 주가 흐름 평가','편입 기업·비중 조정','이후 주가의 성과'],returns:'최근 주가 흐름이 강한 기업 등을 규칙에 따라 골라요. 흐름이 이어지면 유리할 수 있지만 미래의 상승을 미리 아는 방식은 아니에요.',risk:'시장 주도주가 갑자기 바뀌면 성과가 나빠질 수 있어요. 구성 변경에 따른 거래 비용도 생길 수 있어요.',question:'많이 오른 주식을 담으면 너무 늦은 것 아닌가요?',answer:'이 전략은 최근 흐름이 이어지는 현상에 투자하지만 언제나 이어지지는 않아요. 관찰 기간과 교체 규칙, 급격한 추세 전환 때의 위험을 함께 확인해요.'},
   'box-spread':{label:'옵션 조합·단기 수익',icon:'futures',flow:['상쇄되는 옵션 네 개 조합','만기 수령액과 매입액의 차이','비용을 뺀 펀드 가치'],returns:'같은 만기의 옵션 네 개를 조합해 기초자산 가격에 따른 손익을 서로 상쇄하는 박스 스프레드를 활용해요. 조합을 산 가격과 만기에 받는 금액의 차이가 단기 대출 이자와 비슷한 수익을 만드는 원리예요.',risk:'미국 국채를 직접 보유하는 것과 달라요. 만기 전 매도 가격·거래 유동성·옵션 운용과 비용에 따라 손실이 날 수 있어요.',question:'국채와 비슷한 수익 목표면 국채를 담나요?',answer:'목표가 비슷해도 수단은 달라요. BOXX는 옵션 조합을 활용해요. 만기와 금리, 거래 가격이 조합의 가치에 영향을 주므로 예금이나 국채 원금 보장으로 이해하면 안 돼요.'},
@@ -129,6 +129,7 @@ export function fundDailyExplanation(fund: FundProfile) {
     example: `${short}${iGa(short)} 하루 1% 오르면 약 ${amount}% ${up ? '오르고' : '내리고'}, 1% 내리면 약 ${amount}% ${up ? '내리는' : '오르는'} 것을 목표로 해요.`,
     period: `${amount}배는 하루 기준이에요. 매일 전날까지의 결과에서 다시 계산하기 때문에, ${subject}${iGa(subject)} 한 달 동안 10% 올라도 ${fund.symbol}${iGa(fund.symbol)} ${amount * 10}% ${up ? '오른다' : '내린다'}는 뜻은 아니에요. 그보다 크거나 작을 수 있고, 오르내림이 심한 기간일수록 차이가 커져요.`,
     costs: `운용 비용이 빠지고 사고파는 시각에 따라서도 가격이 달라서, 하루 결과도 정확히 ${amount}배가 되지는 않을 수 있어요.`,
+    reset: `매일 다시 계산한다는 건 이런 뜻이에요. ${short}${iGa(short)} 오늘 1% ${up ? '오르면' : '내리면'} ${fund.symbol}${eunNeun(fund.symbol)} 약 ${amount}% 올라 100만 원이 ${100 + amount}만 원이 돼요. 다음 날에는 이 ${100 + amount}만 원을 기준으로 다시 하루 ${up ? '' : '반대 방향 '}${amount}배를 맞춰요. 그래서 여러 날이 지나면 기준의 누적 등락률을 단순히 ${up ? '' : '반대 방향으로 '}${amount}배 한 값과 결과가 달라져요.`,
   };
 }
 /** 상품이 무엇에 투자하는지 한 문장으로. 운용사 목표 문구(명사구)를 문장으로 바꾼다. */
@@ -143,7 +144,7 @@ export function fundTargetSentence(fund: FundProfile) {
   return tail ? `${main} ${tail.replace(/\.?$/, '.')}` : main;
 }
 const connections:Record<string,string[]>={USFR:['FLOT','SGOV'],RSP:['SPY','XLG'],MTUM:['QUAL','USMV'],BOXX:['SGOV','BIL'],AMLP:['XLE','IGF'],PFF:['LQD','SCHD'],FLOT:['USFR','LQD'],BUFR:['SPY','JEPI'],ETHA:['IBIT','BITO'],QQQ:['QQQM','TQQQ','QYLD'],QQQM:['QQQ','TQQQ','SPY'],TQQQ:['QQQ','QLD','SQQQ'],SOXL:['SOXX','SMH','SOXS'],SOXX:['SOXL','SMH'],SMH:['SOXX','SOXL'],KORU:['EWY','TQQQ'],EWY:['KORU','EEM'],SCHD:['VIG','VYM','JEPI'],JEPI:['JEPQ','SCHD','QYLD'],JEPQ:['QQQ','JEPI','QYLD'],TLT:['IEF','SGOV','TMF'],TMF:['TLT','TMV'],GLD:['IAU','GDX'],GDX:['GLD','IAU'],IBIT:['FBTC','BITO'],BITO:['IBIT','FBTC'],USO:['UNG','XLE'],BNDX:['BND','AGG']};
-export function relatedFunds(fund:FundProfile) { return (connections[fund.symbol] ?? FUNDS.filter(item=>item.kind===fund.kind && item.symbol!==fund.symbol).slice(0,3).map(item=>item.symbol)).map(symbol=>bySymbol.get(symbol)!).filter(Boolean); }
+export function relatedFunds(fund:FundProfile) { return (connections[fund.symbol] ?? FUNDS.filter(item=>item.kind===fund.kind && item.symbol!==fund.symbol).sort((a,b)=>Number(!!b.underlyingSymbol&&!!fund.underlyingSymbol)-Number(!!a.underlyingSymbol&&!!fund.underlyingSymbol)).slice(0,3).map(item=>item.symbol)).map(symbol=>bySymbol.get(symbol)!).filter(Boolean); }
 /** Comparison reasons describe an axis of comparison, never inferred identical benchmarks. */
 export function fundComparisonReason(fund:FundProfile, other:FundProfile) {
   const pair=[fund.symbol,other.symbol].sort().join(':');
@@ -151,7 +152,14 @@ export function fundComparisonReason(fund:FundProfile, other:FundProfile) {
   if(pair==='KORU:TQQQ') return '매일 3배를 다시 맞추는 원리는 같지만, 한국 주식과 나스닥100으로 투자 시장·기초지수가 달라요.';
   if(fund.multiple&&!other.multiple) return `${other.symbol}에는 ${fund.symbol}의 하루 ${Math.abs(fund.multiple)}배 목표가 없어요. 투자 대상: ${other.target}.`;
   if(!fund.multiple&&other.multiple) return `${other.symbol}${eunNeun(other.symbol)} ${other.target}의 하루 ${Math.abs(other.multiple)}배${other.multiple<0?' 반대 방향을':'를'} 목표로 해요. ${fund.symbol}에는 이 일일 배수 목표가 없어요.`;
-  if(fund.multiple && other.multiple) return '일일 배수와 방향을 비교해요. 투자 대상·기초지수도 따로 확인해야 해요.';
+  if(fund.multiple && other.multiple) {
+    const otherSubject=fundSubject(other);
+    const goal=`${other.symbol}${eunNeun(other.symbol)} ${otherSubject}의 하루 ${other.multiple<0?'반대 방향 ':''}${Math.abs(other.multiple)}배를 목표로 해요.`;
+    if(fund.underlyingSymbol&&other.underlyingSymbol) return `${goal} 둘 다 한 회사의 주가가 기준이지만 회사가 달라서, 같은 날에도 움직임이 다를 수 있어요.`;
+    if(fund.underlyingSymbol) return `${goal} 여러 기업을 묶은 지수가 기준이라 한 회사의 소식은 나뉘어 반영돼요.`;
+    if(other.underlyingSymbol) return `${goal} 지수가 아니라 한 회사의 주가가 기준이라 그 회사의 소식이 그대로 반영돼요.`;
+    return `${goal} 같은 지수를 보더라도 배수와 방향이 다르면 결과가 달라요.`;
+  }
   if(fund.kind===other.kind) return `${FUND_MECHANISMS[fund.kind].label}${hasJongseong(FUND_MECHANISMS[fund.kind].label) ? '이라는' : '라는'} 운용 구조를 함께 살펴봐요. 같은 기초지수나 구성이라는 뜻은 아니에요.`;
   return '투자 대상과 수익을 만드는 방식이 어떻게 다른지 비교해요.';
 }
@@ -183,6 +191,13 @@ export function fundBusinessLinks(symbol:string) {
   if(['QQQ','QQQM','TQQQ','QLD','QYLD','JEPQ'].includes(symbol)) return [{symbol:'MSFT',label:'마이크로소프트 · 클라우드와 소프트웨어'},{symbol:'NVDA',label:'엔비디아 · AI 연산 반도체'}];
   return [];
 }
+/** 가상 계산 표 제목의 '지수가'를 한 회사 상품이면 '테슬라 주가가'로. 낱말만 바꾸면 조사가 어긋난다('기초주식가', 2026-12-13). */
+export function fundScenarioCaption(description:string, fund:FundProfile) {
+  const company=fundCompanyName(fund);
+  if(!company) return description;
+  const subject=`${company} 주가`;
+  return description.replace(/^지수(가)?/, (_match, particle?:string)=>particle?`${subject}${iGa(subject)}`:subject);
+}
 export function fundSummary(fund:FundProfile) {
   const daily = fundDailyExplanation(fund);
   if(!daily || !fund.multiple) return fundTargetSentence(fund);
@@ -201,18 +216,15 @@ export function fundQuestions(fund:FundProfile):Record<FundQuestionId,FundQuesti
   // 조각(정의·배경·특수 문장)을 이어 붙이면 같은 말이 겹치고 '그 ~'가 가리킬 말이 없어진다(2026-12-13 사용자 실기기 지적).
   const company=fundCompanyName(fund);
   const benchmarkLine=benchmark && !company ? `${benchmark.name}${eunNeun(benchmark.name)} ${benchmark.meaning}` : undefined;
+  // 한눈에(요약·하루 기준) → 무엇에 투자 → 하루 N배 순서로 읽어도 앞 화면의 문장을 되풀이하지 않는다(2026-12-13 운영 걷기 검토).
   const targetParagraphs:string[]=daily ? [
-    fundSummary(fund),
     company
-      ? `기준은 여러 회사를 묶은 지수가 아니라 ${company} 한 회사의 주가예요. 실적 발표처럼 ${company}에만 해당하는 소식도 여러 회사에 나뉘지 않고 그대로 반영돼요.`
+      ? `${fund.symbol}${iGa(fund.symbol)} 따라가는 기준은 여러 회사를 묶은 지수가 아니라 ${company}(${fund.underlyingSymbol}) 한 회사의 주가예요. 실적 발표처럼 ${company}에만 해당하는 소식도 여러 회사에 나뉘지 않고 그대로 반영돼요.`
       : fund.symbol==='KORU'
         ? `${benchmarkLine} 코스피 등락률에 바로 3을 곱하는 상품은 아니에요.`
         : benchmarkLine ?? `기준은 ${fund.target}${ieyoYeyo(fund.target)}.`,
-    daily.period,
-  ] : [
-    fundTargetSentence(fund),
-    ...(benchmarkLine ? [benchmarkLine, benchmark!.detail] : [foundation.meaning]),
-  ];
+    `${fund.symbol}${eulReul(fund.symbol)} 사도 ${company ? `${company} 주식` : '지수 안의 회사 주식'}을 직접 갖는 것은 아니에요. ${company ? `${company} 주가` : '지수'}에 맞춰 움직이도록 운용하는 ETF의 지분을 갖게 돼요.`,
+  ] : benchmarkLine ? [benchmarkLine, benchmark!.detail] : [foundation.meaning];
   const comparison=fund.underlyingSymbol ? '한 회사 주식을 기준으로 하므로 여러 기업을 담은 ETF와 분산 정도가 달라요. 기초주식 직접 보유와 일일 배수 상품은 보유 기간이 길어질수록 성과 차이가 커질 수 있어요.' : fund.kind==='leverage'
     ? '비교 상품마다 투자 시장과 기초지수가 다를 수 있어요. 같은 지수를 보더라도 배수·방향·비용이 다르면 결과가 달라요. 일반 ETF와 레버리지 ETF를 비교할 때는 하루 목표와 보유 기간을 먼저 맞춰 봐요.'
     : fund.kind==='option-income'
@@ -220,12 +232,12 @@ export function fundQuestions(fund:FundProfile):Record<FundQuestionId,FundQuesti
       : '이름이 비슷해도 편입 기준·기업 또는 채권의 비중·비용·분배 방식이 다를 수 있어요. 아래 연결은 차이를 살펴보는 출발점이며 같은 수익을 내는 상품이라는 뜻은 아니에요.';
   return {
     target:{id:'target',title:`${fund.symbol}, 무엇에 투자하는 상품인가요?`,paragraphs:targetParagraphs,next:['returns','compare','watch']},
-    returns:{id:'returns',title:fund.multiple ? fund.multiple < 0 ? `${fund.underlyingSymbol ? '주가' : '지수'}가 오르면 이 상품은 왜 내리나요?` : `하루 ${fund.multiple}배라는 건 무슨 뜻인가요?` : returnQuestions[fund.kind],paragraphs:[fundSummary(fund),...(fund.symbol==='KORU' ? ['지수 안의 한국 기업 주가가 오르면 지수를 높이는 방향으로 작용해요. 비중이 큰 기업의 변화가 더 크게 반영돼요. 달러 기준으로 환산할 때는 원화 가치도 함께 작용해요.','다른 조건이 같을 때 원화가 달러 대비 강해지면 한국 주식의 달러 가치가 커지고, 원화가 약해지면 줄어요. 한국 주가 상승보다 원화 약세의 영향이 크면 달러 기준 지수는 떨어질 수도 있어요.'] : daily ? [] : [mechanism.returns]),...(daily ? [daily.period,daily.costs,'이익이 커지는 만큼 손실도 같은 배수로 커져요.'] : [mechanism.risk])],next:['pitfall','distribution','currency']},
-    pitfall:{id:'pitfall',title:mechanism.question,paragraphs:[mechanism.answer,mechanism.risk],next:['compare','returns','watch']},
+    returns:{id:'returns',title:fund.multiple ? fund.multiple < 0 ? `${fund.underlyingSymbol ? '주가' : '지수'}가 오르면 이 상품은 왜 내리나요?` : `하루 ${fund.multiple}배라는 건 무슨 뜻인가요?` : returnQuestions[fund.kind],paragraphs:[...(fund.symbol==='KORU' ? ['지수 안의 한국 기업 주가가 오르면 지수를 높이는 방향으로 작용해요. 비중이 큰 기업의 변화가 더 크게 반영돼요. 달러 기준으로 환산할 때는 원화 가치도 함께 작용해요.','다른 조건이 같을 때 원화가 달러 대비 강해지면 한국 주식의 달러 가치가 커지고, 원화가 약해지면 줄어요. 한국 주가 상승보다 원화 약세의 영향이 크면 달러 기준 지수는 떨어질 수도 있어요.'] : daily ? [] : [mechanism.returns]),...(daily ? [daily.reset,daily.costs,'이익이 커지는 만큼 손실도 같은 배수로 커져요.'] : [mechanism.risk])],next:['pitfall','distribution','currency']},
+    pitfall:{id:'pitfall',title:mechanism.question,paragraphs:daily?[mechanism.answer.replace(/\s*아래 가상 예시로 확인해 보세요\.$/,''),`${mechanism.risk} 아래 가상 예시로 확인해 보세요.`]:[mechanism.answer],next:['compare','returns','watch']},
     compare:{id:'compare',title:`${fund.symbol}, 비슷한 상품과 무엇이 다른가요?`,paragraphs:[comparison],next:['target','pitfall','distribution']},
     distribution:{id:'distribution',title:'차트 수익률과 내가 번 돈은 왜 다를까요?',paragraphs:['가격만 보는 차트에는 지급받은 분배금이 반영되지 않을 수 있어요. 총수익은 가격 변화와 분배금을 함께 보며, 실제 투자 성과에는 매매 비용·세금·환율도 영향을 줘요.','분배금은 공짜로 더해지는 돈이 아니에요. 분배금 지급, 주식분할·주식병합 여부, 차트의 수정주가 기준을 확인해요. 배당수익률 표시만으로 앞으로 받을 현금이 확정되지는 않아요.'],next:['pitfall','currency','watch']},
     currency:{id:'currency',title:'달러로 올랐는데 원화 수익은 왜 다르죠?',paragraphs:['원화로 환산한 가치는 상품의 달러 가격과 달러당 원화 환율이 함께 결정해요. 달러 가격이 올라도 환율이 더 크게 내리면 원화 평가액은 줄 수 있어요.','가상으로 상품의 달러 가격이 10% 오르고 달러당 원화 환율이 10% 내리면, 원화 가치는 1.1 × 0.9 = 0.99로 약 1% 줄어요. 비용과 세금을 제외한 계산 예시예요.',fund.symbol==='KORU'?'KORU는 한국 주식의 달러 기준 평가와 매일 적용되는 레버리지가 연결돼요. 한국과 미국의 거래 시간도 달라 코스피 당일 등락률과 미국 장중 KORU를 바로 비교하면 맞지 않을 수 있어요.':['BNDX','IAGG','DBEF'].includes(fund.symbol)?`${fund.symbol}의 환헤지는 외화 움직임을 달러 기준으로 줄이는 방식이에요. 한국 투자자의 달러·원화 환율까지 없애 주는 것은 아니에요.`:'실제 손익을 볼 때는 상품 매매와 환전에 드는 비용, 세금도 따로 확인해요.'],next:['target','distribution','watch']},
-    watch:{id:'watch',title:`${fund.symbol}, 다음에 확인할 것은?`,paragraphs:[foundation.watch,'새로운 기사·운용 공지에서 투자 대상이나 운용 방식이 실제로 바뀌었는지 확인해요. 구성 종목·배수 변경, 분배금 지급, 주식분할·주식병합 공지가 차트 이해에 중요할 수 있어요.','이 설명은 상품의 일반적인 작동 방식이에요. 오늘 가격이 움직인 이유를 살펴보려면 최근 소식에서 날짜와 출처가 확인된 자료를 함께 읽어보세요.'],next:['target','pitfall','compare']},
+    watch:{id:'watch',title:`${fund.symbol}, 다음에 확인할 것은?`,paragraphs:[company ? `기준이 되는 ${company}(${fund.underlyingSymbol}) 주가, 배수와 방향, 하루 기준, 여러 날의 누적 결과를 봐요.` : foundation.watch,`새로운 기사·운용 공지에서 투자 대상이나 운용 방식이 실제로 바뀌었는지 확인해요. ${company ? '기준 회사' : '구성 종목'}·배수 변경, 분배금 지급, 주식분할·주식병합 공지가 차트 이해에 중요할 수 있어요.`,'이 설명은 상품의 일반적인 작동 방식이에요. 오늘 가격이 움직인 이유를 살펴보려면 최근 소식에서 날짜와 출처가 확인된 자료를 함께 읽어보세요.'],next:['target','pitfall','compare']},
   };
 }
 

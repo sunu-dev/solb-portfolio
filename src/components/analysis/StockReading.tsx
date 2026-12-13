@@ -172,7 +172,7 @@ function ReaderDialog({ page, visitId, places, previousTitle, origin, onBack, on
           {page && <p className={styles.category}>{page.kindLabel}</p>}
           <h2 id="stock-reading-title" ref={title} tabIndex={-1}>{page?.title ?? '문서를 찾을 수 없어요'}</h2>
           {page ? <>
-            <p className={styles.lead}><Passage page={page} text={page.summary} /></p>
+            {page.summary && <p className={styles.lead}><Passage page={page} text={page.summary} /></p>}
             {page.sections.filter(section => section.kind !== 'scope').map(section => <section key={section.title}
               className={section.kind === 'watch' ? styles.watch : styles.chapter}>
               <h3>{section.title}</h3><p><Passage page={page} section={section.title} text={section.body} /></p>

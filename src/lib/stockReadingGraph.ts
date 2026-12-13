@@ -221,9 +221,16 @@ export function getStockReadingPage(ref: ReadingRef, context: ReadingContext, pe
   const section = sectorForTopic(topic.id);
   const companies = topic.companies.map(roleLink).filter(link => !!link);
   const related = topic.related.map(id => topicLink(id, explorationFollowupReason(topic.id, id)));
+  // 이어 읽는 화면(ContextExploration)은 앞 화면과 겹치지 않게 산업 요약·확인할 것을 한 화면에만 둔다.
+  // 따로 열리는 읽기 문서는 한 편으로 완결돼야 하므로 비워 둔 요약은 산업 소개나 첫 항목으로, 확인할 것은 산업 기준으로 채운다.
+  const sectorText = section && 'watch' in section ? section : undefined;
+  const leadFromStep = !topic.summary && !topic.id.endsWith(':driver') && topic.steps.length > 1;
+  const lead = topic.summary || (topic.id.endsWith(':driver') ? sectorText?.intro ?? '' : leadFromStep ? topic.steps[0].body : '');
+  const steps = leadFromStep ? topic.steps.slice(1) : topic.steps;
+  const watch = topic.watch || sectorText?.watch || '';
   return {
-    ref, title: topic.title, kindLabel: section ? '산업 이야기' : '투자 개념', summary: topic.summary,
-    sections: [...topic.steps, { kind: 'watch', title: '다음에 확인할 점', body: topic.watch }, { kind: 'scope', title: '해석할 때', body: topic.condition }],
+    ref, title: topic.title, kindLabel: section ? '산업 이야기' : '투자 개념', summary: lead,
+    sections: [...steps, ...(watch ? [{ kind: 'watch' as const, title: '다음에 확인할 점', body: watch }] : []), { kind: 'scope', title: '해석할 때', body: topic.condition }],
     sources: topic.sources,
     links: distinctLinks(ref, [related[0], companies[0], related[1], companies[1], ...related.slice(2), ...companies.slice(2)]),
   };

@@ -13,6 +13,7 @@ import styles from './StockCompanyOverview.module.css';
 import CompanyBusinessFlow from './CompanyBusinessFlow';
 import { companyBusinessFlow } from '@/lib/companyBusinessFlow';
 import StockPriceDrivers from './StockPriceDrivers';
+import { withoutRepeatedGlosses } from '@/utils/repeatedGloss';
 import InstrumentExplorationEntry from '../explore/InstrumentExplorationEntry';
 import type { ExplorationReadingState } from '../explore/ContextExploration';
 import DepositionOverview from './DepositionOverview';
@@ -34,8 +35,10 @@ export default function StockCompanyOverview({ symbol, name, profile, onRetry, e
   const comparison = guide?.comparison;
   const earnings = guide?.paths.earnings;
   const title = comparison?.title ?? firstQuestion?.question ?? (earnings ? '실적에서 확인할 점'
-    : detail ? '고객과 수익 구조' : summary ? (business.level === 'products' ? '거래소에 등록된 주요 제품' : '제품과 사업') : '종목·업종 정보');
-  const availableLead = comparison ? undefined : firstQuestion?.answer ?? earnings?.watch ?? continuation;
+    : detail ? (continuation ? '제품과 사업' : '고객과 수익 구조') : summary ? (business.level === 'products' ? '거래소에 등록된 주요 제품' : '제품과 사업') : '종목·업종 정보');
+  const rawLead = comparison ? undefined : firstQuestion?.answer ?? earnings?.watch ?? continuation;
+  // 같은 화면의 문단끼리 같은 용어 풀이를 되풀이하지 않는다(TSLA: FSD·로보택시 풀이가 두 번, 2026-12-13).
+  const [availableLead, customers, revenue, watch] = withoutRepeatedGlosses([rawLead, detail?.customers, detail?.revenue, detail?.watch?.replace(/^주비의 점검 관점이에요\.\s*/, '')]);
   const primarySource = comparison && guide.source;
   const sources = business.sources.filter(source => source.url !== primarySource?.url);
   const peer = comparison && sectorCompany(comparison.peer);
@@ -77,13 +80,13 @@ export default function StockCompanyOverview({ symbol, name, profile, onRetry, e
     </a>}
     {detail && !restricted && <div className={styles.chapters}>
       {firstQuestion && continuation && <section className={styles.chapter}><h4>제품과 쓰임</h4><p><StockReadingText>{continuation}</StockReadingText></p></section>}
-      <section className={styles.chapter}><h4>누가, 왜 쓰나요?</h4><p><StockReadingText>{detail.customers ?? ''}</StockReadingText></p></section>
-      <section className={styles.chapter}><h4>어떻게 돈을 버나요?</h4><p><StockReadingText>{detail.revenue ?? ''}</StockReadingText></p>
+      <section className={styles.chapter}><h4>누가, 왜 쓰나요?</h4><p><StockReadingText>{customers ?? ''}</StockReadingText></p></section>
+      <section className={styles.chapter}><h4>어떻게 돈을 버나요?</h4><p><StockReadingText>{revenue ?? ''}</StockReadingText></p>
         {business.origin !== 'engine' && companyBusinessFlow(symbol) && <details className={styles.businessFlow}><summary className={readingUI.disclosure}>돈이 들어오는 과정 살펴보기</summary><CompanyBusinessFlow symbol={symbol} /></details>}
       </section>
     </div>}
     {detail && !restricted && <details className={styles.businessQuestion}><summary className={readingUI.disclosure}>실적을 볼 때 무엇을 확인할까요?</summary>
-      <p><StockReadingText>{detail.watch?.replace(/^주비의 점검 관점이에요\.\s*/, '') ?? ''}</StockReadingText></p><span className={styles.editorialNote}>주비의 점검 관점</span>
+      <p><StockReadingText>{watch ?? ''}</StockReadingText></p><span className={styles.editorialNote}>주비의 점검 관점</span>
     </details>}
     {story && story.questions.length > 1 && <div className={styles.companyQuestions} aria-label={`${name} 더 알아보기`}>{story.questions.slice(1).map(question => <details key={question.id} className={styles.businessQuestion}>
       <summary className={readingUI.disclosure}>{question.question}</summary>

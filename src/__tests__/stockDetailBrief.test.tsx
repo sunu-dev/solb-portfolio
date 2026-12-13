@@ -39,7 +39,9 @@ describe('종목 상세의 첫 소개와 가격 비교', () => {
   });
   it('makes daily direction explicit even in the leveraged ETF introduction', () => {
     const intro = (symbol: string) => renderToStaticMarkup(<StockDetailIntroduction symbol={symbol} isFund />).replace(/<[^>]+>/g, '');
-    expect(intro('SOXS')).toContain('반대 방향 3배'); expect(intro('SOXL')).toContain('같은 방향 3배');
+    // 첫 문장이 'N배로 따라가는 ETF'라고 말하므로 둘째 줄은 같은 말 대신 하루 1% 예시로 방향을 보여준다.
+    expect(intro('SOXS')).toContain('반대 방향으로 3배'); expect(intro('SOXS')).toContain('1% 오르면 약 3% 내리고');
+    expect(intro('SOXL')).toContain('1% 오르면 약 3% 오르고');
     expect(intro('QQQ')).not.toContain('3배');
     expect(intro('MSFT')).not.toContain('클라우드');
   });

@@ -19,10 +19,12 @@ describe('linked reading in stock details', () => {
     for (const topic of EXPLORATION_TOPICS) {
       const article = page('topic', topic.id);
       const paragraphs = [article.summary, ...article.sections.map(section => section.body)];
-      const rawParagraphs = [topic.summary, ...topic.steps.map(step => step.body), topic.watch, topic.condition];
+      // 따로 열리는 문서는 이어 읽기 화면에서 비워 둔 요약·확인할 것을 산업 기준으로 채워 한 편으로 완결된다.
       expect(topic.steps.length, topic.id).toBeGreaterThan(0);
-      expect(paragraphs, topic.id).toEqual(rawParagraphs);
-      expect(new Set(rawParagraphs).size, topic.id).toBe(rawParagraphs.length);
+      expect(paragraphs.every(Boolean), topic.id).toBe(true);
+      expect(paragraphs.at(-1), topic.id).toBe(topic.condition);
+      for (const step of topic.steps) expect(paragraphs, topic.id).toContain(step.body);
+      expect(new Set(paragraphs).size, topic.id).toBe(paragraphs.length);
     }
   });
 

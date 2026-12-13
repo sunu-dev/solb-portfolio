@@ -15,11 +15,13 @@ export default function StockDetailIntroduction({ symbol, isFund, profile, onOpe
   const business = companyBusinessProfile(symbol, profile?.classification, profile?.business);
   const { story, intro } = companyDetailCopy(business);
   const fund = isFund ? fundProfile(symbol) : undefined;
-  const first = isFund ? fund && answerSentences(fundSummary(fund))[0] : intro ?? (onOpen ? business.summary : undefined);
+  const fundSentences = fund ? answerSentences(fundSummary(fund)) : [];
+  const first = isFund ? fundSentences[0] : intro ?? (onOpen ? business.summary : undefined);
   if (!first) return null;
 
+  // 첫 문장이 이미 'N배로 따라가는 ETF'라고 말하므로, 둘째 줄은 같은 말 대신 하루 1% 예시를 보여준다.
   const daily = fund?.multiple
-    ? `하루 수익률은 ${fund.multiple < 0 ? '반대 방향' : '같은 방향'} ${Math.abs(fund.multiple)}배를 목표로 해요.`
+    ? fundSentences[1] ?? `하루 수익률은 ${fund.multiple < 0 ? '반대 방향' : '같은 방향'} ${Math.abs(fund.multiple)}배를 목표로 해요.`
     : undefined;
   if (!onOpen) return <p className={styles.introduction} data-stock-introduction><StockReadingText>{daily ? `${first} ${daily}` : first}</StockReadingText></p>;
 

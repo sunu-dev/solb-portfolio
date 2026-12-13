@@ -1,7 +1,7 @@
 'use client';
 import FinancialText from '@/components/common/FinancialText';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { FUNDS, FUND_MECHANISMS, FUND_SELECTION, dailyTargetExample, fundBusinessLinks, fundCompanyName, fundComparisonFacts, fundComparisonReason, fundDailyExplanation, fundNextQuestions, fundQuestions, fundStrategyLabel, fundSummary, relatedFunds, type FundProfile, type FundQuestionId } from '@/lib/fundExploration';
+import { FUNDS, FUND_MECHANISMS, FUND_SELECTION, dailyTargetExample, fundBusinessLinks, fundCompanyName, fundComparisonFacts, fundComparisonReason, fundDailyExplanation, fundNextQuestions, fundQuestions, fundScenarioCaption, fundStrategyLabel, fundSummary, relatedFunds, type FundProfile, type FundQuestionId } from '@/lib/fundExploration';
 import { benchmarkLesson } from '@/lib/fundLearning';
 import { eunNeun } from '@/utils/koreanJosa';
 import KoreaFundExample from './KoreaFundExample';
@@ -21,6 +21,9 @@ const scenarios = [
   {id:'rise',label:'이틀 연속 상승',returns:[0.05,0.05],description:'지수가 이틀 연속 +5%: 100 → 105 → 110.25'},
   {id:'fall',label:'이틀 연속 하락',returns:[-0.05,-0.05],description:'지수가 이틀 연속 −5%: 100 → 95 → 90.25'},
 ];
+
+// 계산 오차(1e-14)가 '+0.00%'로 보이지 않게 반올림한 값으로 부호를 정한다.
+const signedPercent=(value:number)=>{const rounded=Number(value.toFixed(2));return `${rounded>0?'+':rounded<0?'−':''}${Math.abs(rounded).toFixed(2)}%`;};
 
 export interface FundExplorationProps {
   fund?:FundProfile; symbol:string; initialReading?:FundReadingState;
@@ -68,7 +71,7 @@ function FundReader({fund,symbol,initialReading,onOpenStock,onNews,onReadingChan
     {fund&&trail.length>0&&<nav className={styles.history} aria-label="상품 설명 탐색 경로"><button type="button" onClick={()=>navigate(trail.slice(0,-1))}>← 이전 설명</button><button type="button" onClick={()=>navigate([])}>상품 구조로</button></nav>}
     <h3 ref={heading} tabIndex={-1}><FinancialText>{fund ? question?.title ?? `${symbol} 한눈에` : '투자설명서에서 확인할 점'}</FinancialText></h3>
     {fund&&mechanism&&questions ? <>
-      {question?<div className={styles.answer} data-fund-answer={question.id}>{question.paragraphs.map(text=><p key={text}><FinancialText>{text}</FinancialText></p>)}</div>:<><p className={styles.summary} data-explanation-summary><FinancialText>{fundSummary(fund)}</FinancialText></p>{daily&&<div className={styles.note} data-explanation-daily><p><FinancialText>{daily.period}</FinancialText></p><p>{daily.costs}</p></div>}</>}
+      {question?<div className={styles.answer} data-fund-answer={question.id}>{(embedded&&trail.length===1?[fundSummary(fund),...(daily&&question.id==='returns'?[daily.period]:[]),...question.paragraphs]:question.paragraphs).map(text=><p key={text}><FinancialText>{text}</FinancialText></p>)}</div>:<><p className={styles.summary} data-explanation-summary><FinancialText>{fundSummary(fund)}</FinancialText></p>{daily&&<div className={styles.note} data-explanation-daily><p><FinancialText>{daily.period}</FinancialText></p></div>}</>}
       {!question&&entry&&<InstrumentExplorationEntry {...entry} image={`/illustrations/funds/${mechanism.icon}-v1.png`} open={targetOpen} onOpenChange={setTargetOpen}
         reading={industry} onReadingChange={setIndustry}
         onOpenStock={onOpenStock?(next,reading)=>onOpenStock(next,{trail,scenario:scenarioId,targetOpen:true,industry:reading}):undefined} />}
@@ -78,8 +81,8 @@ function FundReader({fund,symbol,initialReading,onOpenStock,onNews,onReadingChan
       {fund.multiple&&current==='pitfall'&&example&&<div className={styles.example} data-daily-example>
         <h4>같은 100에서 출발한다면</h4><p className={styles.note}>이해를 돕는 가상 계산이에요. 비용·오차 없이 매일 목표 배수를 달성한다고 가정하며 실제 수익 예측은 아니에요.</p>
         <div className={styles.scenarios} aria-label="가상 가격 흐름 선택">{scenarios.map(item=><button type="button" key={item.id} aria-pressed={scenario.id===item.id} onClick={()=>setScenarioId(item.id)}>{item.label}</button>)}</div>
-        <table><caption>{fund.underlyingSymbol ? scenario.description.replaceAll('지수', '기초주식') : scenario.description}</caption><thead><tr><th scope="col">시점</th><th scope="col"><FinancialText>{fund.underlyingSymbol ? fund.underlyingSymbol : '기초지수'}</FinancialText></th><th scope="col">일일 {fund.multiple}배</th></tr></thead><tbody>{example.map(row=><tr key={row.day}><th scope="row">{row.day?`${row.day}일 뒤`:'출발'}</th><td>{row.index.toFixed(2)}</td><td>{row.product.toFixed(2)}</td></tr>)}</tbody></table>
-        <p className={styles.exampleResult}>{fund.underlyingSymbol ? fund.underlyingSymbol : '지수'}는 {(example.at(-1)!.index-100).toFixed(2)}%, 가상 상품은 {(example.at(-1)!.product-100).toFixed(2)}%예요. 매일 달라진 금액에 다음 날 수익률이 적용된 결과예요.</p>
+        <table><caption>{fundScenarioCaption(scenario.description, fund)}</caption><thead><tr><th scope="col">시점</th><th scope="col"><FinancialText>{fund.underlyingSymbol ? fund.underlyingSymbol : '기초지수'}</FinancialText></th><th scope="col">일일 {fund.multiple}배</th></tr></thead><tbody>{example.map(row=><tr key={row.day}><th scope="row">{row.day?`${row.day}일 뒤`:'출발'}</th><td>{row.index.toFixed(2)}</td><td>{row.product.toFixed(2)}</td></tr>)}</tbody></table>
+        <p className={styles.exampleResult}>{fund.underlyingSymbol ? `${fund.underlyingSymbol}${eunNeun(fund.underlyingSymbol)}` : '지수는'} {signedPercent(example.at(-1)!.index-100)}, 가상 상품은 {signedPercent(example.at(-1)!.product-100)}예요. 매일 달라진 금액에 다음 날 수익률이 적용된 결과예요.</p>
       </div>}
       {current==='compare'&&<div className={styles.comparisons}>{[fund,...relatedFunds(fund)].map(item=>{
         const facts=fundComparisonFacts(item);
