@@ -1,4 +1,5 @@
 import type { FundKind, FundProfile } from './fundExploration';
+import { eunNeun } from '@/utils/koreanJosa';
 
 /** Definitions describe the asset/strategy, not a live cause of a ticker's move. */
 export const FUND_FOUNDATIONS: Record<FundKind, { meaning: string; watch: string }> = {
@@ -17,7 +18,7 @@ export const FUND_FOUNDATIONS: Record<FundKind, { meaning: string; watch: string
   'aggregate-bond': {meaning:'종합 채권은 국채·회사채 등 여러 채권을 묶은 것이에요. 투자등급은 신용평가사가 상대적으로 상환 능력이 높다고 평가한 등급이며 원금 보장을 뜻하지 않아요.',watch:'국채·회사채 비중, 신용등급, 금리 민감도를 봐요.'},
   'corporate-bond': {meaning:'회사채는 기업에 돈을 빌려주는 채권이에요. 국채보다 더 받으려는 금리 차이는 기업의 상환 위험을 감수하는 대가를 포함해요.',watch:'시장금리와 국채 대비 추가 금리, 신용등급 변화를 봐요.'},
   'high-yield': {meaning:'하이일드 채권은 신용등급이 낮아 더 높은 이자를 제시하는 채권이에요. 약속한 이자가 높아도 기업이 갚지 못하면 손실이 날 수 있어요.',watch:'부도율, 기업의 상환 여력, 추가 금리의 확대를 봐요.'},
-  'inflation-bond': {meaning:'TIPS는 미국 물가 변화에 맞춰 원금을 조정하는 국채예요. 물가 반영과 별개로 현재 시장에서 거래하는 채권 가격은 실질금리의 영향을 받아요.',watch:'물가에 따른 원금 조정과 실질금리 변화를 나눠 봐요.'},
+  'inflation-bond': {meaning:'TIPS는 미국 물가 변화에 맞춰 원금을 조정하는 국채예요. 물가 반영과 별개로 현재 시장에서 거래하는 채권 가격은 실질금리의 영향을 받아요.',watch:'물가에 따른 원금 조정과 실질금리 변화를 따로 확인해요.'},
   metal: {meaning:'현물은 실제 금·은 같은 자산 자체를 뜻해요. 이를 보관하는 상품은 금속 가격에 연결되며, 금광 회사의 이익에 투자하는 주식 상품과 달라요.',watch:'현물 가격과 달러·금리 환경, 보관·운용 비용을 봐요.'},
   'commodity-futures': {meaning:'선물은 정해진 미래 시점의 거래를 약속하는 계약이에요. 만기가 오면 새 계약으로 바꾸는데, 이 교체 가격도 성과에 영향을 줘요.',watch:'뉴스의 현물 가격과 보유 선물의 차이, 만기 교체 조건을 봐요.'},
   'bitcoin-spot': {meaning:'비트코인 현물 상품은 코인을 보관해 가격 변화에 참여하는 구조예요. ETF 주식을 사도 내 지갑으로 비트코인이 들어오는 것은 아니에요.',watch:'코인 가격의 기준 시각, 거래소 개장 시간, 보관 비용을 봐요.'},
@@ -44,7 +45,13 @@ const SP500: BenchmarkLesson = {name:'S&P 500',meaning:'미국 대형 기업 500
 const RUSSELL: BenchmarkLesson = {name:'러셀2000',meaning:'미국 주식시장 중 상대적으로 작은 기업 약 2,000개의 움직임을 보여주는 지수예요. 숫자 2000은 지수의 목표 구성 규모를 나타내요.',detail:'소형 기업은 자금 조달 환경과 경기 변화에 영향을 받을 수 있어요. 대형주 지수와 구성·비중이 달라 움직임도 같지 않아요.',source:'https://www.lseg.com/en/ftse-russell/indices/russell-2000-index'};
 const SEMI: BenchmarkLesson = {name:'NYSE 반도체지수',meaning:'미국에 상장한 반도체 관련 기업들의 주가를 묶는 지수예요. 칩 설계·생산·장비 등 서로 다른 역할의 기업이 포함될 수 있어요.',detail:'한 회사가 아닌 여러 기업의 가격을 비중에 따라 합쳐요. 반도체 수요 증가가 모든 기업의 이익 증가로 똑같이 이어지는 것은 아니에요.',source:'https://www.ishares.com/us/products/239705/ishares-phlx-semiconductor-etf'};
 export function benchmarkLesson(fund: FundProfile): BenchmarkLesson | undefined {
-  if (fund.symbol === 'TSLL') return {name:`${fund.underlyingSymbol} 보통주`,meaning:'보통주는 회사의 일부를 소유하는 권리예요. 이 상품은 여러 회사의 지수가 아니라 테슬라 한 회사의 하루 주가 변화를 기준으로 삼아요.',detail:'테슬라의 자동차·에너지 사업 실적과 전망, 이미 주가에 반영된 기대 등이 기초주식 가격에 영향을 줄 수 있어요. TSLL은 그 하루 변화의 2배를 목표로 하며 여러 날의 단순 2배는 아니에요.',source:fund.issuerUrl};
+  if (fund.underlyingSymbol) {
+    const company = fund.target.replace(/\s*\(.*$/, '');
+    return {name:`${fund.underlyingSymbol} 보통주`,
+      meaning:`${company} 회사의 일부를 소유하는 주식이에요. ${fund.symbol}${eunNeun(fund.symbol)} 여러 회사를 묶은 지수가 아니라 이 한 회사의 하루 주가 변화를 기준으로 삼아요.`,
+      detail:`${company}의 실적 발표처럼 이 회사에만 해당하는 소식도 여러 회사에 나뉘지 않고 그대로 반영돼요. 그래서 같은 배수의 지수 상품보다 하루 움직임이 클 수 있어요.`,
+      source:fund.issuerUrl};
+  }
   if (['TMF','TMV'].includes(fund.symbol)) return {name:'장기 미국 국채 지수',meaning:'미국 정부가 발행한 국채 중 만기가 20년 이상 남은 채권들의 수익률을 묶는 기준이에요. 배수를 곱하는 대상은 금리 숫자가 아닌 채권 지수의 하루 변화예요.',detail:'시장금리가 내리면 기존 고정금리 채권의 가격을 높이는 방향으로 작용하고, 금리가 오르면 반대예요. 만기가 긴 채권은 이 변화에 더 민감할 수 있어요.',source:fund.issuerUrl};
   if (['KORU','EWY'].includes(fund.symbol)) return KOREA;
   if (/나스닥100/.test(fund.target)) return NASDAQ;

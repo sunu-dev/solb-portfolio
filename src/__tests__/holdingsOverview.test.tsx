@@ -20,8 +20,8 @@ afterEach(() => usePortfolioStore.setState(original));
 const stock = (overrides: Partial<StockItem> = {}): StockItem => ({ symbol: 'AAPL', name: '애플', shares: 1, avgCost: 10, targetReturn: 0, ...overrides });
 const quote = (c: number, d = 0): QuoteData => ({ c, d, dp: c - d > 0 ? d / (c - d) * 100 : 0, h: c, l: c, o: c, pc: c - d, t: 1793678400 });
 const fx: MacroEntry = { value: 1300, change: 0, changePercent: 0 };
-function screen(holdings: StockItem[], quotes: Record<string, QuoteData | MacroEntry> = {}, currency: 'KRW' | 'USD' = 'KRW') {
-  usePortfolioStore.setState({ stocks: { investing: holdings, watching: [], sold: [] }, macroData: quotes, currency, alerts: [], rawCandles: {} });
+function screen(holdings: StockItem[], quotes: Record<string, QuoteData | MacroEntry> = {}, currency: 'KRW' | 'USD' = 'KRW', quotesSettledAt: number | null = 1) {
+  usePortfolioStore.setState({ stocks: { investing: holdings, watching: [], sold: [] }, macroData: quotes, currency, alerts: [], rawCandles: {}, quotesSettledAt });
 }
 
 describe('real quantities and complete arithmetic across brokers', () => {
@@ -102,12 +102,20 @@ describe('visible explanations and unknown values', () => {
     expect(html).toContain('매수가가 비어 있어요'); expect(html).not.toContain('profit-total');
     expect(html).not.toContain('종목을 추가하면 수익 현황');
   });
-  it('withholds the incomplete whole value but keeps a known purchase total and holding count', () => {
+  it('never shows a whole total with a missing price, but shows the known part with the missing names', () => {
     screen([stock(), stock({ symbol: 'MSFT' })], { AAPL: quote(20) }, 'USD');
     const html = renderToStaticMarkup(<Dashboard />);
-    expect(html).toContain('시세를 확인하지 못한 종목'); expect(html).not.toContain('assetValue');
+    expect(html).toContain('확인된 1종목 평가금액'); expect(html).toContain('합계에서 뺐어요');
+    expect(html).not.toContain('내 주식 평가금액');
+    expect(html).toContain('확인된 1종목 기준');
     expect(html).toContain('투자 원금'); expect(html).toContain('$20'); expect(html).toContain('2개');
-    expect(html).not.toContain('profit-total');
+    expect(html).not.toContain('시세를 확인하지 못한 종목');
+  });
+  it('before the first quote response, shows loading instead of a failure message', () => {
+    screen([stock(), stock({ symbol: 'MSFT' })], {}, 'USD', null);
+    const html = renderToStaticMarkup(<Dashboard />);
+    expect(html).toContain('시세를 불러오고 있어요');
+    expect(html).not.toContain('시세를 확인하지 못한 종목'); expect(html).not.toContain('합계에서 뺐어요');
   });
   it('keeps samples out of real totals but labels a sample-only dashboard', () => {
     screen([stock({ shares: 2 }), stock({ symbol: 'MSFT', demo: true, shares: 100 })], { AAPL: quote(20), MSFT: quote(500) }, 'USD');

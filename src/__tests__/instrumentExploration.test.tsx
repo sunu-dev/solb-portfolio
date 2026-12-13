@@ -36,7 +36,7 @@ describe('short introductions leading to the right asset', () => {
     expect(entry.scope).toContain('현재 구성 종목이나 비중 목록은 아니에요');
     const html = renderToStaticMarkup(<FundExploration symbol="SOXL" fund={fundProfile('SOXL')} initialReading={{trail:[],targetOpen:true}} />);
     expect(html).toContain(entry.scope);
-    expect(html.replace(/<[^>]*>/g,'')).toContain('하루에 1% 오르면 SOXL은 약 3% 오르도록');
+    expect(html.replace(/<[^>]*>/g,'')).toContain('이 지수가 하루 1% 오르면 약 3% 오르고');
   });
   it.each(['SGOV','GLD','IBIT','JEPI','TMF','TSLL','KORU'])('keeps %s tied to its own target instead of guessing an equity sector', symbol => {
     expect(fundExplorationEntry(fundProfile(symbol)!).sector).toBeUndefined();

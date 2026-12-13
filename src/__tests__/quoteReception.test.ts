@@ -7,7 +7,7 @@ vi.mock('@/store/portfolioStore', () => {
   const state = {
     getAllSymbols: () => m.symbols,
     updateMacroEntry: (key: string, value: unknown) => { m.entries[key] = value; },
-    setNetworkError: m.error, setLastUpdate: m.updated,
+    setNetworkError: m.error, setLastUpdate: m.updated, setQuotesSettledAt: vi.fn(),
     get macroData() { return m.entries; },
   };
   return { usePortfolioStore: Object.assign((selector?: (value: typeof state) => unknown) => selector ? selector(state) : state, { getState: () => state }), delay: vi.fn() };

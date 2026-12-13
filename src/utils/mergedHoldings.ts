@@ -127,8 +127,24 @@ export function holdingTotals(stocks: StockItem[], quotes: Record<string, unknow
     missingCosts: rows.filter(row => row.missingCost).length,
     missingPurchaseRates: rows.filter(row => row.missingPurchaseRate).length,
     missingFx: rows.some(row => row.missingFx),
+    // 일부 시세가 빠졌을 때 홈은 '확인된 종목만의 합계'를 이름표와 함께 보여준다. 완전한 합계(value)는 그대로 null로 둔다.
+    ...partialTotals(holdings, rows),
     // One company is one holding even when accounts recorded its cost in different currencies.
     count: new Set(holdings.map(stock => getStockIdentityKey(stock.symbol))).size };
+}
+
+function partialTotals(holdings: StockItem[], rows: { value: number | null; cost: number | null; missingPrice?: boolean }[]) {
+  const priced = rows.filter(row => row.value !== null);
+  const costed = priced.filter(row => row.cost !== null && row.cost > 0);
+  const knownCost = costed.reduce((sum, row) => sum + (row.cost ?? 0), 0);
+  const knownPnl = costed.length ? costed.reduce((sum, row) => sum + (row.value ?? 0) - (row.cost ?? 0), 0) : null;
+  return {
+    knownValue: priced.length ? priced.reduce((sum, row) => sum + (row.value ?? 0), 0) : null,
+    knownPnl,
+    knownPnlPct: knownPnl !== null && knownCost > 0 ? knownPnl / knownCost * 100 : null,
+    knownCount: new Set(holdings.filter((_, index) => rows[index].value !== null).map(stock => getStockIdentityKey(stock.symbol))).size,
+    missingPriceSymbols: [...new Set(holdings.filter((_, index) => rows[index].missingPrice).map(stock => stock.symbol))],
+  };
 }
 
 /**

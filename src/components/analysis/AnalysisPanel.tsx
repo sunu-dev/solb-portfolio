@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useEffectEvent, useState, useMemo, useCallback, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useState, useMemo, useCallback, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import dynamic from 'next/dynamic';
 import { usePortfolioStore } from '@/store/portfolioStore';
@@ -76,7 +76,7 @@ import StockLearning, { type LearningReadingState } from './StockLearning';
 import FundExploration, { type FundReadingState } from '@/components/explore/FundExploration';
 import AnalysisNavigation from './AnalysisNavigation';
 import { fundProfile, fundQuestions, type FundQuestionId } from '@/lib/fundExploration';
-import { isSingleStockLeverage, LEVERAGE_ANALYSIS_REFUSAL } from '@/utils/leverageGuard';
+import { detectLeverageProfile, isSingleStockLeverage, LEVERAGE_ANALYSIS_REFUSAL } from '@/utils/leverageGuard';
 import AiResultMeta from '@/components/common/AiResultMeta';
 import type { AiResultMeta as AiResultMetaValue } from '@/lib/aiResultMeta';
 import {
@@ -380,6 +380,11 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   const displayName = symbol ? companyDisplayName(symbol, [records[0]?.stock.name, explorationCompany(symbol)?.name, kr, companyProfile?.classification?.name, companyProfile?.identityName, catalogListing?.description]) : '';
   const isLev = isSingleStockLeverage(symbol || '', displayName);
   const isFund = isLev || !!fundProfile(symbol || '') || isDetailEtp(companyProfile) || catalogListing?.isEtp === true;
+  // 머리말 상품 이름표: '레버리지·인버스'처럼 둘을 함께 쓰지 않고 이 상품의 방향과 배수를 그대로 적는다.
+  const leverageProfile = detectLeverageProfile(symbol || '', displayName);
+  const fundKindLabel = leverageProfile.isLeverage
+    ? `${leverageProfile.isInverse ? '인버스' : '레버리지'}${leverageProfile.multiple && Math.abs(leverageProfile.multiple) !== 1 ? ` ${Math.abs(leverageProfile.multiple)}배` : ''}`
+    : '상장상품';
 
   const analysis = useMemo(() => {
     const raw = symbol ? rawCandles[symbol] : null;
@@ -1100,11 +1105,11 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
             <OverlayCloseButton icon="back" label={`${displayName} 닫기`} onClick={close} />
             <div className={`${overlay.titleBlock} ${panelStyles.identity}`}>
               <div className={panelStyles.titleLine}>
-                <h2 className={`${overlay.title} ${panelStyles.name}`} tabIndex={-1} data-dialog-initial-focus>{displayName}</h2>
+                <h2 className={`${overlay.title} ${panelStyles.name}`} tabIndex={-1} data-dialog-initial-focus>{keepParentheticalTogether(displayName)}</h2>
                 {/* Visible only while condensed; the price section below is what screen readers hear. */}
                 {price > 0 && <span className={panelStyles.headerPrice} aria-hidden="true">{headerPrice(price, quoteCurrency)}</span>}
               </div>
-              <p className={`${overlay.sub} ${panelStyles.symbol}`}>{listingMarket} <span>{symbol.replace(/\.(?:KS|KQ)$/i, '')}</span>{isFund && <span>{isLev ? '레버리지·인버스 상품' : '상장상품'}</span>}</p>
+              <p className={`${overlay.sub} ${panelStyles.symbol}`}>{listingMarket} <span>{symbol.replace(/\.(?:KS|KQ)$/i, '')}</span>{isFund && <span>{fundKindLabel}</span>}</p>
             </div>
             <div className={overlay.actions}>
               <button
@@ -1640,4 +1645,11 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
       </div>
     </>
   );
+}
+
+/** '테슬라(TSLA)'처럼 괄호가 붙은 낱말은 괄호 안에서 줄이 바뀌지 않게 한 덩어리로 묶는다(아이폰 사파리에서 '테슬라(' / 'TSLA) 2X'로 끊김). */
+function keepParentheticalTogether(name: string): ReactNode {
+  const parts = name.split(/(\S*\([^)]*\)\S*)/).filter(Boolean);
+  if (parts.length < 2) return name;
+  return parts.map((part, index) => /\(/.test(part) ? <span key={index} style={{ whiteSpace: 'nowrap' }}>{part}</span> : part);
 }

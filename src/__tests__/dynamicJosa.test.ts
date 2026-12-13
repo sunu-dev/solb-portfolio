@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { FUNDS, fundComparisonReason, fundDailyExplanation, fundProfile } from '@/lib/fundExploration';
+import { FUNDS, fundComparisonReason, fundDailyExplanation, fundProfile, fundSummary } from '@/lib/fundExploration';
 
 // 2026-12-09 audit: particles after symbols were hard-coded ("3배 반대 방향를", "QQQ은").
 it('attaches the right particle to fund symbols and inverse targets', () => {
@@ -9,6 +9,6 @@ it('attaches the right particle to fund symbols and inverse targets', () => {
   expect(reason).toContain('반대 방향을 목표로');
   expect(reason).not.toContain('방향를');
   const tqqq = fundProfile('TQQQ')!;
-  expect(fundDailyExplanation(tqqq)!.example).toContain('TQQQ는');
+  expect(fundSummary(tqqq)).toContain('TQQQ는');
   expect(fundDailyExplanation(tqqq)!.period).toContain('TQQQ가');
 });

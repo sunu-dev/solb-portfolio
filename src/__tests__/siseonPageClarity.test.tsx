@@ -69,7 +69,7 @@ describe('Siseon AI company understanding', () => {
       const business = companyBusinessProfile(symbol, profile);
       expect(business.level).toBe('detailed'); expect(business.summary).toContain('PC 화면');
       expect(business.customers).toContain('금융회사'); expect(business.revenue).toContain('설치·연결');
-      expect(business.watch).toContain('새 계약과 실제 매출');
+      expect(business.watch).toContain('새 계약이 실제 매출로');
       expect(business.sources.some(source => source.url.includes('20260320000041'))).toBe(true);
       expect(business.sources.some(source => source.url.includes('secern.ai/'))).toBe(true);
     }

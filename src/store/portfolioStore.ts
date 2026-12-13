@@ -113,6 +113,8 @@ interface PortfolioState {
   refreshInterval: number;
   customEvents: PresetEvent[];
   lastUpdate: string | null;
+  /** 이번 화면에서 시세 요청이 한 번이라도 끝난 시각(성공·실패 무관). 없으면 아직 불러오는 중이다. transient, partialize 제외 */
+  quotesSettledAt: number | null;
 
   // Daily snapshots (과거의 나 비교용)
   dailySnapshots: DailySnapshot[];
@@ -156,6 +158,7 @@ interface PortfolioState {
   setAutoRefresh: (val: boolean) => void;
   setRefreshInterval: (ms: number) => void;
   setLastUpdate: (time: string | null) => void;
+  setQuotesSettledAt: (time: number) => void;
   setEditingCat: (cat: StockCategoryKey | '') => void;
   setEditingIdx: (idx: number) => void;
   setAlerts: (alerts: Alert[]) => void;
@@ -267,6 +270,7 @@ export const usePortfolioStore = create<PortfolioState>()(
       refreshInterval: 30000,
       customEvents: [],
       lastUpdate: null,
+      quotesSettledAt: null,
       dailySnapshots: [],
       lastImportCheckpoint: null,
       portfolioImportHistory: [],
@@ -331,6 +335,7 @@ export const usePortfolioStore = create<PortfolioState>()(
       setAutoRefresh: (val) => set({ autoRefresh: val }),
       setRefreshInterval: (ms) => set({ refreshInterval: ms }),
       setLastUpdate: (time) => set({ lastUpdate: time }),
+      setQuotesSettledAt: (time) => set({ quotesSettledAt: time }),
       setEditingCat: (cat) => set({ editingCat: cat }),
       setEditingIdx: (idx) => set({ editingIdx: idx }),
       setAlerts: (alerts) => set({ alerts }),

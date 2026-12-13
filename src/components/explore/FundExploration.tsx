@@ -1,8 +1,9 @@
 'use client';
 import FinancialText from '@/components/common/FinancialText';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { FUNDS, FUND_MECHANISMS, FUND_SELECTION, dailyTargetExample, fundBusinessLinks, fundComparisonFacts, fundComparisonReason, fundDailyExplanation, fundNextQuestions, fundQuestions, fundStrategyLabel, fundSummary, relatedFunds, type FundProfile, type FundQuestionId } from '@/lib/fundExploration';
+import { FUNDS, FUND_MECHANISMS, FUND_SELECTION, dailyTargetExample, fundBusinessLinks, fundCompanyName, fundComparisonFacts, fundComparisonReason, fundDailyExplanation, fundNextQuestions, fundQuestions, fundStrategyLabel, fundSummary, relatedFunds, type FundProfile, type FundQuestionId } from '@/lib/fundExploration';
 import { benchmarkLesson } from '@/lib/fundLearning';
+import { eunNeun } from '@/utils/koreanJosa';
 import KoreaFundExample from './KoreaFundExample';
 import { usageEvent } from '@/lib/usageTelemetry';
 import StockExplorationLink from './StockExplorationLink';
@@ -46,6 +47,7 @@ function FundReader({fund,symbol,initialReading,onOpenStock,onNews,onReadingChan
   const current=trail.at(-1);
   const question=current&&questions?questions[current]:undefined;
   const benchmark=fund?benchmarkLesson(fund):undefined;
+  const companyName=fund?fundCompanyName(fund):undefined;
   const mechanism=fund?FUND_MECHANISMS[fund.kind]:undefined;
   const entry=fund?fundExplorationEntry(fund):undefined;
   const next=fund?fundNextQuestions(fund,current,trail):[];
@@ -88,13 +90,13 @@ function FundReader({fund,symbol,initialReading,onOpenStock,onNews,onReadingChan
           {item.symbol!==symbol&&<StockExplorationLink symbol={item.symbol} onNavigate={openStock}>{item.symbol} 구조 이어서 읽기</StockExplorationLink>}
         </article>;
       })}</div>}
-      {current==='target'&&fundBusinessLinks(symbol).length>0&&<><h4>기업은 실제로 무엇을 하나요?</h4><p className={styles.note}>투자 배경을 이해하는 기업 설명이에요. 현재 편입 목록이나 비중을 뜻하지 않아요.</p><div className={styles.actions}>{fundBusinessLinks(symbol).map(item=><StockExplorationLink key={item.symbol} symbol={item.symbol} onNavigate={openStock}>{item.label}</StockExplorationLink>)}</div></>}
+      {current==='target'&&fundBusinessLinks(symbol).length>0&&<>{companyName?<><h4>{companyName}{eunNeun(companyName)} 어떤 회사인가요?</h4><p className={styles.note}>{symbol}의 가격 기준이 되는 회사예요. 무엇을 팔아 돈을 버는지 알면 가격이 움직인 날의 소식을 읽기 쉬워요.</p></>:<><h4>지수 안의 대표 기업은 무엇을 하나요?</h4><p className={styles.note}>투자 배경을 이해하는 기업 설명이에요. 현재 편입 목록이나 비중을 뜻하지 않아요.</p></>}<div className={styles.actions}>{fundBusinessLinks(symbol).map(item=><StockExplorationLink key={item.symbol} symbol={item.symbol} onNavigate={openStock}>{item.label}</StockExplorationLink>)}</div></>}
       {current==='watch'&&<a className={styles.action} href={fund.issuerUrl} target="_blank" rel="noopener noreferrer">{symbol} 운용사의 구성·운용 공지 확인하기 <span className="sr-only">(새 창)</span></a>}
       <h4>{question?next.length?'이 설명에서 한 걸음 더':'읽었던 설명 다시 보기':'먼저 이 질문부터'}</h4>
       <div className={styles.questions}>{next.slice(0,2).map((id,index)=><button data-fund-question={id} className={`${styles.question} ${index===0?styles.primaryQuestion:''}`} type="button" key={id} onClick={()=>navigate([...trail,id])}><strong>{questions[id].title}</strong><span aria-hidden="true">→</span></button>)}</div>
       <details key={current ?? 'intro'} className={styles.sources} data-fund-more><summary className={readingUI.disclosure}>다른 궁금증 더 보기</summary><div className={styles.questions}>{(Object.keys(questions) as FundQuestionId[]).filter(id=>id!==current&&!next.slice(0,2).includes(id)).map(id=><button data-fund-question={id} className={styles.question} type="button" key={id} onClick={()=>navigate([...trail,id])}>{questions[id].title} →</button>)}</div></details>
       {onNews&&<button className={styles.action} type="button" onClick={onNews} style={{marginTop:16}}>구조를 알았다면, 최근 소식 확인하기 →</button>}
-      <details className={styles.sources}><summary className={readingUI.disclosure}>설명에 사용한 자료와 확인일</summary><p>상품 개요 확인: {fund.checkedAt}. 구성·비용·운용 방식은 바뀔 수 있어요. 일반 구조 설명과 오늘의 변동 원인은 구분해요.</p><a href={fund.sourceUrl} target="_blank" rel="noopener noreferrer">{symbol} 상품 개요 원문 (새 창)</a><a href={fund.issuerUrl} target="_blank" rel="noopener noreferrer">{symbol} 운용사 원문·구성·공시 확인 (새 창)</a>{fund.multiple&&<a href="https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-alerts/sec" target="_blank" rel="noopener noreferrer">미국 SEC · 일일 레버리지와 여러 날 수익률 (새 창)</a>}{benchmark&&<a href={benchmark.source} target="_blank" rel="noopener noreferrer">{benchmark.name} · 지수 설명 원문 (새 창)</a>}{symbol==='KORU'&&<a href="https://www.sec.gov/Archives/edgar/data/1424958/000119312526078549/d60837d497k.htm" target="_blank" rel="noopener noreferrer">KORU · 2026 투자설명서, 비중 제한·일일 목표·환율 (새 창)</a>}</details>
+      <details className={styles.sources}><summary className={readingUI.disclosure}>설명에 사용한 자료와 확인일</summary><p>상품 개요 확인: {fund.checkedAt}. 구성·비용·운용 방식은 바뀔 수 있어요. 일반 구조 설명과 오늘의 변동 원인은 구분해요.</p><a href={fund.sourceUrl} target="_blank" rel="noopener noreferrer">{symbol} 상품 개요 원문 (새 창)</a><a href={fund.issuerUrl} target="_blank" rel="noopener noreferrer">{symbol} 운용사 원문·구성·공시 확인 (새 창)</a>{fund.multiple&&<a href="https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-alerts/sec" target="_blank" rel="noopener noreferrer">미국 SEC · 일일 레버리지와 여러 날 수익률 (새 창)</a>}{benchmark&&!companyName&&<a href={benchmark.source} target="_blank" rel="noopener noreferrer">{benchmark.name} · 지수 설명 원문 (새 창)</a>}{symbol==='KORU'&&<a href="https://www.sec.gov/Archives/edgar/data/1424958/000119312526078549/d60837d497k.htm" target="_blank" rel="noopener noreferrer">KORU · 2026 투자설명서, 비중 제한·일일 목표·환율 (새 창)</a>}</details>
     </>:<>
       <p className={styles.summary} data-explanation-summary>이 상품의 투자 대상과 운용 방식은 아직 확인하지 못했어요.</p>
       <p className={styles.note}>투자설명서에서 어떤 자산에 투자하는지, 수익과 손실이 어떻게 정해지는지, 보수와 수수료는 얼마인지 살펴보세요.</p>

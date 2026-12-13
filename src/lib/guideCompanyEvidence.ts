@@ -38,7 +38,7 @@ const COMPANY_EVIDENCE: Record<string, CompanyEvidence> = {
   },
   TSLA: {
     name: '테슬라',
-    business: '전기차와 에너지 제품을 판매하며, 금리가 고객의 자동차 할부·리스 부담에 영향을 준다고 설명해요.',
+    business: '전기차와 에너지 제품을 만들어 팔아요. 연차보고서에서는 금리가 오르면 고객의 자동차 할부·리스 부담이 커질 수 있다고 밝혔어요.',
     source: { label: '테슬라 2025 사업보고서 · 경영진 설명', url: 'https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm', period: '2025 회계연도', reviewedAt: '2026-12-12' },
     paths: {
       rates: { path: '금리 전망 → 자동차 할부·리스 부담 → 구매 수요와 판매 조건', condition: '실제 대출금리와 할인 정책, 신차 경쟁이 함께 작용해요. 금리 인하가 판매 증가를 보장하지는 않아요.', watch: '다음 실적에서 차량 인도량, 판매 가격·할인 설명, 자동차 부문의 이익률을 함께 봐요.' },
@@ -66,7 +66,7 @@ const COMPANY_EVIDENCE: Record<string, CompanyEvidence> = {
   },
   'KR:005930': {
     name: '삼성전자',
-    business: '스마트폰과 가전제품을 만들고, 데이터를 저장하는 메모리 반도체도 공급해요. 실적을 볼 때는 메모리 가격과 스마트폰·가전 판매를 나눠 봐요.',
+    business: '스마트폰과 가전제품을 만들고, 데이터를 저장하는 메모리 반도체도 공급해요. 메모리 가격과 스마트폰·가전 판매는 실적에 따로 영향을 줘요.',
     source: { label: '삼성전자 2026년 3분기 실적 발표', url: 'https://news.samsung.com/global/samsung-electronics-announces-third-quarter-2026-results', period: '2026년 3분기', reviewedAt: '2026-12-12' },
     comparison: {
       title: '메모리 칩과 스마트폰·가전을 만들어요',

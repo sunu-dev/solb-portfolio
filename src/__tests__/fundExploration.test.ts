@@ -42,8 +42,8 @@ describe('ETF evidence and connected explanations',()=>{
   });
   it('distinguishes Korean benchmark, semiconductor basket and interest-rate exposure',()=>{
     expect(fundQuestions(fundProfile('KORU')!).target.paragraphs.join(' ')).toContain('코스피 등락률에 바로 3을 곱하는 상품은 아니에요');
-    expect(fundQuestions(fundProfile('SOXL')!).target.paragraphs.join(' ')).toContain('엔비디아 한 회사');
-    expect(fundQuestions(fundProfile('TMF')!).target.paragraphs.join(' ')).toContain('금리 자체가 아니라');
+    expect(fundQuestions(fundProfile('SOXL')!).target.paragraphs.join(' ')).toContain('NYSE 반도체지수는 미국에 상장한');
+    expect(fundQuestions(fundProfile('TMF')!).target.paragraphs.join(' ')).toContain('금리 숫자가 아닌');
     expect(fundProfile('QQQ')!.kind).not.toBe(fundProfile('QYLD')!.kind);
     expect(fundProfile('IBIT')!.kind).not.toBe(fundProfile('BITO')!.kind);
     expect(fundProfile('ETHA')!.kind).not.toBe(fundProfile('IBIT')!.kind);
@@ -58,7 +58,7 @@ describe('ETF evidence and connected explanations',()=>{
       expect(isSingleStockLeverage(fund.symbol,name)).toBe(!!fund.underlyingSymbol);
     }
     expect(isSingleStockLeverage('TSLL')).toBe(true);
-    expect(fundSummary(fundProfile('SQQQ')!)).toContain('약 3% 내리도록');
+    expect(fundSummary(fundProfile('SQQQ')!)).toContain('1% 오르면 약 3% 내리고');
   });
 });
 

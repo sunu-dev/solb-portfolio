@@ -16,6 +16,7 @@ import { checkAllAlerts } from '@/utils/alertsEngine';
 import { readDailyCandles } from '@/lib/dailyCandles';
 import { newsClient, type NewsFetchResult } from '@/lib/newsFeed';
 import { loadQuoteBatch } from '@/lib/quoteClient';
+import { quoteCacheMaxAge } from '@/lib/quoteCacheAge';
 export type { NewsFetchResult } from '@/lib/newsFeed';
 
 
@@ -59,7 +60,7 @@ export async function searchStocks(query: string, signal?: AbortSignal): Promise
 export function useStockData() {
   const {
     getAllSymbols, updateMacroEntry,
-    updateCandleCache, updateRawCandles, setLastUpdate,
+    updateCandleCache, updateRawCandles, setLastUpdate, setQuotesSettledAt,
     setAlerts, setNetworkError,
   } = usePortfolioStore(useShallow(state => ({
     getAllSymbols: state.getAllSymbols,
@@ -67,6 +68,7 @@ export function useStockData() {
     updateCandleCache: state.updateCandleCache,
     updateRawCandles: state.updateRawCandles,
     setLastUpdate: state.setLastUpdate,
+    setQuotesSettledAt: state.setQuotesSettledAt,
     setAlerts: state.setAlerts,
     setNetworkError: state.setNetworkError,
   })));
@@ -77,12 +79,12 @@ export function useStockData() {
 
     // Stale-While-Revalidate: show cached prices instantly (even if stale)
     const QUOTE_CACHE_KEY = 'solb_quote_cache';
+    const cacheMaxAge = quoteCacheMaxAge();
     try {
       const cached = localStorage.getItem(QUOTE_CACHE_KEY);
       if (cached) {
         const { data, ts } = JSON.parse(cached);
-        // Restore the last response only within its five-minute freshness window.
-        if (Date.now() - ts < 5 * 60 * 1000) {
+        if (Date.now() - ts < cacheMaxAge) {
           for (const [sym, quote] of Object.entries(data)) {
             if (quote && (quote as QuoteData).c) updateMacroEntry(sym, quote as QuoteData);
           }
@@ -95,7 +97,7 @@ export function useStockData() {
       const macroCached = localStorage.getItem('solb_macro_cache');
       if (macroCached) {
         const { data, ts } = JSON.parse(macroCached);
-        if (Date.now() - ts < 5 * 60 * 1000) {
+        if (Date.now() - ts < cacheMaxAge) {
           for (const [key, val] of Object.entries(data)) {
             if (val) updateMacroEntry(key, val as QuoteData);
           }
@@ -187,6 +189,7 @@ export function useStockData() {
     // 이번 응답만 검사한다. 지수는 store에 c가 아닌 value로 저장되며,
     // 반대로 과거 캐시의 c는 이번 요청의 성공을 증명하지 않는다.
     const receivedCount = allSyms.filter(sym => receivedSymbols.has(sym)).length;
+    setQuotesSettledAt(Date.now());
     if (receivedCount === 0) {
       setNetworkError('시세 데이터를 불러오지 못했어요. 잠시 후 새로고침 해주세요.');
     } else if (receivedCount < allSyms.length) {
@@ -198,7 +201,7 @@ export function useStockData() {
     if (receivedCount === allSyms.length) {
       setLastUpdate(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
     }
-  }, [getAllSymbols, updateMacroEntry, setLastUpdate, setNetworkError]);
+  }, [getAllSymbols, updateMacroEntry, setLastUpdate, setNetworkError, setQuotesSettledAt]);
 
   const fetchAllCandles = useCallback(async () => {
     const syms = getAllSymbols();

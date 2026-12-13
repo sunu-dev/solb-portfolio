@@ -1,5 +1,6 @@
 'use client';
 
+import { quoteCacheMaxAge } from '@/lib/quoteCacheAge';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useEffect, useState } from 'react';
@@ -181,7 +182,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
 
       // Instantly restore cached macro + quote data from localStorage
       const { updateMacroEntry } = usePortfolioStore.getState();
-      const CACHE_TTL = 5 * 60 * 1000;
+      const CACHE_TTL = quoteCacheMaxAge();
       try {
         const macroCached = localStorage.getItem('solb_macro_cache');
         if (macroCached) {

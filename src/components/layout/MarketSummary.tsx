@@ -374,6 +374,7 @@ const TICKER_LABELS = ['S&P 500', 'NASDAQ', '다우존스', '코스피', '코스
 export default function MarketSummary() {
   const now = useNow();
   const macroData = usePortfolioStore(state => state.macroData);
+  const quotesSettledAt = usePortfolioStore(state => state.quotesSettledAt);
   const [activeMarket, setActiveMarket] = useState<MarketKey | null>(null);
   const marketStatusRef = useRef<HTMLDivElement>(null);
   const statusButtons = useRef<Record<MarketKey, HTMLButtonElement | null>>({ KR: null, US: null });
@@ -439,8 +440,10 @@ export default function MarketSummary() {
           className="flex items-center mx-auto market-summary-bar"
           style={{ maxWidth: '1440px', padding: '10px 32px', gap: '8px' }}
         >
-          <div className="skeleton-shimmer" style={{ width: '120px', height: '24px', borderRadius: '12px' }} />
-          <div className="skeleton-shimmer" style={{ width: '120px', height: '24px', borderRadius: '12px' }} />
+          {quotesSettledAt === null ? <>
+            <div className="skeleton-shimmer" role="status" aria-label="지수를 불러오고 있어요" style={{ width: '120px', height: '24px', borderRadius: '12px' }} />
+            <div className="skeleton-shimmer" aria-hidden="true" style={{ width: '120px', height: '24px', borderRadius: '12px' }} />
+          </> : <p role="status" style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>지수를 받지 못했어요. 잠시 뒤 다시 불러와요.</p>}
         </div>
       </div>
     );

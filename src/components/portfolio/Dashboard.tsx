@@ -32,7 +32,7 @@ export default function Dashboard() {
     stocks, macroData,
     setAnalysisSymbol, currency, setCurrency, networkError, setNetworkError,
     rawCandles, recordDailySnapshot,
-    investorType, investorTypeSetAt, setCurrentSection,
+    investorType, investorTypeSetAt, setCurrentSection, quotesSettledAt,
   } = usePortfolioStore(useShallow(state => ({
     stocks: state.stocks, macroData: state.macroData,
     setAnalysisSymbol: state.setAnalysisSymbol, currency: state.currency,
@@ -40,6 +40,7 @@ export default function Dashboard() {
     setNetworkError: state.setNetworkError, rawCandles: state.rawCandles,
     recordDailySnapshot: state.recordDailySnapshot,
     investorType: state.investorType, investorTypeSetAt: state.investorTypeSetAt, setCurrentSection: state.setCurrentSection,
+    quotesSettledAt: state.quotesSettledAt,
   })));
   const [detailsOpen, setDetailsOpen] = useState(false);
   const typeMeta = INVESTOR_TYPES[investorType];
@@ -101,6 +102,15 @@ export default function Dashboard() {
   const displayTotals = currency === 'KRW' ? data.krw : data.usd;
   const valueAvailable = displayTotals.value !== null;
   const pnlAvailable = displayTotals.pnl !== null;
+  // 첫 시세 응답 전에는 '확인하지 못했어요'가 아니라 불러오는 중이다(2026-12-13 실기기: 열자마자 실패 문구가 보임).
+  const quotesLoading = !valueAvailable && displayTotals.missingPrices > 0 && quotesSettledAt === null;
+  // 일부 종목만 시세가 빠졌으면 전부 숨기지 않고, 확인된 종목의 합계에 빠진 종목 이름을 붙여 보여준다.
+  const onlyPricesMissing = displayTotals.missingPrices > 0 && !displayTotals.missingFx;
+  const partialValue = !valueAvailable && !quotesLoading && onlyPricesMissing ? displayTotals.knownValue : null;
+  const missingNames = displayTotals.missingPriceSymbols.map(symbol => STOCK_KR[symbol] || symbol.replace(/\.(?:KS|KQ)$/i, ''));
+  const missingList = missingNames.length > 2 ? `${missingNames.slice(0, 2).join('·')} 외 ${missingNames.length - 2}개` : missingNames.join('·');
+  const partialNote = `${missingList} 시세를 아직 받지 못해 합계에서 뺐어요.`;
+  const formatAmount = (amount: number) => currency === 'KRW' ? formatKrw(Math.round(amount), { suffix: '원', prefix: false }) : formatUsd(amount, 0);
   const missingMessage = displayTotals.missingPrices ? '시세를 확인하지 못한 종목이 있어 전체 금액과 손익을 아직 계산할 수 없어요.'
     : displayTotals.missingFx ? '현재 환율을 확인하지 못해 이 통화로 전체 금액을 합칠 수 없어요.'
     : displayTotals.missingCosts ? '매수가가 비어 있어요. 입력하면 전체 손익을 계산할 수 있어요.'
@@ -216,10 +226,12 @@ export default function Dashboard() {
         {!data.hasInvestment && <p className={styles.greeting}>{overviewNote}</p>}
         {data.hasInvestment && <div className={styles.valuation}>
           <div className={styles.asset}>
-            <span className={styles.assetLabel}>{data.isSample ? '샘플 주식 평가금액' : '내 주식 평가금액'}</span>
+            <span className={styles.assetLabel}>{data.isSample ? '샘플 주식 평가금액' : partialValue !== null ? `확인된 ${displayTotals.knownCount}종목 평가금액` : '내 주식 평가금액'}</span>
             {valueAvailable ? <strong className={styles.assetValue}>{currency === 'KRW'
               ? formatKrw(Math.round(data.totalValueWon), { suffix: '원', prefix: false })
               : formatUsd(data.totalValue, 0)}</strong>
+              : quotesLoading ? <span role="status" aria-label="시세를 불러오고 있어요" className="skeleton-shimmer" style={{ display: 'block', width: 168, height: 34, borderRadius: 8, marginTop: 6 }} />
+              : partialValue !== null ? <><strong className={styles.assetValue}>{formatAmount(partialValue)}</strong><p role="status" style={{ fontSize: 13, lineHeight: 1.7, color: 'var(--text-secondary)', margin: '4px 0 0' }}>{partialNote}</p></>
               : <p role="status" style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--text-secondary)' }}>{missingMessage}</p>}
           </div>
           <div className={`${appUI.segments} ${styles.currency}`} role="group" aria-label="통화 단위 전환">
@@ -248,7 +260,13 @@ export default function Dashboard() {
                 </button>
               </div>
               {!pnlAvailable ? (
-                <p style={{ fontSize: 13, lineHeight: 1.8, color: 'var(--text-secondary)', margin: '8px 0' }}>{valueAvailable ? missingMessage : '전체 손익도 필요한 정보를 확인한 뒤 표시해요.'}</p>
+                quotesLoading ? <span aria-hidden="true" className="skeleton-shimmer" style={{ display: 'block', width: 140, height: 28, borderRadius: 8, margin: '8px 0' }} />
+                : partialValue !== null && displayTotals.knownPnl !== null ? <div className="profit-total">
+                  <span className="tabular-nums" style={{ fontSize: 'clamp(18px, 6cqi, 30px)', fontWeight: 800, color: displayTotals.knownPnl >= 0 ? 'var(--color-gain, #EF4452)' : 'var(--color-loss, #3182F6)', letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>{displayTotals.knownPnl >= 0 ? '+' : '-'}{formatAmount(Math.abs(displayTotals.knownPnl))}</span>
+                  {displayTotals.knownPnlPct !== null && <span className="profit-percent" style={{ fontSize: 14, fontWeight: 700, color: displayTotals.knownPnl >= 0 ? 'var(--color-gain, #EF4452)' : 'var(--color-loss, #3182F6)', whiteSpace: 'nowrap' }}>{displayTotals.knownPnl >= 0 ? '+' : '-'}{Math.abs(displayTotals.knownPnlPct).toFixed(2)}%</span>}
+                  <p style={{ fontSize: 12, lineHeight: 1.6, color: 'var(--text-tertiary, #8B95A1)', margin: '2px 0 0' }}>확인된 {displayTotals.knownCount}종목 기준</p>
+                </div>
+                : <p style={{ fontSize: 13, lineHeight: 1.8, color: 'var(--text-secondary)', margin: '8px 0' }}>{valueAvailable ? missingMessage : partialValue !== null ? '확인된 종목에 매수가가 없어 손익은 아직 계산하지 않았어요.' : '금액을 확인하면 손익도 함께 보여드려요.'}</p>
               ) : (
               <div className="profit-total">
                 <span className="tabular-nums" style={{ fontSize: 'clamp(18px, 6cqi, 30px)', fontWeight: 800, color: isGain ? 'var(--color-gain, #EF4452)' : 'var(--color-loss, #3182F6)', letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
@@ -489,46 +507,12 @@ export default function Dashboard() {
 }
 
 function TermTip({ term }: { term: { term: string; simple: string; analogy: string } }) {
-  const [open, setOpen] = useState(false);
+  // 다른 화면과 같은 펼침 모양(readingUI.disclosure). 예전의 💡·'자세히 보기 ▼' 글자 기호는 쓰지 않는다.
   return (
-    <div style={{ marginTop: 12 }}>
-      <button
-        onClick={() => setOpen(v => !v)}
-        style={{
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          padding: '8px 0',
-          background: 'none',
-          border: 'none',
-          fontSize: 11,
-          color: 'var(--text-tertiary, #B0B8C1)',
-          cursor: 'pointer',
-          borderTop: '1px solid var(--border-light, #F2F4F6)',
-          marginTop: 8,
-          textAlign: 'left'
-        }}
-      >
-        <span>💡 주비의 쉬운 지식 가이드: <strong>{term.term}</strong></span>
-        <span style={{ marginLeft: 'auto', fontSize: 10 }}>{open ? '간략히 보기 ▲' : '자세히 보기 ▼'}</span>
-      </button>
-      {open && (
-        <div style={{ marginTop: 8, padding: '12px', borderRadius: 12, background: 'var(--color-info-bg, rgba(49,130,246,0.04))', border: '1px solid rgba(49,130,246,0.08)', animation: 'slideDown 0.3s ease' }}>
-          <div style={{ fontSize: 13, color: 'var(--text-primary, #191F28)', fontWeight: 700, marginBottom: 4 }}>
-            {term.term} — {term.simple}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-secondary, #4E5968)', lineHeight: 1.6 }}>
-            {term.analogy}
-          </div>
-        </div>
-      )}
-      <style>{`
-        @keyframes slideDown {
-          from { opacity: 0; transform: translateY(-5px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
-    </div>
+    <details style={{ marginTop: 16, borderTop: '1px solid var(--border-light, #F2F4F6)', paddingTop: 4 }}>
+      <summary className={readingUI.disclosure}>오늘의 용어 · {term.term}</summary>
+      <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-primary, #191F28)', fontWeight: 600, lineHeight: 1.6 }}>{term.term} · {term.simple}</p>
+      <p style={{ margin: '6px 0 4px', fontSize: 13, color: 'var(--text-secondary, #4E5968)', lineHeight: 1.7 }}>{term.analogy}</p>
+    </details>
   );
 }

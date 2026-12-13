@@ -180,7 +180,7 @@ export const SECTOR_COMPANY_EVIDENCE: SectorCompany[] = [
     "symbol": "006400.KS",
     "name": "삼성SDI",
     "role": "배터리·전자재료",
-    "business": "배터리와 전자재료 사업을 운영해요. 전기차용·에너지 저장용 등 제품별 수요를 나눠봐요.",
+    "business": "배터리와 전자재료 사업을 운영해요. 전기차용과 에너지 저장용 배터리는 수요가 따로 움직일 수 있어요.",
     "source": {
       "label": "삼성SDI · 공식 사업 소개",
       "url": "https://www.samsungsdi.com/business/index.html",
@@ -191,7 +191,7 @@ export const SECTOR_COMPANY_EVIDENCE: SectorCompany[] = [
     "symbol": "XOM",
     "name": "엑슨모빌",
     "role": "에너지·화학",
-    "business": "원유·가스 생산과 정유·화학 등 사업을 운영해요. 사업별 가격과 비용의 영향을 나눠봐요.",
+    "business": "원유·가스 생산과 정유·화학 사업을 함께 해요. 같은 유가 변화도 원유를 파는 사업과 원유를 원료로 쓰는 사업에는 다르게 작용해요.",
     "source": {
       "label": "엑슨모빌 · 공식 사업 소개",
       "url": "https://corporate.exxonmobil.com/what-we-do",
@@ -213,7 +213,7 @@ export const SECTOR_COMPANY_EVIDENCE: SectorCompany[] = [
     "symbol": "005380.KS",
     "name": "현대자동차",
     "role": "완성차",
-    "business": "승용차·SUV·전기차 등 차량을 판매해요. 차종과 지역별 수요를 나눠봐요.",
+    "business": "승용차·SUV·전기차를 만들어 팔아요. 같은 회사 안에서도 차종과 지역마다 판매 흐름이 달라요.",
     "source": {
       "label": "현대자동차 · 공식 사업 소개",
       "url": "https://www.hyundai.com/worldwide/en/vehicles",
@@ -375,7 +375,7 @@ export const INDUSTRY_SECTORS: SectorDefinition[] = [
       "AAPL",
       "AMZN"
     ],
-    "intro": "기기·소프트웨어·클라우드는 돈을 버는 방식이 달라요. 고객과 비용부터 나눠봐요.",
+    "intro": "기기·소프트웨어·클라우드는 돈을 버는 방식이 달라요. 누가 사는지, 어디에 비용이 드는지도 서로 달라요.",
     "driver": "클라우드 매출이 늘면 이익도 같이 늘까요?",
     "steps": [
       {
@@ -635,7 +635,7 @@ export const INDUSTRY_SECTORS: SectorDefinition[] = [
       "TMO",
       "207940.KS"
     ],
-    "intro": "보험·진료·연구 도구·의약품은 서로 다른 시장이에요. 같은 의료 뉴스의 영향도 나눠봐요.",
+    "intro": "보험·진료·연구 도구·의약품은 서로 다른 시장이에요. 같은 의료 뉴스도 회사마다 영향이 달라요.",
     "driver": "의료 이용이 늘면 헬스케어 회사에 모두 좋을까요?",
     "steps": [
       {
@@ -693,7 +693,7 @@ export const INDUSTRY_SECTORS: SectorDefinition[] = [
       },
       {
         "title": "납품 이후도 사업이에요",
-        "body": "항공 엔진처럼 정비·서비스가 이어지는 사업은 새 제품 판매와 나눠봐요."
+        "body": "항공 엔진처럼 판 뒤에도 정비·서비스 매출이 이어지는 사업은 새 제품 판매와 따로 움직여요."
       }
     ],
     "watch": "수주 잔고·납품 일정·원가·서비스 매출과 현금흐름을 봐요.",
@@ -873,7 +873,7 @@ export const INDUSTRY_SECTORS: SectorDefinition[] = [
     "checks": [
       {
         "title": "소재에서 완제품까지",
-        "body": "빛을 다루는 소재와 레이저·송수신 부품은 다른 생산 단계예요. 코히런트와 루멘텀의 제품 범위를 나눠봐요."
+        "body": "빛을 다루는 소재와 레이저·송수신 부품은 다른 생산 단계예요. 코히런트와 루멘텀도 만드는 제품의 범위가 달라요."
       },
       {
         "title": "회사가 파는 시장",
@@ -938,7 +938,7 @@ export const INDUSTRY_SECTORS: SectorDefinition[] = [
       "ASML",
       "LIN"
     ],
-    "intro": "소부장은 소재·부품·장비의 줄임말이에요. 반도체 공정에 무엇을 공급하는지 나눠봐요.",
+    "intro": "소부장은 소재·부품·장비의 줄임말이에요. 회사마다 반도체 공정에 공급하는 것이 달라요.",
     "driver": "반도체 공장 투자 소식이 소부장에 어떻게 이어질까요?",
     "steps": [
       {
@@ -1156,7 +1156,7 @@ export const INDUSTRY_SECTORS: SectorDefinition[] = [
       "006400.KS",
       "TSLA"
     ],
-    "intro": "배터리는 전기차와 에너지 저장장치 등에 쓰여요. 고객과 제품을 나눠봐요.",
+    "intro": "배터리는 전기차와 에너지 저장장치 등에 쓰여요. 회사마다 주요 고객과 제품이 달라요.",
     "driver": "전기차 판매가 늘면 배터리 회사도 좋아질까요?",
     "steps": [
       {

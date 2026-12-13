@@ -74,7 +74,7 @@ export default function JoobiAssistantLauncher({ symbol, name, inDialog = false 
     // Phones on the app shell hide the text, so the button keeps a name; elsewhere it holds the visible text and
     // the name starts with it (WCAG 2.5.3). The space after <strong> keeps "주비에게 물어보기 궁금한…" apart.
     aria-label={`주비에게 물어보기 ${prompt}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-    <JoobiAvatar size={48} />
+    <JoobiAvatar size={48} eager />
     <span className={styles.label}><strong>주비에게 물어보기</strong>{' '}
       <span>{prompt}</span></span>
   </button>;

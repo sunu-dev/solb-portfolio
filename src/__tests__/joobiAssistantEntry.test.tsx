@@ -34,7 +34,8 @@ describe('discoverable Joobi entry and relevant clock notices', () => {
     const shell = renderToStaticMarkup(<JoobiAssistantLauncher />);
     const detail = renderToStaticMarkup(<JoobiAssistantLauncher symbol="005930.KS" name="삼성전자" inDialog />);
     expect(shell).not.toContain('data-joobi-dock');
-    expect(detail).toMatch(/^<div[^>]* data-joobi-dock="true">/);
+    // eager 그림은 React가 <link rel=preload>를 앞에 붙인다(실제 화면에서는 head로 옮겨진다).
+    expect(detail).toMatch(/^(?:<link[^>]*>)*<div[^>]* data-joobi-dock="true">/);
     expect(detail).toContain('주비에게 물어보기');
     expect(detail).toContain('aria-label="주비에게 물어보기 삼성전자, 어떤 점이 궁금하세요?"');
     expect(detail).not.toContain('>질문하기<');
