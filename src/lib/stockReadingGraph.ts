@@ -9,10 +9,11 @@ import {
 } from './contextExploration';
 import { financialTerm, financialTermMatches, type FinancialTerm } from './financialTerms';
 import {
-  fundBusinessLinks, fundComparisonReason, fundProfile, fundQuestions, fundSummary, relatedFunds,
+  fundBusinessLinks, fundComparisonReason, fundProfile, fundQuestions, fundSummary, fundTargetSentence, relatedFunds,
   type FundProfile,
 } from './fundExploration';
 import { benchmarkLesson } from './fundLearning';
+import { gwaWa } from '@/utils/koreanJosa';
 import { classifiedSectors, SECTORS, sectorOverview, type SectorProfile } from './sectorExploration';
 
 export interface ReadingRef { kind: 'stock' | 'topic' | 'term'; id: string }
@@ -100,7 +101,8 @@ function fundPage(ref: ReadingRef, context: ReadingContext | undefined, fund?: F
     for (const company of fundBusinessLinks(fund.symbol).slice(0, 2)) {
       links.push(stockLink(company.symbol, '산업을 이해하는 기업 사례 · ' + company.label));
     }
-    for (const other of relatedFunds(fund).slice(0, 2)) links.push(stockLink(other.symbol, fundComparisonReason(fund, other)));
+    // 영어 상품명만 덩그러니 보이지 않게 'VT와 비교해 읽기'로 부르고, 비교 이유가 없으면 그 상품이 담는 대상을 설명으로 쓴다.
+    for (const other of relatedFunds(fund).slice(0, 2)) links.push({ ...stockLink(other.symbol, fundComparisonReason(fund, other) || fundTargetSentence(other)), shortTitle: `${other.symbol}${gwaWa(other.symbol)} 비교해 읽기` });
   }
   if (fund) links.push(termById('etf'), termById('index'), termById('return'));
   else links.push(termById('return', '가격 변화와 받은 현금을 함께 보는 수익률의 뜻을 읽어요.'), termById('index'), termById('benchmark'));

@@ -1,7 +1,7 @@
 import { benchmarkLesson, FUND_FOUNDATIONS } from './fundLearning';
 import catalogue from '@/data/etf-explanations.json';
 import { getStockIdentityKey } from '@/utils/stockCurrency';
-import { eulReul, euroRo, eunNeun, hasJongseong, iGa, ieyoYeyo } from '@/utils/koreanJosa';
+import { eulReul, euroRo, eunNeun, iGa, ieyoYeyo } from '@/utils/koreanJosa';
 
 export interface FundMechanism {
   label: string;
@@ -160,14 +160,14 @@ export function fundComparisonReason(fund:FundProfile, other:FundProfile) {
     if(other.underlyingSymbol) return `${goal} 지수가 아니라 한 회사의 주가가 기준이라 그 회사의 소식이 그대로 반영돼요.`;
     return `${goal} 같은 지수를 보더라도 배수와 방향이 다르면 결과가 달라요.`;
   }
-  if(fund.kind===other.kind) return `${FUND_MECHANISMS[fund.kind].label}${hasJongseong(FUND_MECHANISMS[fund.kind].label) ? '이라는' : '라는'} 운용 구조를 함께 살펴봐요. 같은 기초지수나 구성이라는 뜻은 아니에요.`;
-  return '투자 대상과 수익을 만드는 방식이 어떻게 다른지 비교해요.';
+  // 같은 종류끼리는 상품마다 다른 말을 만들 근거가 없다. 모든 비교 상품에 같은 문장을 붙이지 않고, 아래 투자 대상 표가 차이를 보여주게 둔다(2026-12-13 FXI 걷기).
+  return '';
 }
 export function fundComparisonFacts(fund:FundProfile) {
   const benchmark = fund.underlyingSymbol ? `${fund.underlyingSymbol} 보통주 · 지수가 아닌 한 회사` : ['KORU','EWY'].includes(fund.symbol)?'MSCI Korea 25/50':
     ['QQQ','QQQM','TQQQ','SQQQ','QLD','QID'].includes(fund.symbol)?'나스닥100':
     ['SOXL','SOXS','SOXX'].includes(fund.symbol)?'NYSE 반도체지수':
-    '아래 투자 대상과 운용사 원문에서 확인';
+    '';
   return {target:fund.target,benchmark,dailyTarget:fund.multiple?`하루 ${Math.abs(fund.multiple)}배 목표 · ${fund.multiple<0?'반대 방향':'같은 방향'}`:'일일 배수 목표 없음 · 투자 대상·전략에 따라 움직임'};
 }
 export function fundFollowupReason(current:FundQuestionId|undefined, next:FundQuestionId) {
@@ -237,7 +237,7 @@ export function fundQuestions(fund:FundProfile):Record<FundQuestionId,FundQuesti
     compare:{id:'compare',title:`${fund.symbol}, 비슷한 상품과 무엇이 다른가요?`,paragraphs:[comparison],next:['target','pitfall','distribution']},
     distribution:{id:'distribution',title:'차트 수익률과 내가 번 돈은 왜 다를까요?',paragraphs:['가격만 보는 차트에는 지급받은 분배금이 반영되지 않을 수 있어요. 총수익은 가격 변화와 분배금을 함께 보며, 실제 투자 성과에는 매매 비용·세금·환율도 영향을 줘요.','분배금은 공짜로 더해지는 돈이 아니에요. 분배금 지급, 주식분할·주식병합 여부, 차트의 수정주가 기준을 확인해요. 배당수익률 표시만으로 앞으로 받을 현금이 확정되지는 않아요.'],next:['pitfall','currency','watch']},
     currency:{id:'currency',title:'달러로 올랐는데 원화 수익은 왜 다르죠?',paragraphs:['원화로 환산한 가치는 상품의 달러 가격과 달러당 원화 환율이 함께 결정해요. 달러 가격이 올라도 환율이 더 크게 내리면 원화 평가액은 줄 수 있어요.','가상으로 상품의 달러 가격이 10% 오르고 달러당 원화 환율이 10% 내리면, 원화 가치는 1.1 × 0.9 = 0.99로 약 1% 줄어요. 비용과 세금을 제외한 계산 예시예요.',fund.symbol==='KORU'?'KORU는 한국 주식의 달러 기준 평가와 매일 적용되는 레버리지가 연결돼요. 한국과 미국의 거래 시간도 달라 코스피 당일 등락률과 미국 장중 KORU를 바로 비교하면 맞지 않을 수 있어요.':['BNDX','IAGG','DBEF'].includes(fund.symbol)?`${fund.symbol}의 환헤지는 외화 움직임을 달러 기준으로 줄이는 방식이에요. 한국 투자자의 달러·원화 환율까지 없애 주는 것은 아니에요.`:'실제 손익을 볼 때는 상품 매매와 환전에 드는 비용, 세금도 따로 확인해요.'],next:['target','distribution','watch']},
-    watch:{id:'watch',title:`${fund.symbol}, 다음에 확인할 것은?`,paragraphs:[company ? `기준이 되는 ${company}(${fund.underlyingSymbol}) 주가, 배수와 방향, 하루 기준, 여러 날의 누적 결과를 봐요.` : foundation.watch,`새로운 기사·운용 공지에서 투자 대상이나 운용 방식이 실제로 바뀌었는지 확인해요. ${company ? '기준 회사' : '구성 종목'}·배수 변경, 분배금 지급, 주식분할·주식병합 공지가 차트 이해에 중요할 수 있어요.`,'이 설명은 상품의 일반적인 작동 방식이에요. 오늘 가격이 움직인 이유를 살펴보려면 최근 소식에서 날짜와 출처가 확인된 자료를 함께 읽어보세요.'],next:['target','pitfall','compare']},
+    watch:{id:'watch',title:`${fund.symbol}, 다음에 확인할 것은?`,paragraphs:[company ? `기준이 되는 ${company}(${fund.underlyingSymbol}) 주가, 배수와 방향, 하루 기준, 여러 날의 누적 결과를 봐요.` : foundation.watch,`새로운 기사·운용 공지에서 투자 대상이나 운용 방식이 실제로 바뀌었는지 확인해요. ${company ? '기준 회사' : '구성 종목'}${fund.multiple ? '·배수' : ''} 변경, 분배금 지급, 주식분할·주식병합 공지가 차트 이해에 중요할 수 있어요.`,'이 설명은 상품의 일반적인 작동 방식이에요. 오늘 가격이 움직인 이유를 살펴보려면 최근 소식에서 날짜와 출처가 확인된 자료를 함께 읽어보세요.'],next:['target','pitfall','compare']},
   };
 }
 

@@ -88,8 +88,8 @@ function FundReader({fund,symbol,initialReading,onOpenStock,onNews,onReadingChan
         const facts=fundComparisonFacts(item);
         return <article key={item.symbol} className={styles.comparison}>
           <h4>{item.symbol} · <FinancialText>{fundStrategyLabel(item)}</FinancialText>{item.symbol===symbol?' · 지금 읽는 상품':''}</h4>
-          {item.symbol!==symbol&&<p><FinancialText>{fundComparisonReason(fund,item)}</FinancialText></p>}
-          <dl><div><dt>투자 대상</dt><dd><FinancialText>{facts.target}</FinancialText></dd></div><div><dt>일일 배수·방향</dt><dd>{facts.dailyTarget}</dd></div><div><dt>기준 자산</dt><dd><FinancialText>{facts.benchmark}</FinancialText></dd></div></dl>
+          {item.symbol!==symbol&&fundComparisonReason(fund,item)&&<p><FinancialText>{fundComparisonReason(fund,item)}</FinancialText></p>}
+          <dl><div><dt>투자 대상</dt><dd><FinancialText>{facts.target}</FinancialText></dd></div><div><dt>일일 배수·방향</dt><dd>{facts.dailyTarget}</dd></div>{facts.benchmark&&<div><dt>기준 자산</dt><dd><FinancialText>{facts.benchmark}</FinancialText></dd></div>}</dl>
           {item.symbol!==symbol&&<StockExplorationLink symbol={item.symbol} onNavigate={openStock}>{item.symbol} 구조 이어서 읽기</StockExplorationLink>}
         </article>;
       })}</div>}

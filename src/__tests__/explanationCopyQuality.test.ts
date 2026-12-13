@@ -81,11 +81,15 @@ describe('설명 문장 품질', () => {
     }
   });
 
-  it('비교 이유는 상품마다 다르게 쓴다', () => {
-    for (const fund of FUNDS.filter(item => item.multiple)) {
-      const reasons = relatedFunds(fund).map(other => fundComparisonReason(fund, other));
+  it('비교 이유는 상품마다 다르게 쓴다 — 같은 문장을 모든 비교 상품에 붙이지 않는다', () => {
+    for (const fund of FUNDS) {
+      const reasons = relatedFunds(fund).map(other => fundComparisonReason(fund, other)).filter(Boolean);
       expect(new Set(reasons).size, fund.symbol).toBe(reasons.length);
     }
+  });
+
+  it('배수가 없는 상품의 확인할 것에 배수 변경을 적지 않는다', () => {
+    for (const fund of FUNDS.filter(item => !item.multiple)) expect(fundQuestions(fund).watch.paragraphs.join(' '), fund.symbol).not.toContain('배수 변경');
   });
 
   it('산업 이야기: 첫 화면 → 수익 질문 → 연결 질문으로 이어 읽어도 같은 문장이 다시 나오지 않는다', () => {
