@@ -24,8 +24,10 @@ describe('production-only telemetry writes (api_calls / api_logs)', () => {
     expect(telemetryWritesEnabled({ JOOBI_RECORD_TELEMETRY: 'true' })).toBe(false);
   });
   it('a local or preview run records nothing in api_calls or api_logs', async () => {
-    for (const env of [undefined, 'preview', 'development']) {
-      if (env) vi.stubEnv('VERCEL_ENV', env);
+    // 빌드 서버(Vercel)는 VERCEL_ENV=production이 이미 켜져 있으므로 '값 없음'도 직접 비워서 시험한다.
+    vi.stubEnv('JOOBI_RECORD_TELEMETRY', '');
+    for (const env of ['', 'preview', 'development']) {
+      vi.stubEnv('VERCEL_ENV', env);
       await recordApiCall(call); await logServerApi('api_candle', { symbol: 'AAPL' });
     }
     expect(m.insert).not.toHaveBeenCalled();
@@ -37,6 +39,7 @@ describe('production-only telemetry writes (api_calls / api_logs)', () => {
     expect(m.insert.mock.calls[0][1]).toMatchObject({ endpoint: '/api/fixture', status: 200 });
   });
   it('the opt-in override records outside production (tests, deliberate local measurement)', async () => {
+    vi.stubEnv('VERCEL_ENV', '');
     vi.stubEnv('JOOBI_RECORD_TELEMETRY', '1');
     await recordApiCall(call);
     expect(m.insert).toHaveBeenCalledOnce();
