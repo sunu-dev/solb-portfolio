@@ -1,7 +1,7 @@
 import { benchmarkLesson, FUND_FOUNDATIONS } from './fundLearning';
 import catalogue from '@/data/etf-explanations.json';
 import { getStockIdentityKey } from '@/utils/stockCurrency';
-import { eulReul, euroRo, eunNeun, iGa, ieyoYeyo } from '@/utils/koreanJosa';
+import { eulReul, euroRo, eunNeun, hasJongseong, iGa, ieyoYeyo } from '@/utils/koreanJosa';
 
 export interface FundMechanism {
   label: string;
@@ -144,7 +144,16 @@ export function fundTargetSentence(fund: FundProfile) {
   return tail ? `${main} ${tail.replace(/\.?$/, '.')}` : main;
 }
 const connections:Record<string,string[]>={USFR:['FLOT','SGOV'],RSP:['SPY','XLG'],MTUM:['QUAL','USMV'],BOXX:['SGOV','BIL'],AMLP:['XLE','IGF'],PFF:['LQD','SCHD'],FLOT:['USFR','LQD'],BUFR:['SPY','JEPI'],ETHA:['IBIT','BITO'],QQQ:['QQQM','TQQQ','QYLD'],QQQM:['QQQ','TQQQ','SPY'],TQQQ:['QQQ','QLD','SQQQ'],SOXL:['SOXX','SMH','SOXS'],SOXX:['SOXL','SMH'],SMH:['SOXX','SOXL'],KORU:['EWY','TQQQ'],EWY:['KORU','EEM'],SCHD:['VIG','VYM','JEPI'],JEPI:['JEPQ','SCHD','QYLD'],JEPQ:['QQQ','JEPI','QYLD'],TLT:['IEF','SGOV','TMF'],TMF:['TLT','TMV'],GLD:['IAU','GDX'],GDX:['GLD','IAU'],IBIT:['FBTC','BITO'],BITO:['IBIT','FBTC'],USO:['UNG','XLE'],BNDX:['BND','AGG']};
-export function relatedFunds(fund:FundProfile) { return (connections[fund.symbol] ?? FUNDS.filter(item=>item.kind===fund.kind && item.symbol!==fund.symbol).sort((a,b)=>Number(!!b.underlyingSymbol&&!!fund.underlyingSymbol)-Number(!!a.underlyingSymbol&&!!fund.underlyingSymbol)).slice(0,3).map(item=>item.symbol)).map(symbol=>bySymbol.get(symbol)!).filter(Boolean); }
+// 같은 종류(테마 주식 등) 안에서도 투자 대상 낱말이 겹치는 상품을 먼저 비교한다(CIBR이 로봇 ETF보다 HACK과 먼저, 2026-12-13 무작위 걷기).
+const TARGET_STOPWORDS=new Set(['주식','기업','기업의','관련','관련된','지수','지수에','속한','투자','글로벌','전','세계','미국','상장한','대형','중형','소형','회사','회사의','보통주']);
+const targetWords=(fund:FundProfile)=>new Set(fund.target.split(/[\s·,()/]+/).filter(word=>word.length>=2&&!TARGET_STOPWORDS.has(word)));
+const sharedTargetWords=(a:FundProfile,b:FundProfile)=>{const words=targetWords(a);return [...targetWords(b)].filter(word=>words.has(word)).length;};
+export function relatedFunds(fund:FundProfile) {
+  const ranked=FUNDS.filter(item=>item.kind===fund.kind && item.symbol!==fund.symbol)
+    .map((item,index)=>({item,index,single:Number(!!item.underlyingSymbol&&!!fund.underlyingSymbol),shared:sharedTargetWords(fund,item)}))
+    .sort((a,b)=>b.single-a.single||b.shared-a.shared||a.index-b.index).map(entry=>entry.item.symbol);
+  return (connections[fund.symbol] ?? ranked.slice(0,3)).map(symbol=>bySymbol.get(symbol)!).filter(Boolean);
+}
 /** Comparison reasons describe an axis of comparison, never inferred identical benchmarks. */
 export function fundComparisonReason(fund:FundProfile, other:FundProfile) {
   const pair=[fund.symbol,other.symbol].sort().join(':');
@@ -231,7 +240,8 @@ export function fundQuestions(fund:FundProfile):Record<FundQuestionId,FundQuesti
       ? '같은 주식시장을 보더라도 옵션을 파는 범위와 조건이 달라요. 일반 주식 ETF와 비교할 때는 현금 분배뿐 아니라 상승 참여와 가격 손실을 함께 봐요.'
       : '이름이 비슷해도 편입 기준·기업 또는 채권의 비중·비용·분배 방식이 다를 수 있어요. 아래 연결은 차이를 살펴보는 출발점이며 같은 수익을 내는 상품이라는 뜻은 아니에요.';
   return {
-    target:{id:'target',title:`${fund.symbol}, 무엇에 투자하는 상품인가요?`,paragraphs:targetParagraphs,next:['returns','compare','watch']},
+    // 한눈에가 이미 '무엇에 투자하는지'를 말하므로, 일반 ETF의 이 질문은 답 내용(기준 지수·상품 종류)에 맞춘 제목으로 묻는다.
+    target:{id:'target',title:daily ? `${fund.symbol}, 무엇에 투자하는 상품인가요?` : benchmarkLine ? `${fund.symbol}${iGa(fund.symbol)} 따라가는 ${benchmark!.name}${eunNeun(benchmark!.name)} 무엇인가요?` : `‘${original.label}’${hasJongseong(original.label)?'이란':'란'} 무엇인가요?`,paragraphs:targetParagraphs,next:['returns','compare','watch']},
     returns:{id:'returns',title:fund.multiple ? fund.multiple < 0 ? `${fund.underlyingSymbol ? '주가' : '지수'}가 오르면 이 상품은 왜 내리나요?` : `하루 ${fund.multiple}배라는 건 무슨 뜻인가요?` : returnQuestions[fund.kind],paragraphs:[...(fund.symbol==='KORU' ? ['지수 안의 한국 기업 주가가 오르면 지수를 높이는 방향으로 작용해요. 비중이 큰 기업의 변화가 더 크게 반영돼요. 달러 기준으로 환산할 때는 원화 가치도 함께 작용해요.','다른 조건이 같을 때 원화가 달러 대비 강해지면 한국 주식의 달러 가치가 커지고, 원화가 약해지면 줄어요. 한국 주가 상승보다 원화 약세의 영향이 크면 달러 기준 지수는 떨어질 수도 있어요.'] : daily ? [] : [mechanism.returns]),...(daily ? [daily.reset,daily.costs,'이익이 커지는 만큼 손실도 같은 배수로 커져요.'] : [mechanism.risk])],next:['pitfall','distribution','currency']},
     pitfall:{id:'pitfall',title:mechanism.question,paragraphs:daily?[mechanism.answer.replace(/\s*아래 가상 예시로 확인해 보세요\.$/,''),`${mechanism.risk} 아래 가상 예시로 확인해 보세요.`]:[mechanism.answer],next:['compare','returns','watch']},
     compare:{id:'compare',title:`${fund.symbol}, 비슷한 상품과 무엇이 다른가요?`,paragraphs:[comparison],next:['target','pitfall','distribution']},

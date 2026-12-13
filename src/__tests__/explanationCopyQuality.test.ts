@@ -88,6 +88,17 @@ describe('설명 문장 품질', () => {
     }
   });
 
+  it('질문 제목은 답이 실제로 다루는 내용을 묻는다 — 무엇에 투자하나요에는 그 상품의 대상을 답한다', () => {
+    for (const fund of FUNDS) {
+      const target = fundQuestions(fund).target;
+      if (target.title.includes('무엇에 투자하는')) expect(target.paragraphs.join(' '), fund.symbol).toContain(fund.symbol);
+    }
+  });
+
+  it('같은 종류 안에서는 투자 대상이 겹치는 상품을 먼저 비교한다', () => {
+    expect(relatedFunds(FUNDS.find(fund => fund.symbol === 'CIBR')!)[0].symbol).toBe('HACK');
+  });
+
   it('배수가 없는 상품의 확인할 것에 배수 변경을 적지 않는다', () => {
     for (const fund of FUNDS.filter(item => !item.multiple)) expect(fundQuestions(fund).watch.paragraphs.join(' '), fund.symbol).not.toContain('배수 변경');
   });
