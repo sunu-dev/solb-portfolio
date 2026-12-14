@@ -173,6 +173,18 @@ describe('설명 문장 품질', () => {
       expect(explorationFollowupReason(`sector:${sector.id}:driver`, `sector:${sector.id}:check`)).toBe('');
   });
 
+  it('상품 종류마다 이어 읽는 두 질문(수익·함정)이 같은 질문으로 읽히지 않는다', () => {
+    // 2026-12-14 운영 XLC 걷기: '이 산업이 잘되면 ETF도 오르나요?' 다음이 '산업이 성장하면 관련 ETF도 꼭 오르나요?'였다.
+    const words = (text: string) => new Set(text.replace(/[^가-힣A-Za-z0-9]+/g, ' ').split(' ').filter(w => w.length >= 2).map(w => w.replace(/(은|는|이|가|을|를|도|만|면|요)$/, '')));
+    const seen = new Set<string>();
+    for (const fund of FUNDS) {
+      if (seen.has(fund.kind) || fund.multiple) continue; seen.add(fund.kind);
+      const q = fundQuestions(fund); const a = words(q.returns.title); const b = words(q.pitfall.title);
+      const shared = [...a].filter(w => b.has(w)).length;
+      expect(shared / (a.size + b.size - shared), `${fund.kind}: ${q.returns.title} / ${q.pitfall.title}`).toBeLessThan(0.4); // 예전 산업 0.50·퀄리티 0.43, 모멘텀(무엇인지 / 늦었는지) 0.30
+    }
+  });
+
   it('기업 비교와 실적 읽기는 이어 읽을 때 같은 내용을 되풀이하지 않는다', () => {
     const compare = explorationTopic('compare').steps.map(step => step.body).join(' ');
     // 실적 읽기가 다루는 '전망을 바꾼 이유'·'비용이 더 늘면 이익이 준다'를 비교 화면에 다시 쓰지 않는다.
