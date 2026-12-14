@@ -12,7 +12,8 @@
 export const USER_STORAGE_KEYS = [
   'solb-portfolio-storage', // Zustand persist (stocks, dailySnapshots, investorType, customEvents)
   'solb_quote_cache',
-  'solb_macro_cache',
+  // solb_macro_cache(지수·환율 같은 시장 숫자)는 사용자 데이터가 아니라 여기서 뺐다. 비로그인 방문자는 화면을 열 때마다
+  // 저장소를 정리하는데, 이 캐시까지 지워져 재방문해도 지수 숫자가 서버 응답(0.4~1초)을 기다렸다(2026-12-14 측정).
   'solb_streak',
   'solb_onboarded',
   'solb_ai_usage',
