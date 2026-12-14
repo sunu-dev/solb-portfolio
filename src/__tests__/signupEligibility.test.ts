@@ -112,3 +112,19 @@ describe('동의 조회 지연과 취소', () => {
     expect(s.read).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('처리방침 v7 개정(2026-12-14): 수집 범위가 그대로라 v6 동의도 인정', () => {
+  const withPrivacy = (version: string) => {
+    const s = setup(false);
+    s.read.mockResolvedValue({ data: rows.map(row => row.consent_type === 'privacy' ? { ...row, version } : row), error: null });
+    return s;
+  };
+  it('v6에 동의한 기존 회원은 다시 동의하지 않아도 된다', async () => {
+    const s = withPrivacy('v6');
+    await expect(resolveSignupRequirements(s.client, 'a', s.storage)).resolves.toEqual({ status: 'eligible', missing: [] });
+  });
+  it('그보다 오래된 버전은 다시 동의를 받는다', async () => {
+    const s = withPrivacy('v5');
+    await expect(resolveSignupRequirements(s.client, 'a', s.storage)).resolves.toEqual({ status: 'required', missing: ['privacy'] });
+  });
+});

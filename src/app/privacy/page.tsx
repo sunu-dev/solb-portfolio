@@ -177,6 +177,7 @@ export default function PrivacyPage() {
       <Section title="9. 보안 조치">
         <ul>
           <li>HTTPS 암호화 통신 적용</li>
+          <li>저장 데이터 암호화: 회원 정보와 투자 기록 등 서비스 데이터는 데이터베이스 제공사(Supabase)의 저장 장치에 AES-256 방식으로 암호화되어 보관됩니다. 이 암호화는 저장 장치를 보호하는 방식이며, 서비스 운영에 필요한 권한을 가진 운영자는 데이터를 열람할 수 있습니다.</li>
           <li>Supabase Row Level Security (RLS) 정책 적용 — 이용자가 본인 데이터만 접근 가능</li>
           <li>외부 시세·AI 서비스 API 키는 서버 환경변수로 관리하며, 조회 요청은 모두 서버를 거칩니다</li>
           <li>실시간 시세 구독(WebSocket)에 한해 로그인 이용자에게 단일 접속 토큰을 발급하며, 브라우저 저장소에는 보관하지 않습니다</li>

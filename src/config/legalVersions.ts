@@ -30,8 +30,13 @@ export const TERMS_EFFECTIVE_DATE = '2026년 7월 27일';
  *  AI 외부 전송 범위를 공개 시장정보로 제한한 사실을 반영. */
 // v6 (2026-12-02): 스크린샷 가져오기를 무료 Gemini 대신 Anthropic Claude API로 처리(국외 이전 항목 추가),
 //   알림 종류별 켜기·끄기와 무음 시간을 계정에 저장. 시행일은 운영 배포일에 맞춰 확정한다.
-export const PRIVACY_VERSION = 'v6';
-export const PRIVACY_EFFECTIVE_DATE = '2026년 12월 3일';
+// v7 (2026-12-14): 보안 조치에 '저장 데이터 암호화(데이터베이스 제공사 AES-256, 운영자 열람 가능)'를 사실대로 추가.
+//   수집 항목·이용 목적·제3자 제공은 바뀌지 않아 v6 동의도 유효하게 인정한다(사용자 결정 2026-12-14). 새 동의는 v7로 기록.
+//   시행일은 운영 배포일에 맞춘다.
+export const PRIVACY_VERSION = 'v7';
+export const PRIVACY_EFFECTIVE_DATE = '2026년 12월 14일';
+/** 다시 동의를 받지 않아도 되는 처리방침 버전. 수집 항목·목적·제공 범위가 바뀌는 개정이면 여기서 이전 버전을 빼서 다시 동의를 받는다. */
+export const PRIVACY_ACCEPTED_VERSIONS: readonly string[] = ['v6', 'v7'];
 
 /** 만 18세 게이트 동의 — Gemini API Client 연령 요건과 성인 금융정보 서비스 기준 */
 export const AGE_GATE_VERSION = 'v2';
