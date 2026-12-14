@@ -40,9 +40,10 @@ describe('authentication startup boundary',()=>{
   expect(m.values[2]).toBe(false);expect(m.values[3]).toBe(true);expect(m.clear).not.toHaveBeenCalled();expect(m.reset).not.toHaveBeenCalled();
   await auth.retry();expect(window.location.reload).toHaveBeenCalledOnce();expect(m.getSession).toHaveBeenCalledOnce();expect(m.clear).not.toHaveBeenCalled();expect(m.reset).not.toHaveBeenCalled();
  });
- it('shows a retryable error while waiting but recovers when the same lookup succeeds late',async()=>{
+ it('says the check is slow at 6 s, shows a retryable error at 20 s, and recovers when the same lookup succeeds late',async()=>{
   let finish!:(value:unknown)=>void;m.getSession.mockReturnValue(new Promise(resolve=>{finish=resolve}));mount();
-  await vi.advanceTimersByTimeAsync(6000);expect(m.values[3]).toBe(true);
+  await vi.advanceTimersByTimeAsync(6000);expect(m.values[3]).toBe(false);expect(m.values[4]).toBe(true);
+  await vi.advanceTimersByTimeAsync(14000);expect(m.values[3]).toBe(true);
   finish({data:{session:{user:{id:'old'}}}});await vi.advanceTimersByTimeAsync(0);expect(m.values[0]).toEqual({id:'old'});expect(m.values[3]).toBe(false);expect(m.reset).not.toHaveBeenCalled();
  });
  it('does not turn an initial null event during a network failure into a guest',async()=>{
@@ -55,7 +56,7 @@ describe('authentication startup boundary',()=>{
  });
  it('does not resurrect a timed-out lookup after a newer sign-out event',async()=>{
   let finish!:(value:unknown)=>void;m.getSession.mockReturnValue(new Promise(resolve=>{finish=resolve}));mount();
-  await vi.advanceTimersByTimeAsync(6000);event?.('SIGNED_OUT',null);finish({data:{session:{user:{id:'old'}}},error:null});await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(20000);event?.('SIGNED_OUT',null);finish({data:{session:{user:{id:'old'}}},error:null});await vi.advanceTimersByTimeAsync(0);
   expect(m.values[0]).toBeNull();expect(m.values[3]).toBe(false);
  });
  it('keeps a newer auth event when the initial lookup resolves late',async()=>{

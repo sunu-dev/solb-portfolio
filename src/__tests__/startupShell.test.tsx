@@ -15,6 +15,13 @@ describe('첫 화면 뼈대', () => {
     expect(html).toMatch(/role="status"[^>]*>주비 화면을 불러오고 있어요\./);
   });
 
+  it('로그인 확인이 느리면 오류 대신 느리다는 안내와 다시 연결을 먼저 보인다', () => {
+    const slow = renderToStaticMarkup(<StartupShell slow />);
+    expect(slow).toContain('연결이 느려 로그인 확인이 늦어지고 있어요');
+    expect(slow).toMatch(/<details[^>]*open=""/);
+    expect(slow).not.toContain('지금 계정을 확인할 수 없어요');
+  });
+
   it('준비 전 뼈대의 버튼은 초점을 받지 않는다', () => {
     const guest = html.split('data-startup-screen')[0];
     for (const button of guest.match(/<button[^>]*>/g) ?? []) expect(button).toContain('tabindex="-1"');

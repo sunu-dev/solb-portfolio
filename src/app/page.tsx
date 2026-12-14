@@ -62,7 +62,7 @@ export default function Home() {
     return <PortfolioVaultBoundary key={identity} ownerId={identity} />;
   }
   // 기다리는 동안: 비로그인은 홈 뼈대, 로그인 기록이 있는 브라우저는 로딩 화면(StartupShell). 오류는 모두 같은 복구 화면.
-  if (!failed && !auth.error && (auth.loading || !prepared || prepared.identity !== identity)) return <StartupShell />;
+  if (!failed && !auth.error && (auth.loading || !prepared || prepared.identity !== identity)) return <StartupShell slow={auth.slow} />;
   if (failed || auth.error) {
     return <AccountAccessStatus phase={failed ? undefined : 'session'} error onRetry={auth.error ? auth.retry : undefined} message={failed
       ? '이전 기록을 안전하게 보관하지 못했어요. 브라우저 저장 공간을 확인한 뒤 다시 시도해주세요.'

@@ -17,7 +17,7 @@ import styles from './StartupShell.module.css';
  * 로그인 기록이 있는 브라우저는 layout의 첫 스크립트가 html[data-auth-hint="member"]를 붙여 기존 로딩 화면을 그대로 본다
  * (손님 화면이 잠깐 보였다가 내 종목 화면으로 바뀌는 깜빡임을 막는다). 버튼은 화면 준비가 끝나기 전에는 동작하지 않는다.
  */
-export default function StartupShell() {
+export default function StartupShell({ slow = false }: { slow?: boolean }) {
   return <>
     <div className={styles.guest} data-startup-shell aria-busy="true">
       <header className={`main-header ${nav.header}`}>
@@ -63,6 +63,6 @@ export default function StartupShell() {
           </span>)}
       </nav>
     </div>
-    <div className={styles.member}><AccountAccessStatus phase="session" /></div>
+    <div className={styles.member}><AccountAccessStatus phase="session" slow={slow} /></div>
   </>;
 }

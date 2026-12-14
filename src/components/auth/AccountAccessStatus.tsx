@@ -13,8 +13,8 @@ const accessErrors = {
 } as const;
 
 /** One character and layout across loading, delayed loading and recovery. */
-export default function AccountAccessStatus({ error = false, message, phase, onRetry, onSwitchAccount }: {
-  error?: boolean; message?: string; onRetry?: () => void; onSwitchAccount?: () => void;
+export default function AccountAccessStatus({ error = false, message, phase, onRetry, onSwitchAccount, slow = false }: {
+  error?: boolean; message?: string; onRetry?: () => void; onSwitchAccount?: () => void; slow?: boolean;
   phase?: 'session' | 'invite' | 'consent' | 'maintenance';
 }) {
   const [errorTitle, errorMessage] = accessErrors[phase ?? 'page'];
@@ -36,10 +36,10 @@ export default function AccountAccessStatus({ error = false, message, phase, onR
         <p className={styles.message} role="alert">{message ?? errorMessage}</p>
         {actions}
       </> : <>
-        <p className={styles.message}>{progress}</p>
+        <p className={styles.message}>{slow ? '연결이 느려 로그인 확인이 늦어지고 있어요. 조금 더 기다리거나 다시 연결해 주세요.' : progress}</p>
         <p className={styles.status} role="status"><span className={styles.dots} aria-hidden="true"><i /><i /><i /></span><span className={styles.srOnly}>연결 중</span></p>
-        {/* Remains usable before hydration; recovery appears after six seconds. */}
-        <details className={styles.help}>
+        {/* Remains usable before hydration. After six seconds of a slow session check it opens itself; the error screen follows at twenty. */}
+        <details className={styles.help} open={slow || undefined}>
           <summary className={`${readingUI.disclosure} ${styles.helpSummary}`}>오래 기다리고 있나요?</summary>
           <p className={styles.hint}>계속 열리지 않으면 다시 연결해 주세요.</p>
           {actions}

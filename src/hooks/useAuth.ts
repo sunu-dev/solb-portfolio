@@ -22,6 +22,9 @@ export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  // 로그인 확인이 6초를 넘으면 '느려요' 안내만 띄우고, 20초가 지나야 오류 화면으로 바꾼다.
+  // 예전에는 6초에 바로 '지금 계정을 확인할 수 없어요'가 떠서 느린 휴대폰 망에서 접속이 안 되는 것처럼 보였다(2026-12-14).
+  const [slow, setSlow] = useState(false);
   // 정합성 결함 C2-data 수정 — 직전 user.id 추적해 계정 전환 감지
   const prevUserIdRef = useRef<string | null>(null);
   const retry = useCallback(async () => {
@@ -45,11 +48,12 @@ export function useAuth() {
       setError(true);
       setLoading(false);
     };
-    const timer = setTimeout(fail, 6000);
+    const slowTimer = setTimeout(() => { if (active && !receivedAuthEvent) setSlow(true); }, 6000);
+    const timer = setTimeout(fail, 20000);
     supabase.auth.getSession().then(({ data: { session }, error: sessionError }) => {
       if (sessionError) { fail(); return; }
       if (!active || receivedAuthEvent) return;
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(slowTimer); setSlow(false);
       const uid = session?.user?.id ?? null;
       setSession(session);
       setUser(session?.user ?? null);
@@ -65,7 +69,7 @@ export function useAuth() {
       // getSession distinguishes a genuine guest from an unavailable account.
       if (_event === 'INITIAL_SESSION' && !newSession) return;
       receivedAuthEvent = true;
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(slowTimer); setSlow(false);
       setError(false);
       const prevId = prevUserIdRef.current;
       const newId = newSession?.user?.id ?? null;
@@ -132,7 +136,7 @@ export function useAuth() {
 
     return () => {
       active = false;
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(slowTimer);
       subscription.unsubscribe();
     };
   }, []);
@@ -208,5 +212,5 @@ export function useAuth() {
   const signOut = useCallback(() => clearSession('/'), [clearSession]);
   const switchAccount = useCallback(() => clearSession('/?login=1'), [clearSession]);
 
-  return { user, session, loading, error, retry, signInWithGoogle, signInWithKakao, signOut, switchAccount };
+  return { user, session, loading, error, retry, signInWithGoogle, signInWithKakao, signOut, switchAccount, slow };
 }
