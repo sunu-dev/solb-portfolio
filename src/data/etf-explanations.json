@@ -2135,7 +2135,7 @@
       "symbol": "SCZ",
       "name": "iShares MSCI EAFE Small-Cap ETF",
       "kind": "international",
-      "target": "유럽·아시아·극동 등 선진국의 소형 기업 주식",
+      "target": "유럽·호주·뉴질랜드·극동(EAFE) 선진국의 소형 기업 주식",
       "sourceUrl": "https://stockanalysis.com/etf/scz/",
       "issuerUrl": "https://www.ishares.com/us/products/239627/ishares-msci-eafe-smallcap-etf",
       "checkedAt": "2026-10-15"
