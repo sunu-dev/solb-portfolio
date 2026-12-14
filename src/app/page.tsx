@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useAuth } from '@/hooks/useAuth';
 import { usePortfolioSync } from '@/hooks/usePortfolioSync';
 import { usePortfolioStore } from '@/store/portfolioStore';
@@ -9,7 +10,9 @@ import { clearUserStorage } from '@/lib/userStorage';
 import AccountAccessStatus from '@/components/auth/AccountAccessStatus';
 import AccountEntryGate from '@/components/auth/AccountEntryGate';
 import { PORTFOLIO_VAULT_READER_ENABLED } from '@/lib/portfolioVaultPolicy';
-import PortfolioVaultBoundary from '@/components/portfolio/PortfolioVaultBoundary';
+import HomeContent from './HomeContent';
+// 금고 화면은 기능 스위치가 켜진 로그인 사용자만 쓴다. 처음 방문자가 받는 첫 스크립트에서 뺀다(약 38KB 압축, 2026-12-14 측정).
+const PortfolioVaultBoundary = dynamic(() => import('@/components/portfolio/PortfolioVaultBoundary'));
 
 // Keep the primary account data loading alongside access checks, without
 // mounting quote polling, telemetry or other workspace effects.
@@ -20,17 +23,8 @@ function PortfolioSync({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
 
 export default function Home() {
   const auth = useAuth();
-  const [Workspace, setWorkspace] = useState<typeof import('./HomeContent').default | null>(null);
-  const [workspaceError, setWorkspaceError] = useState(false);
-  // Start the chunk download alongside auth, without a second Suspense reveal
-  // delay after access checks have already completed.
-  useEffect(() => {
-    let active = true;
-    void import('./HomeContent').then(module => {
-      if (active) setWorkspace(() => module.default);
-    }).catch(() => { if (active) setWorkspaceError(true); });
-    return () => { active = false; };
-  }, []);
+  // 홈 화면 코드는 첫 스크립트와 함께 받는다. 예전에는 첫 스크립트를 실행한 뒤에야 받기 시작해
+  // 느린 휴대폰 망에서 1초 넘게 로딩 화면이 더 보였다(2026-12-14 측정).
   const identity = auth.user?.id ?? null;
   const [prepared, setPrepared] = useState<{ identity: string | null } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -66,11 +60,11 @@ export default function Home() {
   if (!auth.loading && !auth.error && identity && PORTFOLIO_VAULT_READER_ENABLED) {
     return <PortfolioVaultBoundary key={identity} ownerId={identity} />;
   }
-  if (failed || auth.error || auth.loading || !prepared || prepared.identity !== identity || workspaceError) {
-    return <AccountAccessStatus phase={failed || workspaceError ? undefined : 'session'} error={failed || auth.error || workspaceError} onRetry={auth.error || workspaceError ? auth.retry : undefined} message={failed
+  if (failed || auth.error || auth.loading || !prepared || prepared.identity !== identity) {
+    return <AccountAccessStatus phase={failed ? undefined : 'session'} error={failed || auth.error} onRetry={auth.error ? auth.retry : undefined} message={failed
       ? '이전 기록을 안전하게 보관하지 못했어요. 브라우저 저장 공간을 확인한 뒤 다시 시도해주세요.'
       : undefined} />;
   }
-  const content = Workspace ? <Workspace key={identity ?? 'guest'} auth={auth} /> : <AccountAccessStatus />;
+  const content = <HomeContent key={identity ?? 'guest'} auth={auth} />;
   return <><PortfolioSync key={`sync:${identity ?? 'guest'}`} user={auth.user} />{auth.user ? <AccountEntryGate key={auth.user.id} user={auth.user} onSignOut={auth.signOut} onSwitchAccount={auth.switchAccount}>{content}</AccountEntryGate> : content}</>;
 }
