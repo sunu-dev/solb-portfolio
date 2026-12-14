@@ -48,6 +48,7 @@ const SCHEMA = {
 } as const;
 
 type Job = { id: string; group: 'industry' | 'fund'; prompt: string };
+type Issue = { screen: string; kind: string; severity: string; quote: string; problem: string; suggestion: string };
 
 function collectJobs(): Job[] {
   const jobs: Job[] = [];
@@ -107,15 +108,15 @@ describe.skipIf(!MODE)('설명 글 조각 AI 전수 읽기', () => {
           model: MODEL, max_tokens: 16000, system: SYSTEM,
           messages: [{ role: 'user', content: job.prompt }],
           output_config: { format: jsonSchemaOutputFormat(SCHEMA), effort: 'medium' },
-        } as never) as unknown as { parsed_output: { issues: Record<string, string>[] } | null; usage: { input_tokens: number; output_tokens: number }; stop_reason: string };
+        } as never) as unknown as { parsed_output: { issues: Issue[] } | null; usage: { input_tokens: number; output_tokens: number }; stop_reason: string };
         input += response.usage.input_tokens; output += response.usage.output_tokens;
         if (++done % 25 === 0) console.log(`${done}/${jobs.length} · 약 $${(input * PRICE.input + output * PRICE.output).toFixed(2)}`);
-        if (!response.parsed_output) { failed.push(`${job.id}: ${response.stop_reason}`); return { job, issues: [] }; }
+        if (!response.parsed_output) { failed.push(`${job.id}: ${response.stop_reason}`); return { job, issues: [] as Issue[] }; }
         return { job, issues: response.parsed_output.issues };
-      } catch (error) { failed.push(`${job.id}: ${String(error).slice(0, 200)}`); return { job, issues: [] }; }
+      } catch (error) { failed.push(`${job.id}: ${String(error).slice(0, 200)}`); return { job, issues: [] as Issue[] }; }
     });
     const cost = input * PRICE.input + output * PRICE.output;
-    const issues = results.flatMap(r => r.issues.map(issue => ({ id: r.job.id, ...issue })));
+    const issues: (Issue & { id: string })[] = results.flatMap(r => r.issues.map(issue => ({ id: r.job.id, ...issue })));
     const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     mkdirSync('artifacts/explanation-walks', { recursive: true });
     writeFileSync(`artifacts/explanation-walks/ai-review-${day}.json`, JSON.stringify({ model: MODEL, jobs: jobs.length, failed, input, output, cost, issues }, null, 2));
