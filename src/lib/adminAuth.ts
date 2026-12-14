@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getServiceClient } from '@/lib/supabaseServer';
 import { withAbortDeadline } from '@/lib/withAbortDeadline';
+import { getClientIp, recordApiCall } from '@/lib/rateLimiter';
 
 /**
  * 관리자 신원 SSOT — **서버 전용**.
@@ -163,6 +164,9 @@ export async function requireAdmin(
   if (user.aal !== 'aal2') {
     return { ok: false, res: NextResponse.json({ error: '관리자 2단계 인증이 필요해요.', code: 'mfa_required' }, { status: 403, headers: { 'Cache-Control': 'private, no-store' } }) };
   }
+  // 개인정보 안전성 확보조치(관리자 접속 기록): defineRoute 관리자 경로처럼 누가·언제·어느 기능에 접근했는지 api_calls에 남긴다.
+  // 예전에는 이 헬퍼를 쓰는 관리자 경로(ai-audit·listings)만 기록이 빠졌다(2026-12-14).
+  await recordApiCall({ endpoint: req.nextUrl.pathname, userKey: user.id, userId: user.id, ip: getClientIp(req), status: 200, latencyMs: 0, errorCode: 'admin_access' });
   return { ok: true, userId: user.id, email: user.email };
 }
 

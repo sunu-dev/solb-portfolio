@@ -94,11 +94,18 @@ export const GET = defineRoute({
     if (aiDelErr) stats.errors.push(`ai_usage delete: ${aiDelErr.message}`);
     else stats.ai_usage_deleted = aiDel || 0;
 
-    // 4. 365일+ hard DELETE — api_calls
+    // 4. 365일+ hard DELETE — api_calls. 관리자 경로 기록은 관리자 접속 기록이라 1년을 넘겨 2년 보관한다(안전성 확보조치 '1년 이상').
     const { count: apiDel, error: apiDelErr } = await supabase
       .from('api_calls')
       .delete({ count: 'exact' })
-      .lt('created_at', daysAgoIso(365));
+      .lt('created_at', daysAgoIso(365))
+      .not('endpoint', 'like', '/api/admin%');
+    const { error: adminDelErr } = await supabase
+      .from('api_calls')
+      .delete()
+      .like('endpoint', '/api/admin%')
+      .lt('created_at', daysAgoIso(730));
+    if (adminDelErr) stats.errors.push(`api_calls admin delete: ${adminDelErr.message}`);
     if (apiDelErr) stats.errors.push(`api_calls delete: ${apiDelErr.message}`);
     else stats.api_calls_deleted = apiDel || 0;
 

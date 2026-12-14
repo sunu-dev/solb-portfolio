@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 vi.mock('next/server', async original => ({ ...await original<typeof import('next/server')>(), after: () => {} }));
-const mocks = vi.hoisted(() => ({ getUser: vi.fn(), db: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getUser: vi.fn(), db: vi.fn(), record: vi.fn(async (_call: Record<string, unknown>) => {}) }));
 vi.mock('@/lib/supabaseServer', () => ({
   getServiceClient: () => ({ auth: { getUser: mocks.getUser } }),
   requireServiceClient: () => ({ from: mocks.db }),
 }));
 vi.mock('@/lib/rateLimiter', () => ({
   POLICIES: { general: {} }, getClientIp: () => '127.0.0.1',
-  checkRateLimit: async () => ({ allowed: true }), recordApiCall: async () => {}, rateLimitResponse: () => NextResponse.json({}, { status: 429 }),
+  checkRateLimit: async () => ({ allowed: true }), recordApiCall: mocks.record, rateLimitResponse: () => NextResponse.json({}, { status: 429 }),
 }));
 import { requireAdmin } from '@/lib/adminAuth';
 import { defineRoute } from '@/lib/apiRoute';
@@ -22,7 +22,16 @@ const request = (claims: Record<string, unknown> = {}, method = 'GET') => new Ne
 beforeEach(() => {
   vi.stubEnv('ADMIN_IDS', 'mfa-admin'); vi.stubEnv('ADMIN_EMAILS', 'admin@example.test');
   mocks.getUser.mockReset().mockResolvedValue({ data: { user: { id: 'mfa-admin', email: 'admin@example.test' } }, error: null });
-  mocks.db.mockReset();
+  mocks.db.mockReset(); mocks.record.mockClear();
+});
+
+describe('관리자 접속 기록(안전성 확보조치)', () => {
+  it('requireAdmin을 통과한 관리자 접근은 누가·어느 경로인지 남기고, 막힌 접근은 관리자 접속으로 남기지 않는다', async () => {
+    await requireAdmin(request({ aal: 'aal1' }));
+    expect(mocks.record).not.toHaveBeenCalled();
+    await requireAdmin(request({ aal: 'aal2' }));
+    expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ endpoint: '/api/admin/test', userId: 'mfa-admin', errorCode: 'admin_access' }));
+  });
 });
 
 describe('administrator MFA server boundary', () => {
