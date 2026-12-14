@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Script from 'next/script';
-import { HOME_SNAPSHOT_ID, HOME_SNAPSHOT_SCRIPT } from '@/lib/homeSnapshot';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 // Pretendard ships inside the app CSS so first paint no longer waits on a second origin (2026-12-09).
@@ -47,8 +46,6 @@ export default function RootLayout({
     <html lang="ko" suppressHydrationWarning className={cn("h-full antialiased", "font-sans", joobiTitle.variable)} style={{ colorScheme: 'light' }}>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        {/* 재방문 홈 사본은 같은 배포에서만 쓴다(src/lib/homeSnapshot.ts). */}
-        <meta name="joobi-build" content={process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? 'local'} />
         <link rel="manifest" href="/manifest.json" />
         <meta name="color-scheme" content="light" />
         <meta name="theme-color" content="#FFFFFF" />
@@ -77,9 +74,6 @@ export default function RootLayout({
             if (member) document.documentElement.setAttribute('data-auth-hint', 'member');
           } catch (e) {}
         `}</Script>
-        {/* 비로그인 재방문: 지난 홈 사본을 첫 그림에 그린다(실제 홈이 그려지면 HomeContent가 지운다). */}
-        <div id={HOME_SNAPSHOT_ID} hidden aria-hidden="true" inert suppressHydrationWarning dangerouslySetInnerHTML={{ __html: '' }} />
-        <script id="home-snapshot" dangerouslySetInnerHTML={{ __html: HOME_SNAPSHOT_SCRIPT }} />
         {children}
         <Analytics />
         <SpeedInsights />
