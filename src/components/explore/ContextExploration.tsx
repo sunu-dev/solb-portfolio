@@ -32,6 +32,8 @@ interface Props {
 }
 
 /** Local, session-only reading trail. No AI call, portfolio write, or tracking of reading content. */
+// 국내 종목 화면에서 미국 SEC 교육 자료 대신 보여 줄 국내 공시 원문(2026-12-14 확인: 200, 제목 '전자공시시스템').
+const KR_DISCLOSURE_SOURCES = [{ label: '금융감독원 전자공시시스템(DART) · 사업보고서·분기보고서 원문', url: 'https://dart.fss.or.kr/' }];
 const CHIP_TOPICS = new Set<ExplorationId>(['ai', 'semiconductors', 'hbm', 'hbm-production', 'gpu', 'memory-cycle']);
 export default function ContextExploration({ topics, context, industryOnly = false, compact = false, symbol, profile, isFund, initialReadingState, onReadingChange, onOpenStock, onNews, onClose }: Props) {
   const [trail, setTrail] = useState<Step[]>(initialReadingState?.trail ?? []);
@@ -64,7 +66,8 @@ export default function ContextExploration({ topics, context, industryOnly = fal
   const nearSectors = new Set<string>(sector ? [sector.id, ...(sector.parent ? [sector.parent] : []), ...sector.connections, ...SECTORS.filter(item => item.parent === sector.id).map(item => item.id)] : []);
   const otherSector = (id: ExplorationId) => !!sector && /^sector:[^:]+$/.test(id) && !nearSectors.has(id.slice('sector:'.length));
   const offSector = (id: ExplorationId) => !!sector && (otherSector(id) || (sector.id !== 'semiconductors' && !sector.connections.includes('semiconductors') && CHIP_TOPICS.has(id)));
-  const unread = choices.filter(next => !readTopics.has(next) && !(koreanStock && next === 'currency'));
+  // 국내 종목을 읽을 때 미국 발표 기준의 환율·물가 안내는 다음 질문으로 띄우지 않는다(2026-12-14, 시장 설명 메뉴에서는 그대로 읽을 수 있다).
+  const unread = choices.filter(next => !readTopics.has(next) && !(koreanStock && (next === 'currency' || next === 'inflation')));
   const nextChoices = [...unread.filter(next => !offSector(next)), ...unread.filter(offSector)];
   // 뒤로 미루기만 하면 남은 질문이 둘뿐일 때 다시 '함께' 자리에 온다(운영 현대차 실적 화면) — 다른 산업의 칩·AI 질문은 '더 보기'에만 둔다.
   const buttonChoices = nextChoices.filter(next => !offSector(next)).slice(0, 2);
@@ -140,7 +143,7 @@ export default function ContextExploration({ topics, context, industryOnly = fal
         {!isOverview && <ol className={styles.steps}>{topic.steps.map(item => <li key={item.title}><strong>{item.title}</strong><p><FinancialText>{item.body}</FinancialText></p></li>)}</ol>}
         {topic.watch && <div className={styles.watch}><strong>다음에 확인할 것</strong><p><FinancialText>{topic.watch}</FinancialText></p></div>}
         <p className={styles.note}><FinancialText>{topic.condition}</FinancialText></p>
-        <details className={styles.sources}><summary className={readingUI.disclosure}>설명의 근거 보기</summary>{topic.sources.map(source => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer">{source.label} ↗<span className="sr-only"> (새 창)</span></a>)}</details>
+        <details className={styles.sources}><summary className={readingUI.disclosure}>설명의 근거 보기</summary>{(koreanStock && topic.sources.some(source => /sec\.gov|investor\.gov/.test(source.url)) ? KR_DISCLOSURE_SOURCES : topic.sources).map(source => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer">{source.label} ↗<span className="sr-only"> (새 창)</span></a>)}</details>
       </>}
       {company && step && 'company' in step && <>
         <p className={styles.summary}>{companyBusinessSummary(step.company)}</p>
