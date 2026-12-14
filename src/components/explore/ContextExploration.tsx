@@ -55,11 +55,15 @@ export default function ContextExploration({ topics, context, industryOnly = fal
   const sectorIntro = !!sector && !topic && !company;
   const isOverview = !!topic && !!sector && topic.id === sectorOverview(sector.id);
   // 이미 읽은 질문을 '다음'으로 다시 띄우지 않는다. 산업 첫 화면은 그 산업의 회사 목록 질문과 같은 내용이라 빼요.
-  const readTopics = new Set([...trail.flatMap(item => 'topic' in item ? [item.topic] : []), ...(sectorIntro && sector ? [sectorOverview(sector.id)] : [])]);
+  // 종목 상세의 산업 첫 화면은 그 산업의 회사 목록이라, 몇 단계 뒤에도 같은 질문을 다시 띄우지 않는다(2026-12-14 삼성바이오로직스 걷기).
+  const readTopics = new Set([...trail.flatMap(item => 'topic' in item ? [item.topic] : []), ...(sectorIntro && sector ? [sectorOverview(sector.id)] : []), ...(!compact && entrySector ? [sectorOverview(entrySector.id)] : [])]);
   // 국내 종목을 읽는데 '미국 주가는 그대로인데…'(미국 주식 환율)를 띄우지 않고, 자동차처럼 다른 산업을 읽을 때는
   // 반도체·AI 질문을 '더 보기' 뒤로 보낸다(2026-12-13 현대자동차 걷기).
   const koreanStock = !!symbol && getStockIdentityKey(symbol).startsWith('KR:');
-  const offSector = (id: ExplorationId) => !!sector && !CHIP_READING_SECTORS.has(sector.parent ?? sector.id) && !CHIP_READING_SECTORS.has(sector.id) && CHIP_TOPICS.has(id);
+  // 기업 비교처럼 모든 산업 목록을 이어 둔 일반 질문에서, 읽던 산업과 연결되지 않은 산업(바이오 → 산업용 가스)은 '더 보기'에만 둔다.
+  const nearSectors = new Set<string>(sector ? [sector.id, ...(sector.parent ? [sector.parent] : []), ...sector.connections, ...SECTORS.filter(item => item.parent === sector.id).map(item => item.id)] : []);
+  const otherSector = (id: ExplorationId) => !!sector && /^sector:[^:]+$/.test(id) && !nearSectors.has(id.slice('sector:'.length));
+  const offSector = (id: ExplorationId) => !!sector && (otherSector(id) || (!CHIP_READING_SECTORS.has(sector.parent ?? sector.id) && !CHIP_READING_SECTORS.has(sector.id) && CHIP_TOPICS.has(id)));
   const unread = choices.filter(next => !readTopics.has(next) && !(koreanStock && next === 'currency'));
   const nextChoices = [...unread.filter(next => !offSector(next)), ...unread.filter(offSector)];
   // 뒤로 미루기만 하면 남은 질문이 둘뿐일 때 다시 '함께' 자리에 온다(운영 현대차 실적 화면) — 다른 산업의 칩·AI 질문은 '더 보기'에만 둔다.
@@ -98,7 +102,7 @@ export default function ContextExploration({ topics, context, industryOnly = fal
       <div className={styles.sectionHeading}><h4>{step ? '이 설명에서 한 걸음 더' : symbol && !compact ? '이 회사를 이해하는 다음 질문' : '먼저 이 질문부터'}</h4></div>
       <div className={styles.questions} aria-label="연결된 질문">{buttonChoices.map((next, index) => <button type="button" key={next} className={index===0?styles.primaryQuestion:undefined} aria-label={explorationTopic(next).title} onClick={() => navigate([...trail, { topic: next }])}>
         <span className={styles.questionNumber} aria-hidden="true">{index===0?'다음':'함께'}</span>
-        <span className={styles.questionCopy}><strong>{explorationTopic(next).title}</strong><small>{explorationFollowupReason(topic?.id,next)}</small></span><span aria-hidden="true"> →</span>
+        <span className={styles.questionCopy}><strong>{explorationTopic(next).title}</strong>{explorationFollowupReason(topic?.id,next) && <small>{explorationFollowupReason(topic?.id,next)}</small>}</span><span aria-hidden="true"> →</span>
       </button>)}</div>
       {restChoices.length > 0 && <details key={topic?.id ?? title} className={styles.selection}><summary className={readingUI.disclosure}><span>연결된 질문 더 보기 · {restChoices.length}개<span className={styles.nextPreview}>{explorationTopic(restChoices[0]).title}</span></span></summary><div className={styles.sectorLinks}>{restChoices.map(next => <button type="button" key={next} onClick={() => navigate([...trail, { topic: next }])}>{explorationTopic(next).title} →</button>)}</div></details>}
   </div>;

@@ -142,10 +142,10 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
     summary: '이름이 같은 업종에 있어도 고객과 제품, 비용이 다르면 실적도 달라져요.',
     steps: [
       { title: '누구에게 무엇을 파는지', body: '개인 소비자와 기업 고객은 구매 이유가 달라요. 회사가 밝힌 사업별 매출에서 주요 고객을 알 수 있어요.' },
-      { title: '매출 증가가 이익으로 이어지는지', body: '많이 팔아도 생산·인건비가 더 늘면 이익이 줄 수 있어요. 매출과 영업이익을 같은 기간으로 비교해요.' },
-      { title: '다음 발표에서 무엇을 확인할지', body: '회사가 전망을 바꾼 이유를 읽고 다음 분기의 수요·가격·비용 설명과 이어서 봐요. 이미 알려진 기대가 주가에 반영됐을 수도 있어요.' },
-    ], watch: '같은 회계 기간의 매출 성장, 이익률, 회사 전망을 나란히 봐요.',
-    condition: '회계 기준과 사업 구성이 다르면 숫자만으로 우열을 정하기 어려워요.',
+      { title: '같은 매출에서 얼마가 남는지', body: '회사마다 원가와 인건비 구조가 달라 매출이 비슷해도 남는 이익이 달라요. 영업이익률(매출 가운데 영업이익의 비율)을 같은 기간끼리 나란히 놓아요.' },
+      { title: '사업 구성이 비슷한지', body: '한 가지 사업만 하는 회사와 여러 사업을 함께 하는 회사는 숫자가 움직이는 이유가 달라요. 사업별 매출 비중이 비슷한 회사끼리 비교해야 차이를 읽을 수 있어요.' },
+    ], watch: '같은 회계 기간의 매출 성장과 영업이익률을 회사별로 나란히 봐요.',
+    condition: '회계 기준이나 기간이 다르면 숫자만으로 우열을 정하기 어려워요.',
     related: ['earnings', 'currency', 'semiconductors', ...INDUSTRY_SECTORS.map(sector => sectorOverview(sector.id))], companies: [], sources: MARKET_GUIDES.find(guide => guide.id === 'earnings')!.sources },
   ...INDUSTRY_SECTORS.flatMap((sector): ExplorationTopic[] => {
     const sources = sector.companies.map(symbol => explorationCompany(symbol)!.source);
@@ -177,7 +177,8 @@ export function explorationFollowupReason(current:ExplorationId|undefined, next:
   if(next==='earnings') return '이 변화가 실제 매출과 이익에 나타났는지 읽는 방법을 봐요.';
   if(next==='compare') return '앞에서 본 역할과 수익 구조를 회사별로 비교하는 기준을 잡아요.';
   if(next==='leaders') return '대표 기업을 알았다면, 크기·점유율·주가 흐름의 기준을 구분해요.';
-  if(next.endsWith(':check')) return '이 분야의 변화가 어느 분야로 이어지는지 봐요.';
+  // 확인 질문은 산업마다 성격이 달라(비교·연결·개념) 한 문장으로 묶으면 질문과 어긋난다. 제목만 보여 준다.
+  if(next.endsWith(':check')) return '';
   if(next.endsWith(':driver')) return '기업의 제품과 고객을 알았다면, 수요와 비용이 실적에 닿는 과정을 봐요.';
   return explorationTopic(next).summary.split(/(?<=요\.)\s/)[0];
 }

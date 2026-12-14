@@ -55,7 +55,9 @@ function distinctLinks(ref: ReadingRef, links: (ReadingLink | undefined)[]) {
 
 function topicLink(id: ExplorationId, reason?: string): ReadingLink {
   const topic = topics.get(id)!;
-  return { ref: { kind: 'topic', id }, title: topic.title, shortTitle: topic.shortTitle, reason: reason ?? explorationFollowupReason(undefined, id) };
+  // 이어 읽기 화면은 확인 질문에 이유 문장을 붙이지 않지만, 따로 열리는 읽기 문서의 링크 카드는 이유가 있어야 한다.
+  const text = reason ?? explorationFollowupReason(undefined, id);
+  return { ref: { kind: 'topic', id }, title: topic.title, shortTitle: topic.shortTitle, reason: text || '이 분야를 읽을 때 함께 짚어 볼 점이에요.' };
 }
 
 function termLink(term: FinancialTerm, reason = term.meaning): ReadingLink {

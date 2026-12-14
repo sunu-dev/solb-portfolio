@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ContextExploration from '@/components/explore/ContextExploration';
 import { FUNDS, fundComparisonReason, fundDailyExplanation, fundNextQuestions, fundQuestions, fundScenarioCaption, fundSummary, relatedFunds, type FundQuestionId } from '@/lib/fundExploration';
-import { EXPLORATION_TOPICS, explorationTopic } from '@/lib/contextExploration';
-import { SECTORS } from '@/lib/sectorExploration';
+import { EXPLORATION_TOPICS, explorationFollowupReason, explorationTopic } from '@/lib/contextExploration';
+import { SECTORS, classifiedSectors } from '@/lib/sectorExploration';
 import { withoutRepeatedGlosses } from '@/utils/repeatedGloss';
 import { koreanCompanyNames } from '@/lib/companyBusiness/delivery';
 
@@ -146,6 +146,37 @@ describe('설명 문장 품질', () => {
     for (const trail of [[{ topic: 'earnings' }], [{ topic: 'compare' }, { topic: 'earnings' }], [{ topic: 'compare' }, { topic: 'earnings' }, { topic: 'leaders' }, { topic: 'rates' }]])
       expect(questionsOf(read('005380.KS', trail)), JSON.stringify(trail)).not.toContain(explorationTopic('ai').title);
     expect(read('005380.KS', [{ topic: 'compare' }, { topic: 'earnings' }])).toContain(explorationTopic('ai').title);
+  });
+
+  it('산업을 읽다 일반 질문으로 넘어가도 연결되지 않은 산업이나 첫 화면 질문을 버튼으로 띄우지 않는다', () => {
+    // 2026-12-14 삼성바이오로직스 걷기: 기업 비교 다음 버튼이 '산업용 가스 분야에는…', 첫 화면 질문도 '더 보기'에 다시 나왔다.
+    const questionsOf = (html: string) => [...html.matchAll(/<button[^>]*aria-label="([^"]+)"[^>]*><span[^>]*aria-hidden="true">(?:다음|함께)/g)].map(match => match[1]);
+    const byName = new Map(SECTORS.map(sector => [sector.name, sector]));
+    for (const sector of SECTORS.filter(item => item.id !== 'semiconductors')) {
+      const near = new Set<string>([sector.id, ...(sector.parent ? [sector.parent] : []), ...sector.connections, ...SECTORS.filter(item => item.parent === sector.id).map(item => item.id)]);
+      for (const trail of [[{ topic: `sector:${sector.id}:driver` }, { topic: 'compare' }], [{ topic: `sector:${sector.id}:driver` }, { topic: `sector:${sector.id}:check` }, { topic: 'compare' }]]) {
+        const html = renderToStaticMarkup(createElement(ContextExploration, { symbol: sector.companies[0], context: sector.name, topics: [`sector:${sector.id}`], industryOnly: true,
+          initialReadingState: { trail, expanded: true, catalogDismissed: false } } as never));
+        // 첫 화면(종목이 속한 산업의 회사 목록)으로 읽은 질문은 '더 보기'에도 다시 두지 않는다.
+        const entry = classifiedSectors(sector.companies[0]).sectors[0];
+        if (entry) expect(html, `${sector.id}`).not.toContain(`>${entry.name} 분야에는 어떤 회사들이 있나요? →<`);
+        for (const title of questionsOf(html)) {
+          const other = title.match(/^(.+) 분야에는 어떤 회사들이 있나요\?$/)?.[1];
+          if (other) expect(near.has(byName.get(other)!.id), `${sector.id} → ${title}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('확인 질문에는 질문과 어긋나는 공통 안내 문장을 붙이지 않는다', () => {
+    for (const sector of SECTORS.filter(item => item.id !== 'semiconductors'))
+      expect(explorationFollowupReason(`sector:${sector.id}:driver`, `sector:${sector.id}:check`)).toBe('');
+  });
+
+  it('기업 비교와 실적 읽기는 이어 읽을 때 같은 내용을 되풀이하지 않는다', () => {
+    const compare = explorationTopic('compare').steps.map(step => step.body).join(' ');
+    // 실적 읽기가 다루는 '전망을 바꾼 이유'·'비용이 더 늘면 이익이 준다'를 비교 화면에 다시 쓰지 않는다.
+    expect(compare).not.toMatch(/전망을 바꾼|더 늘면/);
   });
 
   it('산업·시장 설명: 겹친 낱말과 주어 없는 권유가 없다', () => {
