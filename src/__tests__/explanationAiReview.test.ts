@@ -8,7 +8,7 @@
  *
  *   EXPLANATION_AI_REVIEW=dry npx vitest run src/__tests__/explanationAiReview.test.ts   # 요청 수·글자 수만 센다
  *   EXPLANATION_AI_REVIEW=1   npx vitest run src/__tests__/explanationAiReview.test.ts   # 실제로 읽힌다
- *   EXPLANATION_AI_REVIEW_ONLY=fund|industry, EXPLANATION_AI_REVIEW_LIMIT=5 로 범위를 줄일 수 있다.
+ *   EXPLANATION_AI_REVIEW_ONLY=fund|industry, EXPLANATION_AI_REVIEW_MATCH=정규식, EXPLANATION_AI_REVIEW_LIMIT=5 로 범위를 줄일 수 있다.
  * 결과: artifacts/explanation-walks/ai-review-YYYY-MM-DD.json·.txt (커밋하지 않는다)
  */
 import { describe, expect, it } from 'vitest';
@@ -79,8 +79,11 @@ function collectJobs(): Job[] {
     for (const [symbol, f] of funds) jobs.push({ id: `fund-${symbol}`, group: 'fund', prompt:
       `[ETF 상품 이해 화면 묶음]\n상품 정보(주비 자료): ${f.facts}\n\n${[...f.screens].map(([title, s]) => `### ${title}\n${s.body}\n다음 질문 버튼: ${[...s.next].join(' / ') || '(없음)'}`).join('\n\n')}` });
   }
+  // 고친 곳만 다시 읽힐 때: 요청 id나 본문에 맞는 정규식(예: 'fund-(VB|VO)$|LNG').
+  const match = process.env.EXPLANATION_AI_REVIEW_MATCH ? new RegExp(process.env.EXPLANATION_AI_REVIEW_MATCH) : undefined;
+  const picked = match ? jobs.filter(job => match.test(job.id) || match.test(job.prompt)) : jobs;
   const limit = Number(process.env.EXPLANATION_AI_REVIEW_LIMIT ?? 0);
-  return limit ? jobs.slice(0, limit) : jobs;
+  return limit ? picked.slice(0, limit) : picked;
 }
 
 async function pool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>) {
@@ -119,7 +122,8 @@ describe.skipIf(!MODE)('설명 글 조각 AI 전수 읽기', () => {
     const issues: (Issue & { id: string })[] = results.flatMap(r => r.issues.map(issue => ({ id: r.job.id, ...issue })));
     const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     mkdirSync('artifacts/explanation-walks', { recursive: true });
-    writeFileSync(`artifacts/explanation-walks/ai-review-${day}.json`, JSON.stringify({ model: MODEL, jobs: jobs.length, failed, input, output, cost, issues }, null, 2));
+    const suffix = process.env.EXPLANATION_AI_REVIEW_MATCH ? '-recheck' : '';
+    writeFileSync(`artifacts/explanation-walks/ai-review-${day}${suffix}.json`, JSON.stringify({ model: MODEL, jobs: jobs.length, failed, input, output, cost, issues }, null, 2));
     const order = { high: 0, medium: 1, low: 2 } as Record<string, number>;
     const lines = [`설명 글 AI 전수 읽기 · ${MODEL} · 요청 ${jobs.length}건 · 실패 ${failed.length}건 · 입력 ${input.toLocaleString()} · 출력 ${output.toLocaleString()} 토큰 · 약 $${cost.toFixed(2)}`,
       ...['high', 'medium', 'low'].map(sev => `- ${sev}: ${issues.filter(i => i.severity === sev).length}건`), '',
@@ -128,7 +132,7 @@ describe.skipIf(!MODE)('설명 글 조각 AI 전수 읽기', () => {
         .sort((a, b) => order[a[0].severity] - order[b[0].severity] || b.length - a.length)
         .map(group => { const i = group[0]; return `[${i.severity}] ${i.kind} · ${group.length}곳 (${group.slice(0, 6).map(g => g.id).join(', ')}${group.length > 6 ? ' …' : ''}) · ${i.screen}\n  “${i.quote}”\n  문제: ${i.problem}\n  제안: ${i.suggestion}`; }),
       ...(failed.length ? ['', '실패:', ...failed] : [])];
-    writeFileSync(`artifacts/explanation-walks/ai-review-${day}.txt`, lines.join('\n'));
+    writeFileSync(`artifacts/explanation-walks/ai-review-${day}${suffix}.txt`, lines.join('\n'));
     console.log(lines.slice(0, 4).join('\n'));
     expect(failed.length).toBeLessThan(jobs.length);
   }, 3_600_000);

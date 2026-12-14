@@ -286,7 +286,7 @@
       "symbol": "JEPI",
       "name": "JPMorgan Equity Premium Income ETF",
       "kind": "option-income",
-      "target": "운용사가 고른 미국 대형주와 옵션 수입을 연결하는 주가연계채권(ELN)",
+      "target": "운용사가 직접 담은 미국 대형주와, 일부 자산으로 산 옵션 수입형 주가연계채권(ELN)",
       "sourceUrl": "https://stockanalysis.com/etf/jepi/",
       "issuerUrl": "https://am.jpmorgan.com/us/en/asset-management/adv/products/jpmorgan-equity-premium-income-etf-etf-shares-46641q332",
       "checkedAt": "2026-10-15"
@@ -295,7 +295,7 @@
       "symbol": "JEPQ",
       "name": "JPMorgan NASDAQ Equity Premium Income ETF",
       "kind": "option-income",
-      "target": "나스닥 대형 성장주 중심의 주식과 옵션 수입을 연결하는 주가연계채권(ELN)",
+      "target": "나스닥 대형 성장주 중심으로 직접 담은 주식과, 일부 자산으로 산 옵션 수입형 주가연계채권(ELN)",
       "sourceUrl": "https://stockanalysis.com/etf/jepq/",
       "issuerUrl": "https://am.jpmorgan.com/us/en/asset-management/adv/products/jpmorgan-nasdaq-equity-premium-income-etf-etf-shares-46654q203/",
       "checkedAt": "2026-10-15"

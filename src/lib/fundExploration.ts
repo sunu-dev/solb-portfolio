@@ -20,8 +20,8 @@ export const FUND_MECHANISMS = {
   'equal-weight':{label:'동일 비중 주식',icon:'stocks',flow:['기업별 주가 변화','정기적으로 비중 맞추기','ETF 가치 변화'],returns:'정기 조정 시점에 기업별 투자 비중을 비슷하게 맞춰요. 초대형 기업 몇 곳보다 더 많은 기업의 주가 흐름이 성과에 영향을 줄 수 있어요.',risk:'시장을 초대형주 몇 곳이 이끌 때 시가총액 방식 지수보다 덜 오를 수 있어요. 조정 사이에는 비중이 다시 달라져요.',question:'같은 S&P 500인데 왜 수익률이 다를까요?',answer:'회사 목록이 같아도 비중이 다르면 결과가 달라요. 동일 비중 방식은 정기적으로 비중을 맞추고, 시가총액 방식은 큰 기업의 영향이 커요.'},
   sector:{label:'산업 주식',icon:'stocks',flow:['산업 수요·비용 변화','관련 기업의 실적 기대','주식 묶음의 가치'],returns:'특정 산업 기업의 주가와 배당이 펀드 성과로 이어져요. 산업 수요가 늘어도 원가·경쟁·이미 반영된 기대에 따라 기업마다 결과는 다를 수 있어요.',risk:'한 산업에 집중되어 있어 같은 충격을 여러 편입 기업이 함께 받을 수 있어요.',question:'산업이 성장하면 관련 ETF도 꼭 오르나요?',answer:'산업 성장과 투자 수익은 같지 않아요. 회사가 실제로 이익을 남기는지, 이미 주가가 얼마나 높은 기대를 반영했는지, 어떤 기업을 얼마나 담았는지에 따라 달라져요.'},
   theme:{label:'테마 주식',icon:'stocks',flow:['기술·정책·수요 변화','테마 관련 기업의 주가','ETF 가치 변화'],returns:'특정 기술이나 변화와 연결된 기업의 주식에 투자해요. 그 변화가 실제 매출·이익으로 이어질 것이라는 기대가 가격에 반영돼요.',risk:'테마가 같아도 각 기업의 관련 사업 비중은 다를 수 있어요. 좋은 이야기가 이미 높은 가격에 반영되어 있을 수도 있어요.',question:'이름에 AI가 있으면 모두 같은 기업을 담나요?',answer:'테마 이름보다 편입 규칙과 실제 보유 종목을 확인해야 해요. 매출 연관성·사업 정의·지역·기업 규모를 정하는 방식에 따라 같은 테마 ETF도 구성이 달라요.'},
-  'active-equity':{label:'운용사가 고르는 주식',icon:'stocks',flow:['운용사의 기업 선택','주식 비중·구성 변경','가격 변화와 배당'],returns:'운용사가 기업과 비중을 직접 선택해요. 담은 주식의 가격과 배당, 이후 종목을 바꾸는 결정이 성과를 만들어요.',risk:'운용사의 판단이 틀리거나 특정 종목에 집중되면 손실이 커질 수 있어요. 액티브라는 이름이 지수보다 높은 성과를 보장하지 않아요.',question:'운용사가 직접 고르면 지수보다 잘 버나요?',answer:'좋은 선택으로 지수보다 나을 수도, 반대일 수도 있어요. 어떤 기준으로 고르는지, 비용을 뺀 장기간 성과와 구성 변화가 어떤지 확인해요.'},
-  international:{label:'국가·해외 주식',icon:'stocks',flow:['현지 기업의 주가·배당','현지 통화와 달러 환율','달러 기준 ETF 가치'],returns:'투자한 나라 기업의 주가·배당과 통화 변화가 성과에 영향을 줘요. 환헤지 여부에 따라 환율의 영향은 달라질 수 있어요.',risk:'국가 정책·경기·환율에 영향을 받아요. 같은 신흥국·선진국이라는 이름이라도 지수 회사별 국가 분류가 다를 수 있어요.',question:'현지 주식은 올랐는데 ETF는 왜 덜 오르나요?',answer:'달러 기준으로 보는 해외 주식은 현지 가격과 환율이 함께 작용해요. 거래 시간, 지수 구성, 비용도 차이를 만들어요. 단순히 현지 대표 지수의 등락률만 대입하면 맞지 않을 수 있어요.'},
+  'active-equity':{label:'운용사가 고르는 주식',icon:'stocks',flow:['운용사의 기업 선택','주식 비중·구성 변경','가격 변화와 배당'],returns:'ETF 가격은 담고 있는 주식의 가치를 따라 움직여요. 운용사가 정한 방법으로 담을 종목이나 나라와 비중을 고르고 바꾸기 때문에, 그 선택이 담는 주식과 성과를 바꿔요.',risk:'운용사의 판단이 틀리거나 특정 종목에 집중되면 손실이 커질 수 있어요. 액티브라는 이름이 지수보다 높은 성과를 보장하지 않아요.',question:'운용사가 직접 고르면 지수보다 잘 버나요?',answer:'좋은 선택으로 지수보다 나을 수도, 반대일 수도 있어요. 어떤 기준으로 고르는지, 비용을 뺀 장기간 성과와 구성 변화가 어떤지 확인해요.'},
+  international:{label:'국가·해외 주식',icon:'stocks',flow:['현지 기업의 주가·배당','현지 통화와 달러 환율','달러 기준 ETF 가치'],returns:'투자한 나라 기업의 주가·배당과 통화 변화가 성과에 영향을 줘요. 환헤지 여부에 따라 환율의 영향은 달라질 수 있어요.',risk:'그 나라 통화가 달러보다 약해지면 현지 주가가 올라도 달러로 거래되는 ETF 가격은 덜 오르거나 내릴 수 있어요. 원화로 보는 한국 투자자에게는 달러·원 환율이 한 번 더 영향을 줘요. 국가 정책과 경기도 함께 작용해요.',question:'현지 주식은 올랐는데 ETF는 왜 덜 오르나요?',answer:'ETF의 달러 가격에는 현지 주가와 그 나라 통화의 달러 대비 가치가 함께 반영돼요. 거래 시간, 지수 구성, 비용도 차이를 만들어요. 단순히 현지 대표 지수의 등락률만 대입하면 맞지 않을 수 있어요.'},
   'real-estate':{label:'부동산·리츠 주식',icon:'building',flow:['임대 수입·자산 평가','리츠의 이익·배당 기대','ETF 가치와 분배금'],returns:'임대료와 공실, 빌린 돈의 이자 부담이 이런 기업의 이익과 배당을 바꿔요. 그 기대가 주가에 반영되어 ETF 가격이 움직여요.',risk:'건물 가격이나 임대료만으로 결정되지 않아요. 금리 상승으로 차입 비용이 늘거나 부동산 평가가 낮아지면 손실이 날 수 있어요.',question:'건물을 담는데 왜 주식처럼 떨어지나요?',answer:'ETF가 담는 것은 주로 부동산 기업의 주식이에요. 거래소에서 매일 거래되므로 자산 가치뿐 아니라 기업 이익 전망과 투자자의 평가도 가격을 움직여요.'},
   treasury:{label:'미국 국채',icon:'bond',flow:['시장금리 변화','기존 국채 가격·이자','ETF 가치와 분배금'],returns:'국채가 지급하는 이자와 국채 가격 변화가 수익을 만들어요. 다른 조건이 같다면 시장금리가 낮아질 때 기존 고정금리 채권의 가격이 오르는 방향으로 작용해요.',risk:'국채도 만기 전에 시장에서 거래하는 가격은 떨어질 수 있어요. 금리 변화에 대한 민감도가 큰 장기채는 변동 폭이 커질 수 있어요.',question:'미국 국채인데 왜 원금이 줄어드나요?',answer:'정부의 상환 능력과 지금 시장에서 팔 수 있는 가격은 다른 문제예요. 더 높은 이자의 새 채권이 나오면 기존 채권의 가격이 낮아질 수 있어요. ETF는 채권을 계속 교체하므로 한 채권의 만기 보유와도 달라요.'},
   'cash-bond':{label:'단기 채권',icon:'bond',flow:['단기금리·발행사 신용','짧은 채권의 이자·가격','분배금과 ETF 가치'],returns:'짧은 만기의 채권에서 이자가 쌓여요. 새로 편입하는 채권의 금리가 바뀌면 앞으로 받을 수입도 달라져요. 회사채 포함 여부는 상품마다 달라요.',risk:'변동 폭이 작을 수 있어도 예금과 같지는 않아요. 신용위험·시장가격·환율에 따라 손실이 날 수 있어요.',question:'차트가 조금씩 오르다가 떨어지는 건 왜인가요?',answer:'이자가 쌓이고 분배금이 지급되는 과정이 가격에 나타날 수 있어요. 분배락의 가격 하락과 실제 손실을 구분하려면 받은 분배금을 함께 봐야 해요. 해당 날짜의 분배 공지를 확인해야 원인을 판단할 수 있어요.'},
@@ -49,6 +49,8 @@ export const FUND_MECHANISMS = {
   'ether-spot':{label:'이더 현물',icon:'ether',flow:['이더의 달러 가격','보유 이더의 가치','비용을 뺀 상품 가치'],returns:'이더리움 네트워크에서 쓰는 가상자산 이더를 보유해 현물 가격 변화에 참여해요. 네트워크 관련 기업의 주식이나 비트코인을 담는 상품과 달라요.',risk:'이더 가격 변동과 보관·운영 위험이 있어요. 가상자산과 상장상품의 거래 시간 차이도 가격 비교에 영향을 줘요.',question:'이더리움 ETF면 비트코인 ETF와 같은가요?',answer:'담는 가상자산이 달라요. 네트워크의 쓰임·수급·기술과 규제 변화가 서로 다르게 작용할 수 있어요. 현물 추종이라는 구조가 같아도 같은 가격 변화나 수익을 보장하지 않아요.'},
 } satisfies Record<string,FundMechanism>;
 export type FundKind = keyof typeof FUND_MECHANISMS;
+const BOND_KINDS=new Set<FundKind>(['treasury','cash-bond','aggregate-bond','corporate-bond','high-yield','inflation-bond','muni-bond','mortgage-bond','clo','floating-treasury','floating-bond']);
+const ASSET_KINDS=new Set<FundKind>(['metal','commodity-futures','bitcoin-spot','bitcoin-futures','ether-spot']);
 export interface FundProfile { symbol:string;name:string;kind:FundKind;target:string;multiple?:number;underlyingSymbol?:string;sourceUrl:string;issuerUrl:string;checkedAt:string }
 export const FUNDS: FundProfile[] = [...catalogue.records as FundProfile[], {
   symbol:'TSLL', name:'Direxion Daily TSLA Bull 2X ETF', kind:'leverage', target:'테슬라(TSLA) 보통주', multiple:2, underlyingSymbol:'TSLA',
@@ -143,16 +145,24 @@ export function fundTargetSentence(fund: FundProfile) {
     : `${subject} ${head}에 투자해요.`;
   return tail ? `${main} ${tail.replace(/\.?$/, '.')}` : main;
 }
-const connections:Record<string,string[]>={USFR:['FLOT','SGOV'],RSP:['SPY','XLG'],MTUM:['QUAL','USMV'],BOXX:['SGOV','BIL'],AMLP:['XLE','IGF'],PFF:['LQD','SCHD'],FLOT:['USFR','LQD'],BUFR:['SPY','JEPI'],ETHA:['IBIT','BITO'],QQQ:['QQQM','TQQQ','QYLD'],QQQM:['QQQ','TQQQ','SPY'],TQQQ:['QQQ','QLD','SQQQ'],SOXL:['SOXX','SMH','SOXS'],SOXX:['SOXL','SMH'],SMH:['SOXX','SOXL'],KORU:['EWY','TQQQ'],EWY:['KORU','EEM'],SCHD:['VIG','VYM','JEPI'],JEPI:['JEPQ','SCHD','QYLD'],JEPQ:['QQQ','JEPI','QYLD'],TLT:['IEF','SGOV','TMF'],TMF:['TLT','TMV'],GLD:['IAU','GDX'],GDX:['GLD','IAU'],IBIT:['FBTC','BITO'],BITO:['IBIT','FBTC'],USO:['UNG','XLE'],BNDX:['BND','AGG']};
+const connections:Record<string,string[]>={VTI:['ITOT','SCHB','SPY'],USFR:['FLOT','SGOV'],RSP:['SPY','XLG'],MTUM:['QUAL','USMV'],BOXX:['SGOV','BIL'],AMLP:['XLE','IGF'],PFF:['LQD','SCHD'],FLOT:['USFR','LQD'],BUFR:['SPY','JEPI'],ETHA:['IBIT','BITO'],QQQ:['QQQM','TQQQ','QYLD'],QQQM:['QQQ','TQQQ','SPY'],TQQQ:['QQQ','QLD','SQQQ'],SOXL:['SOXX','SMH','SOXS'],SOXX:['SOXL','SMH'],SMH:['SOXX','SOXL'],KORU:['EWY','TQQQ'],EWY:['KORU','EEM'],SCHD:['VIG','VYM','JEPI'],JEPI:['JEPQ','SCHD','QYLD'],JEPQ:['QQQ','JEPI','QYLD'],TLT:['IEF','SGOV','TMF'],TMF:['TLT','TMV'],GLD:['IAU','GDX'],GDX:['GLD','IAU'],IBIT:['FBTC','BITO'],BITO:['IBIT','FBTC'],USO:['UNG','XLE'],BNDX:['BND','AGG']};
 // 같은 종류(테마 주식 등) 안에서도 투자 대상 낱말이 겹치는 상품을 먼저 비교한다(CIBR이 로봇 ETF보다 HACK과 먼저, 2026-12-13 무작위 걷기).
 const TARGET_STOPWORDS=new Set(['주식','기업','기업의','관련','관련된','지수','지수에','속한','투자','글로벌','전','세계','미국','상장한','대형','중형','소형','회사','회사의','보통주']);
 const targetWords=(fund:FundProfile)=>new Set(fund.target.split(/[\s·,()/]+/).filter(word=>word.length>=2&&!TARGET_STOPWORDS.has(word)));
 const sharedTargetWords=(a:FundProfile,b:FundProfile)=>{const words=targetWords(a);return [...targetWords(b)].filter(word=>words.has(word)).length;};
+// 기업 규모(초대형·대형·중형·소형)는 낱말 비교에서 뺐지만 비교 상대를 고르는 가장 강한 기준이다.
+// 빼 둔 채로 두면 소형주·중형주 ETF가 같은 종류의 첫 상품(S&P 500 대형주)과 비교됐다(2026-12-14 AI 전수 읽기).
+const sizeKey=(fund:FundProfile)=>['초대형','대형','중형','소형'].filter(size=>size==='대형' ? /(?<!초)대형/.test(fund.target) : fund.target.includes(size)).join('·');
+// 주식 종류에서 투자 대상 낱말·규모가 하나도 겹치지 않으면 같은 종류의 앞 순서 상품은 비교 근거가 없다(방산 ITA ↔ 반도체 SOXX).
+// 그때는 시장 전체 상품(SPY)과 견주어 '한 분야 vs 시장 전체' 차이를 보게 한다.
+const EQUITY_KINDS=new Set<FundKind>(['equity','sector','theme','active-equity','quality','growth','value','dividend','momentum']);
 export function relatedFunds(fund:FundProfile) {
+  const size=sizeKey(fund);
   const ranked=FUNDS.filter(item=>item.kind===fund.kind && item.symbol!==fund.symbol)
-    .map((item,index)=>({item,index,single:Number(!!item.underlyingSymbol&&!!fund.underlyingSymbol),shared:sharedTargetWords(fund,item)}))
-    .sort((a,b)=>b.single-a.single||b.shared-a.shared||a.index-b.index).map(entry=>entry.item.symbol);
-  return (connections[fund.symbol] ?? ranked.slice(0,3)).map(symbol=>bySymbol.get(symbol)!).filter(Boolean);
+    .map((item,index)=>({item,index,single:Number(!!item.underlyingSymbol&&!!fund.underlyingSymbol),shared:sharedTargetWords(fund,item)+(size&&sizeKey(item)===size?2:0)}))
+    .sort((a,b)=>b.single-a.single||b.shared-a.shared||a.index-b.index);
+  const fallback=EQUITY_KINDS.has(fund.kind)&&ranked[0]&&ranked[0].shared===0&&!ranked[0].single&&fund.symbol!=='SPY' ? ['SPY'] : undefined;
+  return (connections[fund.symbol] ?? fallback ?? ranked.slice(0,3).map(entry=>entry.item.symbol)).map(symbol=>bySymbol.get(symbol)!).filter(Boolean);
 }
 /** Comparison reasons describe an axis of comparison, never inferred identical benchmarks. */
 export function fundComparisonReason(fund:FundProfile, other:FundProfile) {
@@ -232,20 +242,20 @@ export function fundQuestions(fund:FundProfile):Record<FundQuestionId,FundQuesti
       : fund.symbol==='KORU'
         ? `${benchmarkLine} 코스피 등락률에 바로 3을 곱하는 상품은 아니에요.`
         : benchmarkLine ?? `기준은 ${fund.target}${ieyoYeyo(fund.target)}.`,
-    `${fund.symbol}${eulReul(fund.symbol)} 사도 ${company ? `${company} 주식` : '지수 안의 회사 주식'}을 직접 갖는 것은 아니에요. ${company ? `${company} 주가` : '지수'}에 맞춰 움직이도록 운용하는 ETF의 지분을 갖게 돼요.`,
+    `${fund.symbol}${eulReul(fund.symbol)} 사도 ${company ? `${company} 주식` : /국채|채권/.test(fund.target) ? '지수 안의 채권' : '지수 안의 회사 주식'}을 직접 갖는 것은 아니에요. ${company ? `${company} 주가` : '지수'}에 맞춰 움직이도록 운용하는 ETF의 지분을 갖게 돼요.`,
   ] : benchmarkLine ? [benchmarkLine, benchmark!.detail] : [foundation.meaning];
   const comparison=fund.underlyingSymbol ? '한 회사 주식을 기준으로 하므로 여러 기업을 담은 ETF와 분산 정도가 달라요. 기초주식 직접 보유와 일일 배수 상품은 보유 기간이 길어질수록 성과 차이가 커질 수 있어요.' : fund.kind==='leverage'
     ? '비교 상품마다 투자 시장과 기초지수가 다를 수 있어요. 같은 지수를 보더라도 배수·방향·비용이 다르면 결과가 달라요. 일반 ETF와 레버리지 ETF를 비교할 때는 하루 목표와 보유 기간을 먼저 맞춰 봐요.'
     : fund.kind==='option-income'
-      ? '같은 주식시장을 보더라도 옵션을 파는 범위와 조건이 달라요. 일반 주식 ETF와 비교할 때는 현금 분배뿐 아니라 상승 참여와 가격 손실을 함께 봐요.'
-      : '이름이 비슷해도 편입 기준·기업 또는 채권의 비중·비용·분배 방식이 다를 수 있어요. 아래 연결은 차이를 살펴보는 출발점이며 같은 수익을 내는 상품이라는 뜻은 아니에요.';
+      ? '담는 주식과 옵션을 파는 대상(개별 종목·지수), 그 범위와 조건이 상품마다 달라요. 일반 주식 ETF와 비교할 때는 현금 분배뿐 아니라 상승 참여와 가격 손실을 함께 봐요.'
+      : `비슷해 보이는 상품도 ${BOND_KINDS.has(fund.kind) ? '담는 채권의 종류·만기·신용등급' : ASSET_KINDS.has(fund.kind) ? '담는 자산(현물·선물)과 보관·교체 방식' : '편입 기준과 기업별 비중'}, 비용, 분배 방식이 다를 수 있어요. 아래 연결은 차이를 살펴보는 출발점이며 같은 수익을 내는 상품이라는 뜻은 아니에요.`;
   return {
     // 한눈에가 이미 '무엇에 투자하는지'를 말하므로, 일반 ETF의 이 질문은 답 내용(기준 지수·상품 종류)에 맞춘 제목으로 묻는다.
     target:{id:'target',title:daily ? `${fund.symbol}, 무엇에 투자하는 상품인가요?` : benchmarkLine ? `${fund.symbol}${iGa(fund.symbol)} 따라가는 ${benchmark!.name}${eunNeun(benchmark!.name)} 무엇인가요?` : `‘${original.label}’${hasJongseong(original.label)?'이란':'란'} 무엇인가요?`,paragraphs:targetParagraphs,next:['returns','compare','watch']},
     returns:{id:'returns',title:fund.multiple ? fund.multiple < 0 ? `${fund.underlyingSymbol ? '주가' : '지수'}가 오르면 이 상품은 왜 내리나요?` : `하루 ${fund.multiple}배라는 건 무슨 뜻인가요?` : returnQuestions[fund.kind],paragraphs:[...(fund.symbol==='KORU' ? ['지수 안의 한국 기업 주가가 오르면 지수를 높이는 방향으로 작용해요. 비중이 큰 기업의 변화가 더 크게 반영돼요. 달러 기준으로 환산할 때는 원화 가치도 함께 작용해요.','다른 조건이 같을 때 원화가 달러 대비 강해지면 한국 주식의 달러 가치가 커지고, 원화가 약해지면 줄어요. 한국 주가 상승보다 원화 약세의 영향이 크면 달러 기준 지수는 떨어질 수도 있어요.'] : daily ? [] : [mechanism.returns]),...(daily ? [daily.reset,daily.costs,'이익이 커지는 만큼 손실도 같은 배수로 커져요.'] : [mechanism.risk])],next:['pitfall','distribution','currency']},
     pitfall:{id:'pitfall',title:mechanism.question,paragraphs:daily?[mechanism.answer.replace(/\s*아래 가상 예시로 확인해 보세요\.$/,''),`${mechanism.risk} 아래 가상 예시로 확인해 보세요.`]:[mechanism.answer],next:['compare','returns','watch']},
     compare:{id:'compare',title:`${fund.symbol}, 비슷한 상품과 무엇이 다른가요?`,paragraphs:[comparison],next:['target','pitfall','distribution']},
-    distribution:{id:'distribution',title:'차트 수익률과 내가 번 돈은 왜 다를까요?',paragraphs:['가격만 보는 차트에는 지급받은 분배금이 반영되지 않을 수 있어요. 총수익은 가격 변화와 분배금을 함께 보며, 실제 투자 성과에는 매매 비용·세금·환율도 영향을 줘요.','분배금은 공짜로 더해지는 돈이 아니에요. 분배금 지급, 주식분할·주식병합 여부, 차트의 수정주가 기준을 확인해요. 배당수익률 표시만으로 앞으로 받을 현금이 확정되지는 않아요.'],next:['pitfall','currency','watch']},
+    distribution:{id:'distribution',title:'차트 수익률과 내가 번 돈은 왜 다를까요?',paragraphs:['가격만 보는 차트에는 지급받은 분배금이 반영되지 않을 수 있어요. 총수익은 가격 변화와 분배금을 함께 보며, 실제 투자 성과에는 매매 비용·세금·환율도 영향을 줘요.','분배금을 지급하면 그만큼 ETF의 순자산가치(펀드가 가진 자산의 값)가 줄어요. 그래서 분배금은 공짜로 더해지는 돈이 아니에요. 분배금 지급, 주식분할·주식병합 여부, 차트의 수정주가 기준을 확인해요. 배당수익률 표시만으로 앞으로 받을 현금이 확정되지는 않아요.'],next:['pitfall','currency','watch']},
     currency:{id:'currency',title:'달러로 올랐는데 원화 수익은 왜 다르죠?',paragraphs:['원화로 환산한 가치는 상품의 달러 가격과 달러당 원화 환율이 함께 결정해요. 달러 가격이 올라도 환율이 더 크게 내리면 원화 평가액은 줄 수 있어요.','가상으로 상품의 달러 가격이 10% 오르고 달러당 원화 환율이 10% 내리면, 원화 가치는 1.1 × 0.9 = 0.99로 약 1% 줄어요. 비용과 세금을 제외한 계산 예시예요.',fund.symbol==='KORU'?'KORU는 한국 주식의 달러 기준 평가와 매일 적용되는 레버리지가 연결돼요. 한국과 미국의 거래 시간도 달라 코스피 당일 등락률과 미국 장중 KORU를 바로 비교하면 맞지 않을 수 있어요.':['BNDX','IAGG','DBEF'].includes(fund.symbol)?`${fund.symbol}의 환헤지는 외화 움직임을 달러 기준으로 줄이는 방식이에요. 한국 투자자의 달러·원화 환율까지 없애 주는 것은 아니에요.`:'실제 손익을 볼 때는 상품 매매와 환전에 드는 비용, 세금도 따로 확인해요.'],next:['target','distribution','watch']},
     watch:{id:'watch',title:`${fund.symbol}, 다음에 확인할 것은?`,paragraphs:[company ? `기준이 되는 ${company}(${fund.underlyingSymbol}) 주가, 배수와 방향, 하루 기준, 여러 날의 누적 결과를 봐요.` : foundation.watch,`새로운 기사·운용 공지에서 투자 대상이나 운용 방식이 실제로 바뀌었는지 확인해요. ${company ? '기준 회사' : '구성 종목'}${fund.multiple ? '·배수' : ''} 변경, 분배금 지급, 주식분할·주식병합 공지가 차트 이해에 중요할 수 있어요.`,'이 설명은 상품의 일반적인 작동 방식이에요. 오늘 가격이 움직인 이유를 살펴보려면 최근 소식에서 날짜와 출처가 확인된 자료를 함께 읽어보세요.'],next:['target','pitfall','compare']},
   };

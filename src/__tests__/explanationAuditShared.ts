@@ -12,7 +12,8 @@ import { FUNDS, type FundProfile, type FundQuestionId } from '@/lib/fundExplorat
 export const MAX_DEPTH = Number(process.env.EXPLANATION_AUDIT_DEPTH ?? 7);
 export const decode = (text: string) => text.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'");
 // 용어 버튼·강조처럼 글 안에 끼는 태그는 붙여 읽고(분배금은), 표의 항목명·값은 '항목: 값.'으로 읽는다.
-export const plain = (html: string) => decode(html.replace(/<\/dt>/g, ': ').replace(/<\/dd>/g, '. ').replace(/<\/?(?:button|span|strong|em|small|a|abbr|b|i|sup)\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').replace(/ ([.,?!·)])/g, '$1').replace(/([(·]) /g, '$1').trim();
+// 비교 카드 제목·카드 사이·강조 글과 설명 사이는 끊어 읽어야 AI가 두 상품을 섞어 읽지 않는다.
+export const plain = (html: string) => decode(html.replace(/<\/dt>/g, ': ').replace(/<\/dd>/g, '. ').replace(/<\/h4>/g, ': ').replace(/<\/article>/g, ' | ').replace(/<\/(?:strong|small)>/g, ' ').replace(/<\/?(?:button|span|strong|em|small|a|abbr|b|i|sup)\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').replace(/ ([.,?!·)])/g, '$1').replace(/([(·]) /g, '$1').trim();
 // 매 화면 아래 붙는 해석 조건 문구는 화면 틀이라 반복 검사에서 뺀다.
 export const squash = (s: string) => s.replace(/\s+/g, '');
 export const FRAME = new Set(EXPLORATION_TOPICS.flatMap(topic => topic.condition.split(/(?<=[.?!])\s+/).map(squash)));
@@ -63,7 +64,7 @@ export function save(file: string, lines: string[]) {
 
 // 결정을 기다리는 기존 위반(2026-12-14). 새 위반만 막고, 결정이 나면 여기서 지운다.
 export const BASELINE = new Set<string>([
-  '국내 종목에 미국 SEC 근거: 관련 회사들은 어떤 기준으로 비교할까요?',
+  '국내 종목에 미국 SEC 근거: 같은 업종 회사들의 실적은 어떻게 나란히 볼까요?',
   '국내 종목에 미국 SEC 근거: 매출이 늘었는데 왜 주가는 내릴까요?',
   '국내 종목에 미국 SEC 근거: 대장주는 어떤 기준으로 판단하나요?',
   '국내 종목에 미국 기준 설명: 물가 발표를 주식 투자자가 보는 이유는? — 연준',

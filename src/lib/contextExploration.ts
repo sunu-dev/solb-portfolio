@@ -138,7 +138,7 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
     ], watch: '다음 실적에서 판매 가격·출하량·제품 구성과 이익률 설명을 이어서 확인해요.',
     condition: '현재 가격 상승·하락을 알리는 내용이 아니라 메모리 업황을 읽는 방법이에요.',
     related: ['earnings', 'hbm-production', 'hbm', 'compare'], companies: ['MU', '000660.KS', '005930.KS'], sources: [hynixSource, businessSources[1], micronSource] },
-  { id: 'compare', shortTitle: '같은 업종의 기업 비교', title: '관련 회사들은 어떤 기준으로 비교할까요?',
+  { id: 'compare', shortTitle: '같은 업종의 기업 비교', title: '같은 업종 회사들의 실적은 어떻게 나란히 볼까요?',
     summary: '이름이 같은 업종에 있어도 고객과 제품, 비용이 다르면 실적도 달라져요.',
     steps: [
       { title: '누구에게 무엇을 파는지', body: '개인 소비자와 기업 고객은 구매 이유가 달라요. 회사가 밝힌 사업별 매출에서 주요 고객을 알 수 있어요.' },
@@ -177,12 +177,16 @@ export function explorationFollowupReason(current:ExplorationId|undefined, next:
   if(next==='memory-cycle') return '판매로 이어져도 가격·수량·비용에 따라 남는 이익은 달라져요.';
   if(next==='hbm') return '서버에 필요한 메모리가 어떤 일을 하는지 이어서 알아봐요.';
   if(next==='gpu') return '메모리와 함께 언급된 연산 장치가 어떤 일을 하는지 이어서 봐요.';
-  if(next==='earnings') return '이 변화가 실제 매출과 이익에 나타났는지 읽는 방법을 봐요.';
-  if(next==='compare') return '앞에서 본 역할과 수익 구조를 회사별로 비교하는 기준을 잡아요.';
+  if(next==='earnings') return '실적 숫자와 시장의 기대가 주가에 함께 어떻게 반영되는지 봐요.';
+  // 산업별 확인 질문('…기업을 비교할 때 무엇이 다른가요?')은 역할을, 이 질문은 숫자를 비교한다. 같은 질문으로 읽히지 않게 숫자를 앞세운다.
+  if(next==='compare') return '회사별 매출과 이익률을 같은 기준으로 나란히 놓는 법을 봐요.';
   if(next==='leaders') return after(companyList || current==='semiconductors', '대표 기업을 알았다면', '크기·점유율·주가 흐름의 기준을 구분해요.');
   // 확인 질문은 산업마다 성격이 달라(비교·연결·개념) 한 문장으로 묶으면 질문과 어긋난다. 제목만 보여 준다.
   if(next.endsWith(':check')) return '';
-  if(next.endsWith(':driver')) return after(companyList, '기업의 제품과 고객을 알았다면', '수요와 비용이 실적에 닿는 과정을 봐요.');
+  // 산업 회사 목록으로 넘어가는 이유를 그 산업 소개 첫 문장으로 쓰면 '왜 넘어가는지'가 드러나지 않는다(2026-12-14 AI 전수 읽기).
+  if(/^sector:[^:]+$/.test(next)) { const target = sectorById(next.slice('sector:'.length) as SectorId); if (target) return `${target.name} 분야의 대표 기업이 각각 무엇을 하는지 봐요.`; }
+  // 산업 첫 화면은 회사 목록이라 '제품과 고객을 알았다면'도 앞 화면을 단정한다(2026-12-14 AI 전수 읽기). 앞머리 없이 쓴다.
+  if(next.endsWith(':driver')) return '수요와 비용이 실적에 닿는 과정을 봐요.';
   return explorationTopic(next).summary.split(/(?<=요\.)\s/)[0];
 }
 export function stockExploration(symbol: string, profile?: SectorProfile): ExplorationId[] {
