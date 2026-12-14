@@ -30,6 +30,7 @@ import CoachMark from '@/components/onboarding/CoachMark';
 import TourChapterSheet from '@/components/onboarding/TourChapterSheet';
 import GuestTourBanner from '@/components/onboarding/GuestTourBanner';
 import StartupShell from '@/components/layout/StartupShell';
+import { removeHomeSnapshot, saveHomeSnapshot } from '@/lib/homeSnapshot';
 import { logApiCall } from '@/lib/apiLogger';
 import { recordProDemandVisit } from '@/lib/proDemandActivity';
 import { isGuideId } from '@/lib/guideNotebook';
@@ -263,6 +264,22 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
   useAutoRefresh();
   useRealtimePrice();
 
+  // 재방문 홈 사본(homeSnapshot.ts): 실제 홈이 그려지면 사본을 지우고, 비로그인 방문자가 홈을 떠날 때 지금 화면을 저장한다.
+  const ready = hydrated && !authLoading;
+  useEffect(() => {
+    if (!ready) return;
+    const frame = requestAnimationFrame(() => requestAnimationFrame(removeHomeSnapshot));
+    return () => cancelAnimationFrame(frame);
+  }, [ready]);
+  useEffect(() => {
+    if (!ready || user || currentSection !== 'portfolio' || analysisSymbol) return;
+    const save = () => saveHomeSnapshot(document.querySelector<HTMLElement>('[data-home-root]'), localStorage);
+    const onHidden = () => { if (document.visibilityState === 'hidden') save(); };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', save);
+    return () => { document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('pagehide', save); };
+  }, [ready, user, currentSection, analysisSymbol]);
+
   if (!hydrated || authLoading) return <StartupShell />;
 
   const userName =
@@ -272,7 +289,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
     '';
 
   const content = (
-    <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg, #FFFFFF)' }}>
+    <div data-home-root className="min-h-screen flex flex-col" style={{ background: 'var(--bg, #FFFFFF)' }}>
       <UsageTelemetry enabled={hydrated && !authLoading} userId={userId ?? null}
         feature={analysisSymbol ? 'analysis' : currentSection === 'portfolio' ? 'portfolio' : currentSection === 'news' ? 'news' : currentSection === 'insights' ? 'insights' : 'other'} />
       {/* Keyboard users skip the 12 header buttons and the market strip (2026-12-08). */}
