@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireServiceClient } from '@/lib/supabaseServer';
 import { defineRoute } from '@/lib/apiRoute';
+import { sealPendingPortfolios } from '@/lib/portfolioSeal';
 
 /**
  * PII 보존 정책 cleanup cron — L1 정합성 결함 대응.
@@ -135,6 +136,12 @@ export const GET = defineRoute({
     const usage = await supabase.from('usage_samples').delete({ count: 'exact' }).lt('started_at', daysAgoIso(30));
     if (usage.error) stats.errors.push(`usage_samples delete: ${usage.error.message}`);
     else stats.usage_samples_deleted = usage.count || 0;
+
+    // 7. 투자 기록 암호화(2026-12-14 A안): 아직 평문으로 남은 행을 암호문으로 옮긴다. 열쇠는 운영 서버에만 있다.
+    const sealing = await sealPendingPortfolios(supabase);
+    (stats as Record<string, unknown>).portfolios_sealed = sealing.sealed;
+    (stats as Record<string, unknown>).portfolios_seal_skipped = sealing.skipped;
+    for (const message of sealing.errors) stats.errors.push(`portfolio seal: ${message}`);
 
     return NextResponse.json({
       ok: stats.errors.length === 0,

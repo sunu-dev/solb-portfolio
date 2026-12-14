@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/supabaseServer', () => ({ requireServiceClient: () => ({ from: mocks.from }) }));
 // Exercise the real cleanup handler; shared cron authentication is covered separately.
 vi.mock('@/lib/apiRoute', () => ({ defineRoute: (options: { handler: unknown }) => options.handler }));
+// 투자 기록 암호화 단계는 portfolioSeal.test.ts가 따로 검증한다(2026-12-14).
+vi.mock('@/lib/portfolioSeal', () => ({ sealPendingPortfolios: async () => ({ sealed: 0, skipped: 0, errors: [] }) }));
 import { GET } from '@/app/api/cron/cleanup-pii/route';
 
 function query(table: string) {

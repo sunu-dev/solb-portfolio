@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ upsert: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ upsert: vi.fn(), rpc: vi.fn(), getSession: vi.fn(async () => ({ data: { session: { user: { id: 'user-1' }, access_token: 't' } }, error: null })) }));
 vi.mock('@/lib/supabase', () => ({
-  supabase: { rpc: mocks.rpc, from: () => ({ upsert: mocks.upsert }) },
+  supabase: { rpc: mocks.rpc, from: () => ({ upsert: mocks.upsert }), auth: { getSession: mocks.getSession } },
 }));
 
 import type { PortfolioStocks, StockItem } from '@/config/constants';
@@ -144,18 +144,15 @@ describe('서버 업로드에서 제외', () => {
     sold: [],
   };
 
-  it('savePortfolioToDB는 guestWatch 항목을 보내지 않는다(CAS 경로)', async () => {
-    mocks.rpc.mockResolvedValueOnce({ data: [{ status: 'ok', updated_at: '2026-12-11T00:00:00Z' }], error: null });
+  it('savePortfolioToDB는 guestWatch 항목을 서버에 보내지 않는다', async () => {
+    // 2026-12-14부터 저장은 /api/portfolio(서버가 암호화)를 거친다.
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ result: { save_status: 'ok', saved_updated_at: '2026-12-11T00:00:00Z' } }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
     await savePortfolioToDB('user-1', mixed, [], [], null);
-    const sent = JSON.stringify(mocks.rpc.mock.calls[0][1]);
-    expect(sent).not.toContain('NVDA');
-    expect(sent).toContain('MSFT');
-  });
-
-  it('savePortfolioToDB는 guestWatch 항목을 보내지 않는다(upsert 경로)', async () => {
-    mocks.upsert.mockResolvedValueOnce({ error: null });
-    await savePortfolioToDB('user-1', mixed, [], []);
-    expect(mocks.upsert.mock.calls[0][0].stocks.watching.map((s: StockItem) => s.symbol)).toEqual(['MSFT']);
+    const sent = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(sent.stocks.watching.map((s: StockItem) => s.symbol)).toEqual(['MSFT']);
+    expect(JSON.stringify(sent)).not.toContain('NVDA');
+    vi.unstubAllGlobals();
   });
 
   it('동기화 대기열(outbox)과 정규화 사본에도 남지 않는다', () => {

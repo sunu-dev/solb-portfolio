@@ -74,63 +74,29 @@ export async function loadPortfolio(userId: string): Promise<LoadResult> {
   try {
     if (isProtectedPortfolioOwner(userId)) return { status: 'error', error: '투자 기록의 잠금을 해제한 뒤 다시 확인해주세요.' };
   } catch { return { status: 'error', error: '기록 보호 상태를 확인하지 못했어요.' }; }
-  const primary = await supabase
-    .from('user_portfolios')
-    .select('stocks, daily_snapshots, portfolio_history, updated_at')
-    .eq('user_id', userId)
-    .maybeSingle();
+  // 투자 기록은 서버(/api/portfolio)가 암호문을 풀어 본인에게만 돌려준다(2026-12-14 A안). 브라우저는 DB를 직접 읽지 않는다.
+  const response = await portfolioRequest(userId, 'GET');
+  if (!response.ok) return { status: 'error', error: response.error };
+  const row = (response.body as { row?: Record<string, unknown> | null } | null)?.row ?? null;
+  return toLoadResult(row, { historyAvailable: true });
+}
 
-  if (!primary.error) {
-    return toLoadResult(primary.data as Record<string, unknown> | null, {
-      historyAvailable: true,
+/** 로그인 세션의 토큰으로 /api/portfolio를 부른다. 다른 계정의 세션이면 부르지 않는다. */
+async function portfolioRequest(userId: string, method: 'GET' | 'PUT', payload?: unknown): Promise<{ ok: true; body: unknown } | { ok: false; error: string }> {
+  try {
+    const { data: { session }, error } = await supabase.auth.getSession();
+    if (error || !session || session.user.id !== userId) return { ok: false, error: '로그인 정보를 확인하지 못했어요.' };
+    const response = await fetch('/api/portfolio', {
+      method, cache: 'no-store',
+      headers: { Authorization: `Bearer ${session.access_token}`, ...(payload ? { 'Content-Type': 'application/json' } : {}) },
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
     });
+    const body = await response.json().catch(() => null) as { error?: string } | null;
+    if (!response.ok) return { ok: false, error: body?.error ?? `portfolio_${response.status}` };
+    return { ok: true, body };
+  } catch {
+    return { ok: false, error: 'network_error' };
   }
-
-  if (/portfolio_history/i.test(primary.error.message)) {
-    const fallback = await supabase
-      .from('user_portfolios')
-      .select('stocks, daily_snapshots, updated_at')
-      .eq('user_id', userId)
-      .maybeSingle();
-    if (!fallback.error) {
-      return toLoadResult(fallback.data as Record<string, unknown> | null, {
-        historyAvailable: false,
-      });
-    }
-    if (!/daily_snapshots/i.test(fallback.error.message)) {
-      return { status: 'error', error: fallback.error.message };
-    }
-  }
-
-  if (/daily_snapshots/i.test(primary.error.message)) {
-    const fallback = await supabase
-      .from('user_portfolios')
-      .select('stocks, portfolio_history, updated_at')
-      .eq('user_id', userId)
-      .maybeSingle();
-    if (!fallback.error) {
-      return toLoadResult(fallback.data as Record<string, unknown> | null, {
-        historyAvailable: true,
-      });
-    }
-    if (!/portfolio_history/i.test(fallback.error.message)) {
-      return { status: 'error', error: fallback.error.message };
-    }
-  }
-
-  if (!/daily_snapshots|portfolio_history/i.test(primary.error.message)) {
-    return { status: 'error', error: primary.error.message };
-  }
-
-  const stocksOnly = await supabase
-    .from('user_portfolios')
-    .select('stocks, updated_at')
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (stocksOnly.error) return { status: 'error', error: stocksOnly.error.message };
-  return toLoadResult(stocksOnly.data as Record<string, unknown> | null, {
-    historyAvailable: false,
-  });
 }
 
 /** @deprecated use loadPortfolio for explicit error vs empty distinction */
@@ -161,84 +127,35 @@ export async function savePortfolioToDB(
   if (!allowLegacyPortfolioWrite(userId)) {
     return { status: 'error', error: '보호된 투자 기록은 암호화 저장 경로에서만 변경할 수 있어요.' };
   }
-  const requestedSnapshots = dailySnapshots !== undefined;
-  const requestedHistory = portfolioHistory !== undefined;
   const cleanStocks = stripDemoStocks(stocks);
   const normalizedHistory = portfolioHistory !== undefined
     ? normalizePortfolioVersions(portfolioHistory)
     : [];
 
-  // 로그인 동기화 경로는 DB 함수에서 updated_at을 비교해 다중 탭·기기 덮어쓰기를 원자적으로 차단한다.
-  if (expectedUpdatedAt !== undefined) {
-    const { data, error } = await supabase.rpc('save_user_portfolio_if_current_v2', {
-      p_user_id: userId,
-      p_stocks: cleanStocks,
-      p_daily_snapshots: dailySnapshots ?? [],
-      p_portfolio_history: normalizedHistory,
-      p_expected_updated_at: expectedUpdatedAt,
-    });
-    if (error) return { status: 'error', error: error.message };
-    const row = Array.isArray(data) ? data[0] : data;
-    if (!row || typeof row !== 'object') {
-      return { status: 'error', error: '포트폴리오 저장 결과를 확인하지 못했습니다.' };
-    }
-    const result = row as Record<string, unknown>;
-    const savedAt = typeof result.saved_updated_at === 'string'
-      ? result.saved_updated_at
-      : undefined;
-    if (result.save_status === 'conflict') {
-      return { status: 'conflict', remoteUpdatedAt: savedAt };
-    }
-    if (result.save_status !== 'ok' || !savedAt) {
-      return { status: 'error', error: '포트폴리오 저장 상태가 올바르지 않습니다.' };
-    }
-    return {
-      status: 'ok',
-      dailySnapshotsSaved: true,
-      portfolioHistorySaved: true,
-      updatedAt: savedAt,
-    };
-  }
-
-  const payload: Record<string, unknown> = {
-    user_id: userId,
+  // 서버(/api/portfolio)가 암호화해 저장하고, DB 함수가 updated_at을 비교해 다중 탭·기기 덮어쓰기를 원자적으로 막는다.
+  // expectedUpdatedAt이 null이면 아직 서버 기록이 없을 때만 새로 만든다(예전 upsert 경로는 더 쓰지 않는다).
+  const response = await portfolioRequest(userId, 'PUT', {
     stocks: cleanStocks,
-    updated_at: new Date().toISOString(),
-  };
-  if (dailySnapshots !== undefined) payload.daily_snapshots = dailySnapshots;
-  if (portfolioHistory !== undefined) {
-    payload.portfolio_history = normalizedHistory;
+    dailySnapshots: dailySnapshots ?? [],
+    portfolioHistory: normalizedHistory,
+    expectedUpdatedAt: expectedUpdatedAt ?? null,
+  });
+  if (!response.ok) return { status: 'error', error: response.error };
+  const result = (response.body as { result?: Record<string, unknown> | null } | null)?.result;
+  if (!result || typeof result !== 'object') {
+    return { status: 'error', error: '포트폴리오 저장 결과를 확인하지 못했습니다.' };
   }
-
-  // 신규 컬럼 배포 전에는 해당 필드만 제외하고 순차 재시도한다.
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const { error } = await supabase
-      .from('user_portfolios')
-      .upsert(payload, { onConflict: 'user_id' });
-    if (!error) {
-      return {
-        status: 'ok',
-        dailySnapshotsSaved: !requestedSnapshots || 'daily_snapshots' in payload,
-        portfolioHistorySaved: !requestedHistory || 'portfolio_history' in payload,
-        updatedAt: payload.updated_at as string,
-      };
-    }
-
-    if ('portfolio_history' in payload && /portfolio_history/i.test(error.message)) {
-      delete payload.portfolio_history;
-      continue;
-    }
-    if ('daily_snapshots' in payload && /daily_snapshots/i.test(error.message)) {
-      delete payload.daily_snapshots;
-      continue;
-    }
-
-    console.error('포트폴리오 저장 오류:', error);
-    return { status: 'error', error: error.message };
+  const savedAt = typeof result.saved_updated_at === 'string' ? result.saved_updated_at : undefined;
+  if (result.save_status === 'conflict') {
+    return { status: 'conflict', remoteUpdatedAt: savedAt };
   }
-
+  if (result.save_status !== 'ok' || !savedAt) {
+    return { status: 'error', error: '포트폴리오 저장 상태가 올바르지 않습니다.' };
+  }
   return {
-    status: 'error',
-    error: '포트폴리오 저장 호환 재시도 횟수를 초과했습니다.',
+    status: 'ok',
+    dailySnapshotsSaved: true,
+    portfolioHistorySaved: true,
+    updatedAt: savedAt,
   };
 }

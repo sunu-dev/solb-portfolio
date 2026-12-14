@@ -12,6 +12,7 @@ import { DISCLAIMER_DIGEST } from '@/utils/alertCompliance';
 import { buildMoverNote } from '@/lib/moverNote';
 import { isKoreanStockSymbol } from '@/utils/stockCurrency';
 import { SLOT_FRAMING, buildBrief, buildPushPayload, buildEmailBody, digestPriceQuote, fmtWon, type DigestSlot, type PriceCache } from '@/lib/digestBrief';
+import { openPortfolioRows } from '@/lib/portfolioSeal';
 
 /**
  * 시차 인지 2슬롯 digest cron (구 모닝 브리핑) — docs/PERSONALIZED_DIGEST_SPEC.md.
@@ -130,11 +131,14 @@ export async function runDigest(req: NextRequest, defaultSlot: DigestSlot) {
     stats.totalUsers = allUserIds.size;
 
     const userIds = Array.from(allUserIds);
-    const { data: portfolios, error: portfolioError } = await db
+    const { data: portfolioRows, error: portfolioError } = await db
       .from('user_portfolios')
-      .select('user_id, stocks, daily_snapshots')
+      .select('user_id, stocks, daily_snapshots, sealed_data')
       .in('user_id', userIds);
     if (portfolioError) throw new Error('Could not read digest portfolios');
+    // 수량·평단가·일별 합계는 암호문 안에 있다(2026-12-14 A안). 열지 못한 사람은 이번 브리핑에서 뺀다.
+    const { rows: portfolios, failed: sealFailed } = openPortfolioRows((portfolioRows ?? []) as { user_id: string; stocks: unknown; daily_snapshots: unknown; sealed_data: string | null }[]);
+    if (sealFailed.length) console.error(`[morning-brief] ${sealFailed.length} sealed portfolios could not be opened`);
     if (!portfolios?.length) {
       return NextResponse.json({ ok: true, ...stats, note: '포트폴리오 없음' });
     }

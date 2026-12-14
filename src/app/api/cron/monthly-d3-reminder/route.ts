@@ -14,6 +14,7 @@ import { sendEmail } from '@/utils/email';
 import { groupDevicesByUser, sendToDevices } from '@/lib/pushDevices';
 import { loadAlertPrefsForUsers } from '@/lib/notificationPreferencesServer';
 import { isAlertCategoryAllowed } from '@/utils/alertPrefs';
+import { openPortfolioRows } from '@/lib/portfolioSeal';
 
 /**
  * Monthly Chapter D-3 Reminder cron — Phase 6.
@@ -172,14 +173,17 @@ export const GET = defineRoute({
     stats.totalUsers = allUserIds.size;
 
     const userIds = Array.from(allUserIds);
-    const { data: portfolios, error: portfoliosError } = await db
+    const { data: portfolioRows, error: portfoliosError } = await db
       .from('user_portfolios')
-      .select('user_id, stocks, daily_snapshots')
+      .select('user_id, stocks, daily_snapshots, sealed_data')
       .in('user_id', userIds);
-    if (portfoliosError || !Array.isArray(portfolios)) {
+    if (portfoliosError || !Array.isArray(portfolioRows)) {
       stats.errors.push('user_portfolios read failed');
       return NextResponse.json({ ok: false, error: 'portfolios_unavailable', ...stats }, { status: 503 });
     }
+    // 수량·평단가·일별 합계는 암호문 안에 있다(2026-12-14 A안). 열지 못한 사람은 이번 회고 알림에서 뺀다.
+    const { rows: portfolios, failed: sealFailed } = openPortfolioRows(portfolioRows as { user_id: string; stocks: unknown; daily_snapshots: unknown; sealed_data: string | null }[]);
+    if (sealFailed.length) stats.errors.push(`${sealFailed.length} sealed portfolios could not be opened`);
     if (!portfolios.length) {
       return NextResponse.json({ ok: true, ...stats, note: '포트폴리오 없음' });
     }

@@ -16,6 +16,7 @@ import {
   getYahooSymbolCandidates,
 } from '@/utils/stockCurrency';
 import { fxFromRate, holdingAmounts, priceInRecordCurrency } from '@/utils/mergedHoldings';
+import { openPortfolioRows } from '@/lib/portfolioSeal';
 
 // ─── clients (lazy — avoid module-level crash during build) ─────────────────
 // 키 해석은 `@/lib/supabaseServer` 한 곳이 SSOT다.
@@ -346,14 +347,17 @@ export async function POST(req: NextRequest) {
     [...devicesByUser].map(([userId, devices]) => [userId, earliestDeviceAt(devices)])
   );
 
-  const { data: portfolios, error: portfoliosError } = await db
+  const { data: portfolioRows, error: portfoliosError } = await db
     .from('user_portfolios')
-    .select('user_id, stocks')
+    .select('user_id, stocks, sealed_data')
     .in('user_id', userIds);
-  if (portfoliosError || !Array.isArray(portfolios)) {
+  if (portfoliosError || !Array.isArray(portfolioRows)) {
     await sendCronAlert({ jobName: 'check-alerts', stage: 'user_portfolios-read', error: portfoliosError ?? 'no data' });
     return NextResponse.json({ error: 'portfolios_unavailable', sent: 0 }, { status: 503 });
   }
+  // 수량·평단가는 암호문 안에 있다(2026-12-14 A안). 열지 못한 사람은 이번 실행에서 빼고 알린다.
+  const { rows: portfolios, failed: sealFailed } = openPortfolioRows(portfolioRows as { user_id: string; stocks: unknown; sealed_data: string | null }[]);
+  if (sealFailed.length) await sendCronAlert({ jobName: 'check-alerts', stage: 'portfolio-open', error: `${sealFailed.length} sealed portfolios could not be opened` });
 
   if (!portfolios.length) return NextResponse.json({ checked: 0, sent: 0 });
 
