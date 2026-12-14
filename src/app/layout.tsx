@@ -67,6 +67,12 @@ export default function RootLayout({
             var dark = chosen ? saved.darkMode === true : window.matchMedia('(prefers-color-scheme: dark)').matches;
             if (dark) document.documentElement.classList.add('dark');
           } catch (e) {}
+          // 로그인 기록(Supabase 세션)이 있거나 로그인에서 막 돌아온 경우에만 기존 로딩 화면을, 아니면 홈 뼈대를 먼저 보인다(StartupShell).
+          try {
+            var member = /[?&#](code|access_token)=/.test(location.search + location.hash);
+            for (var i = 0; !member && i < localStorage.length; i++) member = /^sb-.+-auth-token$/.test(localStorage.key(i) || '');
+            if (member) document.documentElement.setAttribute('data-auth-hint', 'member');
+          } catch (e) {}
         `}</Script>
         {children}
         <Analytics />

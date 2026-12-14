@@ -29,7 +29,7 @@ import { useAlertPrefsAccountSync } from '@/hooks/useAlertPrefsAccountSync';
 import CoachMark from '@/components/onboarding/CoachMark';
 import TourChapterSheet from '@/components/onboarding/TourChapterSheet';
 import GuestTourBanner from '@/components/onboarding/GuestTourBanner';
-import AccountAccessStatus from '@/components/auth/AccountAccessStatus';
+import StartupShell from '@/components/layout/StartupShell';
 import { logApiCall } from '@/lib/apiLogger';
 import { recordProDemandVisit } from '@/lib/proDemandActivity';
 import { isGuideId } from '@/lib/guideNotebook';
@@ -263,7 +263,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
   useAutoRefresh();
   useRealtimePrice();
 
-  if (!hydrated || authLoading) return <AccountAccessStatus phase="session" />;
+  if (!hydrated || authLoading) return <StartupShell />;
 
   const userName =
     user?.user_metadata?.full_name ||

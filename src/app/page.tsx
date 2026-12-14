@@ -9,6 +9,7 @@ import { preparePortfolioIdentity, type LocalPortfolio } from '@/lib/portfolioId
 import { clearUserStorage } from '@/lib/userStorage';
 import AccountAccessStatus from '@/components/auth/AccountAccessStatus';
 import AccountEntryGate from '@/components/auth/AccountEntryGate';
+import StartupShell from '@/components/layout/StartupShell';
 import { PORTFOLIO_VAULT_READER_ENABLED } from '@/lib/portfolioVaultPolicy';
 import HomeContent from './HomeContent';
 // 금고 화면은 기능 스위치가 켜진 로그인 사용자만 쓴다. 처음 방문자가 받는 첫 스크립트에서 뺀다(약 38KB 압축, 2026-12-14 측정).
@@ -60,8 +61,10 @@ export default function Home() {
   if (!auth.loading && !auth.error && identity && PORTFOLIO_VAULT_READER_ENABLED) {
     return <PortfolioVaultBoundary key={identity} ownerId={identity} />;
   }
-  if (failed || auth.error || auth.loading || !prepared || prepared.identity !== identity) {
-    return <AccountAccessStatus phase={failed ? undefined : 'session'} error={failed || auth.error} onRetry={auth.error ? auth.retry : undefined} message={failed
+  // 기다리는 동안: 비로그인은 홈 뼈대, 로그인 기록이 있는 브라우저는 로딩 화면(StartupShell). 오류는 모두 같은 복구 화면.
+  if (!failed && !auth.error && (auth.loading || !prepared || prepared.identity !== identity)) return <StartupShell />;
+  if (failed || auth.error) {
+    return <AccountAccessStatus phase={failed ? undefined : 'session'} error onRetry={auth.error ? auth.retry : undefined} message={failed
       ? '이전 기록을 안전하게 보관하지 못했어요. 브라우저 저장 공간을 확인한 뒤 다시 시도해주세요.'
       : undefined} />;
   }
