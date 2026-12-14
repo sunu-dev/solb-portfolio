@@ -450,7 +450,8 @@ export const ADDITIONAL_SECTORS: SectorDefinition[] = [
       }
     ],
     "connections": [
-      "technology"
+      "technology",
+      "semiconductors"
     ]
   },
   {
@@ -490,7 +491,8 @@ export const ADDITIONAL_SECTORS: SectorDefinition[] = [
       }
     ],
     "connections": [
-      "technology"
+      "technology",
+      "semiconductors"
     ]
   },
   {
@@ -566,7 +568,8 @@ export const ADDITIONAL_SECTORS: SectorDefinition[] = [
       }
     ],
     "connections": [
-      "technology"
+      "technology",
+      "semiconductors"
     ]
   },
   {
@@ -604,7 +607,8 @@ export const ADDITIONAL_SECTORS: SectorDefinition[] = [
       }
     ],
     "connections": [
-      "industrials"
+      "industrials",
+      "semiconductors"
     ]
   },
   {
@@ -681,7 +685,8 @@ export const ADDITIONAL_SECTORS: SectorDefinition[] = [
       }
     ],
     "connections": [
-      "technology"
+      "technology",
+      "semiconductors"
     ]
   },
   {

@@ -33,7 +33,6 @@ interface Props {
 
 /** Local, session-only reading trail. No AI call, portfolio write, or tracking of reading content. */
 const CHIP_TOPICS = new Set<ExplorationId>(['ai', 'semiconductors', 'hbm', 'hbm-production', 'gpu', 'memory-cycle']);
-const CHIP_READING_SECTORS = new Set<string>(['semiconductors', 'technology', 'servers', 'cloud-data', 'networking', 'data-center-power', 'equipment', 'nand-storage', 'hdd-storage']);
 export default function ContextExploration({ topics, context, industryOnly = false, compact = false, symbol, profile, isFund, initialReadingState, onReadingChange, onOpenStock, onNews, onClose }: Props) {
   const [trail, setTrail] = useState<Step[]>(initialReadingState?.trail ?? []);
   const [expanded, setExpanded] = useState(initialReadingState?.expanded ?? !compact);
@@ -61,9 +60,10 @@ export default function ContextExploration({ topics, context, industryOnly = fal
   // 반도체·AI 질문을 '더 보기' 뒤로 보낸다(2026-12-13 현대자동차 걷기).
   const koreanStock = !!symbol && getStockIdentityKey(symbol).startsWith('KR:');
   // 기업 비교처럼 모든 산업 목록을 이어 둔 일반 질문에서, 읽던 산업과 연결되지 않은 산업(바이오 → 산업용 가스)은 '더 보기'에만 둔다.
+  // 반도체·AI 질문도 같은 기준이다: 산업 자료의 connections에 반도체가 있는 산업에서만 버튼으로 띄운다(양자컴퓨팅·사이버보안·태양광은 '더 보기').
   const nearSectors = new Set<string>(sector ? [sector.id, ...(sector.parent ? [sector.parent] : []), ...sector.connections, ...SECTORS.filter(item => item.parent === sector.id).map(item => item.id)] : []);
   const otherSector = (id: ExplorationId) => !!sector && /^sector:[^:]+$/.test(id) && !nearSectors.has(id.slice('sector:'.length));
-  const offSector = (id: ExplorationId) => !!sector && (otherSector(id) || (!CHIP_READING_SECTORS.has(sector.parent ?? sector.id) && !CHIP_READING_SECTORS.has(sector.id) && CHIP_TOPICS.has(id)));
+  const offSector = (id: ExplorationId) => !!sector && (otherSector(id) || (sector.id !== 'semiconductors' && !sector.connections.includes('semiconductors') && CHIP_TOPICS.has(id)));
   const unread = choices.filter(next => !readTopics.has(next) && !(koreanStock && next === 'currency'));
   const nextChoices = [...unread.filter(next => !offSector(next)), ...unread.filter(offSector)];
   // 뒤로 미루기만 하면 남은 질문이 둘뿐일 때 다시 '함께' 자리에 온다(운영 현대차 실적 화면) — 다른 산업의 칩·AI 질문은 '더 보기'에만 둔다.

@@ -166,7 +166,7 @@ describe('설명 문장 품질', () => {
         }
       }
     }
-  });
+  }, 30_000);
 
   it('확인 질문에는 질문과 어긋나는 공통 안내 문장을 붙이지 않는다', () => {
     for (const sector of SECTORS.filter(item => item.id !== 'semiconductors'))

@@ -170,16 +170,19 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
 export const explorationTopic = (id: ExplorationId) => EXPLORATION_TOPICS.find(topic => topic.id === id)!;
 /** Explain the unresolved point that connects this answer to its next question. */
 export function explorationFollowupReason(current:ExplorationId|undefined, next:ExplorationId) {
-  if(next==='hbm-production') return 'HBM의 쓰임을 알았다면, 만드는 일이 판매와 이익으로 이어지는 단계를 봐요.';
+  // '…을 알았다면'은 바로 앞 화면이 그 내용일 때만 붙인다. 다른 화면에서 넘어오면 앞 화면을 잘못 단정하게 된다(2026-12-14 전수 점검).
+  const after = (fits: boolean, lead: string, rest: string) => fits ? `${lead}, ${rest}` : rest;
+  const companyList = !current || /^sector:[^:]+$/.test(current);
+  if(next==='hbm-production') return after(current==='hbm', 'HBM의 쓰임을 알았다면', '만드는 일이 판매와 이익으로 이어지는 단계를 봐요.');
   if(next==='memory-cycle') return '판매로 이어져도 가격·수량·비용에 따라 남는 이익은 달라져요.';
   if(next==='hbm') return '서버에 필요한 메모리가 어떤 일을 하는지 이어서 알아봐요.';
   if(next==='gpu') return '메모리와 함께 언급된 연산 장치가 어떤 일을 하는지 이어서 봐요.';
   if(next==='earnings') return '이 변화가 실제 매출과 이익에 나타났는지 읽는 방법을 봐요.';
   if(next==='compare') return '앞에서 본 역할과 수익 구조를 회사별로 비교하는 기준을 잡아요.';
-  if(next==='leaders') return '대표 기업을 알았다면, 크기·점유율·주가 흐름의 기준을 구분해요.';
+  if(next==='leaders') return after(companyList || current==='semiconductors', '대표 기업을 알았다면', '크기·점유율·주가 흐름의 기준을 구분해요.');
   // 확인 질문은 산업마다 성격이 달라(비교·연결·개념) 한 문장으로 묶으면 질문과 어긋난다. 제목만 보여 준다.
   if(next.endsWith(':check')) return '';
-  if(next.endsWith(':driver')) return '기업의 제품과 고객을 알았다면, 수요와 비용이 실적에 닿는 과정을 봐요.';
+  if(next.endsWith(':driver')) return after(companyList, '기업의 제품과 고객을 알았다면', '수요와 비용이 실적에 닿는 과정을 봐요.');
   return explorationTopic(next).summary.split(/(?<=요\.)\s/)[0];
 }
 export function stockExploration(symbol: string, profile?: SectorProfile): ExplorationId[] {
