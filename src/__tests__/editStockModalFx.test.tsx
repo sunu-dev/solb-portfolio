@@ -45,3 +45,20 @@ describe('edit modal purchase FX field', () => {
     expect(rateInput(render({ symbol: '005930.KS', avgCost: 70_000, shares: 2, targetReturn: 0 }, 1450))).toBe('');
   });
 });
+
+// 2026-12-15: 보유 수량은 1주 단위가 기본, 소수점 거래로 산 경우만 '소수점 수량'을 켠다.
+describe('edit modal share quantity step', () => {
+  const sharesInput = (html: string) => html.match(/<input[^>]*aria-label="보유 수량 \(주\)"[^>]*>/)?.[0] ?? '';
+  const fractionalBox = (html: string) => html.match(/<input type="checkbox"[^>]*>(?=소수점 수량)/)?.[0] ?? '';
+  it('steps by whole shares and leaves the decimal option off for whole holdings', () => {
+    const html = render({ symbol: 'AAPL', avgCost: 178, shares: 5, targetReturn: 0 });
+    expect(sharesInput(html)).toContain('step="1"');
+    expect(sharesInput(html)).toContain('inputMode="numeric"');
+    expect(fractionalBox(html)).not.toContain('checked');
+  });
+  it('opens with the decimal option on for a fractional holding', () => {
+    const html = render({ symbol: 'AAPL', avgCost: 178, shares: 0.5234, targetReturn: 0 });
+    expect(sharesInput(html)).toContain('step="0.0001"');
+    expect(fractionalBox(html)).toContain('checked');
+  });
+});

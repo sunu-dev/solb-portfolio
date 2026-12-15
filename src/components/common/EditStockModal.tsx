@@ -69,6 +69,9 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
   const [validationError,setValidationError] = useState('');
   const [avgCost, setAvgCost] = useState(() => initialStock.avgCost ? String(initialStock.avgCost) : '');
   const [shares, setShares] = useState(() => initialStock.shares ? String(initialStock.shares) : '');
+  // 수량은 1주 단위가 기본이고, 소수점 거래로 산 경우에만 켠다(2026-12-15 사용자 결정). 이미 소수 수량이면 켜진 채로 연다.
+  // 예전에는 칸의 증감 단위가 0.0001이라 화살표를 누르면 3153.9999처럼 바뀌었다.
+  const [fractionalShares, setFractionalShares] = useState(() => !Number.isInteger(Number(initialStock.shares || 0)));
   const [targetReturn, setTargetReturn] = useState(() => initialStock.targetReturn ? String(initialStock.targetReturn) : '');
   const [targetProfitUSD, setTargetProfitUSD] = useState(() => initialStock.targetProfitUSD ? String(initialStock.targetProfitUSD) : '');
   const [targetProfitKRW, setTargetProfitKRW] = useState(() => initialStock.targetProfitKRW ? String(initialStock.targetProfitKRW) : '');
@@ -122,7 +125,9 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
     if (!editingCat || editingIdx < 0 || !stock) return;
     if (!stock.demo && !requirePortfolioWriteAccess()) return;
 
-    const error = stockEditError({avgCost,shares,purchaseRate,targetReturn,targetProfitUSD,targetProfitKRW,targetSell,stopLoss,stopLossPct,weight,buyBelow,addBuyPrice,addBuyShares,addBuyRate,buyZones});
+    const error = stockEditError({avgCost,shares,purchaseRate,targetReturn,targetProfitUSD,targetProfitKRW,targetSell,stopLoss,stopLossPct,weight,buyBelow,addBuyPrice,addBuyShares,addBuyRate,buyZones})
+      || (!fractionalShares && [shares, addBuyShares].some(value => value.trim() !== '' && !Number.isInteger(Number(value)))
+        ? "수량에 소수점이 있어요. 소수점 거래로 샀다면 '소수점 수량'을 켜 주세요." : '');
     if (error) { setValidationError(error); return; }
     if (position.error) { setValidationError(position.error); return; }
     setValidationError('');
@@ -336,9 +341,14 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
                 style={{ width: '100%', boxSizing: 'border-box' }} />
             </div>
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary, #4E5968)', display: 'block', marginBottom: 6 }}>보유 수량 (주) <span style={{ fontWeight: 400, color: 'var(--text-tertiary, #B0B8C1)' }}>— 갖고 있는 주식 수 (분수주 지원)</span></label>
-              <input className={appUI.field} aria-label="보유 수량 (주)" type="number" step="0.0001" value={shares} onChange={(e) => setShares(e.target.value)} placeholder="0"
+              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary, #4E5968)', display: 'block', marginBottom: 6 }}>보유 수량 (주) <span style={{ fontWeight: 400, color: 'var(--text-tertiary, #B0B8C1)' }}>— 갖고 있는 주식 수</span></label>
+              <input className={appUI.field} aria-label="보유 수량 (주)" type="number" min="0" step={fractionalShares ? '0.0001' : '1'} inputMode={fractionalShares ? 'decimal' : 'numeric'}
+                value={shares} onChange={(e) => setShares(e.target.value)} placeholder="0"
                 style={{ width: '100%', boxSizing: 'border-box' }} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, fontSize: 13, color: 'var(--text-secondary, #4E5968)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={fractionalShares} onChange={(e) => setFractionalShares(e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--brand-fill)' }} />
+                소수점 수량 <span style={{ color: 'var(--text-tertiary, #8B95A1)' }}>(소수점 거래로 산 경우)</span>
+              </label>
             </div>
           </div>
 
@@ -496,7 +506,7 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
                   </div>
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-secondary, #8B95A1)', display: 'block', marginBottom: 4 }}>수량</label>
-                    <input className={appUI.field} type="number" step="0.0001" value={addBuyShares} onChange={e => setAddBuyShares(e.target.value)} placeholder="0"
+                    <input className={appUI.field} type="number" min="0" step={fractionalShares ? '0.0001' : '1'} inputMode={fractionalShares ? 'decimal' : 'numeric'} value={addBuyShares} onChange={e => setAddBuyShares(e.target.value)} placeholder="0"
                       style={{ width: '100%', boxSizing: 'border-box' }} />
                   </div>
                 </div>
