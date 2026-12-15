@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { User } from '@supabase/supabase-js';
 
@@ -66,9 +65,9 @@ describe('입장 확인 통과 기억', () => {
 
 describe('재방문 첫 화면', () => {
   const user = { id: 'u1' } as User;
-  const render = () => renderToStaticMarkup(createElement(AccountEntryGate, {
-    user, onSignOut: () => {}, onSwitchAccount: () => {}, children: createElement('main', null, '홈 화면'),
-  }));
+  const render = () => renderToStaticMarkup(
+    <AccountEntryGate user={user} onSignOut={() => {}} onSwitchAccount={() => {}}><main>홈 화면</main></AccountEntryGate>,
+  );
 
   it('통과 기억이 있으면 확인 응답 전에 홈을 그린다', () => {
     const storage = memory();
