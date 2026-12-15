@@ -21,7 +21,7 @@ import { questionsForInstrument, stockQuestion } from '@/config/stockQuestions';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { QUALITY_VERSION, qualityTopic, qualityOutcome, type QualityEvent } from '@/lib/assistantQuality';
 import { persistQualityEvent, signQualityReceipt } from '@/lib/assistantQualityServer';
-import { getAuthClient, getServiceClient } from '@/lib/supabaseServer';
+import { getServiceClient } from '@/lib/supabaseServer';
 import { GoogleGenAI } from '@google/genai';
 import { MENTOR_MAP } from '@/config/mentors';
 import { SYSTEM_LAYER1, QUESTION_EXPLANATION_RULES, getMentorLayer2Rules } from '@/config/analysisPrompt';
@@ -109,13 +109,6 @@ async function resolveIsSingleLeverage(symbol: string, clientDesc: string): Prom
   return result;
 }
 
-// 한국시간(KST) 기준 오늘 날짜
-function getTodayKST(): string {
-  const now = new Date();
-  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  return kst.toISOString().split('T')[0];
-}
-
 async function recordUsage(ip: string, symbol: string, mentorId: string | undefined, userId: string | null, day: string) {
   const client = getServiceClient();
   if (!client) return false;
@@ -144,17 +137,6 @@ async function recordUsage(ip: string, symbol: string, mentorId: string | undefi
   } catch { /* Keep the answer closed when persistence is still unknown. */ }
   console.error('[AI analysis] usage persistence unconfirmed');
   return false;
-}
-
-async function recordGeminiKeyUsage(keyIndex: number) {
-  const supabase = getAuthClient();
-  if (!supabase) return;
-  try {
-    await supabase.from('gemini_key_usage').insert({
-      key_index: keyIndex,
-      date: getTodayKST(),
-    });
-  } catch { /* silent */ }
 }
 
 async function sendSlackAlert(totalCount: number) {
@@ -851,7 +833,6 @@ ${responseFormat}`;
     }
     attempts: for (const model of provider === 'gemini' ? MODELS : []) {
       for (const apiKey of shuffledKeys) {
-        const keyIndex = GEMINI_KEYS.indexOf(apiKey);
         try {
           const startedAt = Date.now();
           const ai = new GoogleGenAI({ apiKey });
@@ -880,7 +861,6 @@ ${responseFormat}`;
               latencyMs: Date.now() - startedAt, success: Boolean(parsed),
               ...(!parsed ? { errorCode: 'invalid_ai_response' } : {}),
             }),
-            recordGeminiKeyUsage(keyIndex),
           ]);
           if (!parsed) continue;
           answer = { report: parsed, provider: 'gemini', model };

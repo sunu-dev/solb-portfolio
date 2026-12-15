@@ -35,9 +35,8 @@ import { isCodeExpired, isCodeUsable } from '@/lib/adminCodes';
 import JoobiLockup from '@/components/brand/JoobiLockup';
 import styles from './page.module.css';
 
-const GEMINI_RPD_PER_KEY = 500;
 
-interface GeminiKeyUsage { key_index: number; count: number }
+interface AiBudgetView { enabled: boolean; allowed: boolean; budgetUsd: number; stopAtUsd: number; spentUsd: number; reason: 'budget_reached' | 'ledger_unavailable' | null }
 interface UserAiUsage { user_id: string; count: number }
 
 interface Stats {
@@ -48,7 +47,7 @@ interface Stats {
   todayChokCalls: number;
   topStocks: { symbol: string; count: number }[];
   recentLogs: { action: string; symbol: string; created_at: string }[];
-  geminiUsage: GeminiKeyUsage[];
+  aiBudget: AiBudgetView;
   userAiUsage: UserAiUsage[];
   limits: { guest: number; user: number; total: number };
 }
@@ -71,15 +70,15 @@ function StatCard({ label, value, unit, color }: { label: string; value: number;
   );
 }
 
-function QuotaBar({ label, used, total, color }: { label: string; used: number; total: number; color: string }) {
-  const pct = Math.min(100, Math.round((used / total) * 100));
+function QuotaBar({ label, used, total, color, unit }: { label: string; used: number; total: number; color: string; unit?: '$' }) {
+  const pct = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0;
   const barColor = pct >= 90 ? '#EF4452' : pct >= 70 ? '#FF9500' : color;
   return (
     <div style={{ marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{label}</span>
         <span style={{ fontSize: 13, color: barColor, fontWeight: 700 }}>
-          {used.toLocaleString()} / {total.toLocaleString()} RPD ({pct}%)
+          {unit === '$' ? `$${used.toFixed(2)} / $${total.toFixed(2)}` : `${used.toLocaleString()} / ${total.toLocaleString()} RPD`} ({pct}%)
         </span>
       </div>
       <div style={{ height: 8, background: 'var(--bg-subtle)', borderRadius: 4, overflow: 'hidden' }}>
@@ -187,9 +186,8 @@ export default function AdminPage() {
   if (error) return <div style={{ padding: 48, textAlign: 'center', color: '#EF4452' }}>{error}</div>;
   if (!stats) return <div style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>통계를 불러오는 중...</div>;
 
-  const totalGeminiUsed = stats.geminiUsage.reduce((s, k) => s + k.count, 0);
-  const totalGeminiMax = GEMINI_RPD_PER_KEY * 2;
-  const quotaWarnPct = Math.round((totalGeminiUsed / totalGeminiMax) * 100);
+  const budget = stats.aiBudget;
+  const quotaWarnPct = budget.enabled && budget.stopAtUsd > 0 ? Math.round((budget.spentUsd / budget.stopAtUsd) * 100) : 0;
 
   return (
     <div style={{ maxWidth: 1000, margin: '0 auto', padding: '40px 24px', fontFamily: 'var(--font-ui)' }}>
@@ -253,7 +251,7 @@ export default function AdminPage() {
         }}>
           <TriangleAlert size={16} strokeWidth={2} aria-hidden="true" color={quotaWarnPct >= 90 ? '#EF4452' : '#FF9500'} />
           <span style={{ fontSize: 13, fontWeight: 600, color: quotaWarnPct >= 90 ? '#EF4452' : '#FF9500' }}>
-            오늘 Gemini 쿼터 {quotaWarnPct}% 사용됨 — {quotaWarnPct >= 90 ? '즉시 확인 필요' : '주의 필요'}
+            이번 달 AI 비용이 멈춤 기준의 {quotaWarnPct}% — {quotaWarnPct >= 100 ? 'AI 기능이 멈춘 상태예요' : quotaWarnPct >= 90 ? '곧 AI 기능이 멈춰요' : '주의 필요'}
           </span>
         </div>
       )}
@@ -272,22 +270,18 @@ export default function AdminPage() {
       {/* Gemini 쿼터 + 한도 설정 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 24, marginBottom: 24 }}>
 
-        {/* Gemini 쿼터 게이지 */}
+        {/* 이번 달 AI 비용 — 멈춤 기준(월 한도의 95%)에 닿으면 모든 AI 기능이 '이용자가 몰려 잠시 멈췄어요'로 멈춘다 */}
         <div style={{ background: 'var(--surface)', border: '1px solid var(--border-light, #F2F4F6)', borderRadius: 16, padding: 24 }}>
-          <h3 className={appUI.groupTitle} style={{ marginBottom: 20, color: 'var(--text-primary)' }}>Gemini 쿼터 (오늘)</h3>
-          {stats.geminiUsage.map(k => (
-            <QuotaBar
-              key={k.key_index}
-              label={`키 ${k.key_index + 1}`}
-              used={k.count}
-              total={GEMINI_RPD_PER_KEY}
-              color="#3182F6"
-            />
-          ))}
-          <div style={{ borderTop: '1px solid var(--border-light, #F2F4F6)', paddingTop: 16, marginTop: 4 }}>
-            <QuotaBar label="전체 합산" used={totalGeminiUsed} total={totalGeminiMax} color="var(--text-primary)" />
-          </div>
-          <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 8 }}>* 다른 Google 계정 키 × 500 RPD</p>
+          <h3 className={appUI.groupTitle} style={{ marginBottom: 20, color: 'var(--text-primary)' }}>이번 달 AI 비용</h3>
+          {!budget.enabled ? <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>월 한도가 설정되지 않았어요(AI_MONTHLY_BUDGET_USD).</p>
+            : budget.reason === 'ledger_unavailable' ? <p style={{ fontSize: 13, color: '#EF4452' }}>비용 장부를 읽지 못했어요. AI 기능은 안전을 위해 멈춘 상태예요.</p>
+            : <>
+              <QuotaBar label="멈춤 기준까지" used={budget.spentUsd} total={budget.stopAtUsd} color="#3182F6" unit="$" />
+              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                사용 ${budget.spentUsd.toFixed(2)} · 월 한도 ${budget.budgetUsd.toFixed(2)} · 멈춤 기준 ${budget.stopAtUsd.toFixed(2)}{!budget.allowed ? ' · 지금 멈춘 상태' : ''}
+              </p>
+              <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 8 }}>* 한도는 Vercel 환경변수 AI_MONTHLY_BUDGET_USD에서 바꿔요. 다음 달 1일(한국시간)에 다시 열려요.</p>
+            </>}
         </div>
 
         {/* AI 한도 현황 */}
