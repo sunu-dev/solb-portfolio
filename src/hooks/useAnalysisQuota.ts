@@ -134,5 +134,5 @@ export function useAnalysisQuota(enabled: boolean) {
   }, [enabled]);
 
   const refresh = useCallback(() => refreshRef.current?.(), []);
-  return { quota: state.quota, status: state.status, remaining: getAnalysisRemaining(state.quota), acceptResponse, refresh };
+  return { quota: state.quota, status: state.status, remaining: getAnalysisRemaining(state.quota), paused: state.quota?.paused === true, acceptResponse, refresh };
 }

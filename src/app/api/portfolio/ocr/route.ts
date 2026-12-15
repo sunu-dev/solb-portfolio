@@ -319,8 +319,8 @@ export async function POST(req: NextRequest) {
     if (!budget.allowed) {
       return await fail(
         'service_down',
-        'AI 이미지 인식 사용량을 점검하고 있어요.',
-        '직접 입력을 이용하거나 잠시 후 다시 시도해주세요.',
+        budget.reason === 'budget_reached' ? '지금 이용자가 몰려 이미지 인식을 잠시 멈췄어요.' : 'AI 이미지 인식 사용량을 점검하고 있어요.',
+        '직접 입력을 이용하거나 조금 뒤에 다시 시도해 주세요.',
         503,
       );
     }

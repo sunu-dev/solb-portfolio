@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { AI_PAUSED_MESSAGE } from '@/utils/analysisQuota';
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 
 interface UsageRow { user_id: string | null; date: string; mentor_id: string | null; request_id?: string; ip?: string }
@@ -315,8 +316,17 @@ describe('GET /api/ai-analysis quota preflight', () => {
     expectNoGenerationOrWrites();
     expect(state.gate).not.toHaveBeenCalled();
     expect(state.finalize).not.toHaveBeenCalled();
-    expect(state.budget).not.toHaveBeenCalled();
+    // 월 한도는 읽기만 한다(멈춤 안내용, 2026-12-15). 쓰기·차감은 없다.
+    expect(state.budget).toHaveBeenCalledOnce();
     expect(state.consent).not.toHaveBeenCalled();
+  });
+
+  it('marks the quota paused only when the monthly AI budget is reached (2026-12-15)', async () => {
+    state.budget.mockResolvedValueOnce({ allowed: false, reason: 'budget_reached' });
+    expect(await (await GET(request())).json()).toMatchObject({ success: true, paused: true });
+    state.budget.mockResolvedValueOnce({ allowed: false, reason: 'ledger_unavailable' });
+    expect(await (await GET(request())).json()).not.toHaveProperty('paused');
+    expectNoGenerationOrWrites();
   });
 
   it('retains older analysis tags in the count and returns zero when the limit is exceeded', async () => {
@@ -1484,5 +1494,13 @@ describe('비로그인 질문 1개 (2026-12-15)', () => {
     response = await POST(guest({ ...question, guestAdultConfirmed: true }, '192.0.2.9'));
     expect(response.status).toBe(429);
     expectNoGenerationOrWrites();
+  });
+
+  it('운영 AI 월 한도에 닿으면 이용자가 몰려 잠시 멈췄다고 안내하고 답을 만들지 않는다', async () => {
+    state.budget.mockResolvedValue({ allowed: false, reason: 'budget_reached' });
+    const response = await POST(guest({ ...question, guestAdultConfirmed: true }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: 'budget_reached', budgetLimited: true, error: AI_PAUSED_MESSAGE });
+    expect(state.claude).not.toHaveBeenCalled();
   });
 });

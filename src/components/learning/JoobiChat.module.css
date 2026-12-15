@@ -58,6 +58,7 @@
 .stockChoices small { margin-left:6px; font-size:10px; color:var(--text-secondary); }
 .selectedSubject { display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin:0 0 8px; font-size:12px; color:var(--text-secondary); }
 .selectedSubject strong { max-width:100%; overflow-wrap:anywhere; color:var(--text-primary); font-weight:550; }
+.pausedNote { margin:0 0 8px; padding:10px 12px; border:1px solid var(--border-light); border-radius:var(--chat-control-radius); background:var(--bg-subtle); font-size:14px; line-height:1.6; color:var(--text-body); }
 .consentNote { margin:9px 2px 5px; font-size:11px; line-height:1.7; color:var(--text-secondary); }
 .inputBox { display:flex; align-items:flex-end; gap:8px; min-width:0; box-sizing:border-box; border:1px solid transparent; background:color-mix(in srgb,var(--surface) 94%,var(--text-primary)); border-radius:24px; padding:4px 6px 4px 13px; }
 .inputBox:focus-within { border-color:var(--text-secondary); background:var(--surface); }

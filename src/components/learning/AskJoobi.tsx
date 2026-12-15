@@ -6,6 +6,7 @@ import { JoobiRequestError, withRequestSignal, readJoobiResponse, joobiRequestEr
 import JoobiAnswerBody from './JoobiAnswerBody';
 import { ASSISTANT_QUESTION, GENERAL_SUBJECT, QUESTION_LIMIT } from '@/lib/assistantQuestion';
 import { useAnalysisQuota } from '@/hooks/useAnalysisQuota';
+import { AI_PAUSED_MESSAGE } from '@/utils/analysisQuota';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { isKoreanStockSymbol } from '@/utils/stockCurrency';
 import { usePortfolioStore } from '@/store/portfolioStore';
@@ -360,7 +361,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
   </button>;
   const localDraft = !!assistantSmallTalk(question.trim()) || clarifiesChoice(question.trim()) || !!assistantUnsupportedPeriodReply(question.trim())
     || (guest && !!guestOfflineAnswer(question.trim()));
-  const quotaLabel = quota.status === 'signed-out' ? (owner === 'guest' && !guestLimit && !guestQuestionUsedToday() ? '로그인 없이 1개' : '로그인 필요')
+  const quotaLabel = quota.paused ? '잠시 멈춤' : quota.status === 'signed-out' ? (owner === 'guest' && !guestLimit && !guestQuestionUsedToday() ? '로그인 없이 1개' : '로그인 필요')
     : typeof quota.remaining === 'number' ? `오늘 ${quota.remaining}회 남음`
     : quota.status === 'checking' ? '횟수 확인 중' : '질문당 1회';
   return <div data-empty={!answers.length && !loading && !failedQuestion} className={`${chat.chat}${!answers.length && !loading && !failedQuestion ? ` ${chat.empty}` : ''}${embedded ? ` ${chat.embedded}` : ''}`}>
@@ -445,6 +446,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
       transcript.current?.focus({ preventScroll: true });
     }}>최근 질문으로<ChevronDown size={15} aria-hidden="true" /></button>}
     </div>
+    {quota.paused && <p className={chat.pausedNote} role="status">{AI_PAUSED_MESSAGE}</p>}
     <form onSubmit={ask} className={chat.composer}>
       <div className={chat.inputBox}>
       <label className="sr-only" htmlFor={`${id}-question`}>{answer ? '이어서 궁금한 점' : '주비에게 질문하기'}</label>
@@ -457,7 +459,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
         <div className={chat.inputFooter}>
           <span className={chat.remaining} aria-live="polite">{quotaLabel}</span>
           {loading ? <button key="stop" type="button" className={chat.stop} onClick={stopWaiting}>중단</button> :
-            <button key="send" type="submit" className={`${chat.send} ${chat.sendIcon}`} disabled={tooShort(question.trim()) || (quotaEmpty && !localDraft)}
+            <button key="send" type="submit" className={`${chat.send} ${chat.sendIcon}`} disabled={tooShort(question.trim()) || ((quotaEmpty || quota.paused === true) && !localDraft)}
               aria-describedby={owner !== 'guest' && !consent ? `${id}-consent` : undefined}
               aria-label={owner === 'guest' && !localDraft && (guestLimit || guestQuestionUsedToday()) ? '로그인하고 질문하기' : '질문 보내기'}>
               <ArrowUp size={20} aria-hidden="true" /><span className="sr-only">물어보기</span>

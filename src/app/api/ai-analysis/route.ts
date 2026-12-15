@@ -34,6 +34,7 @@ import { getAnalysisUsage, getGuestAnalysisUsage, GUEST_DAILY_PER_IP, GUEST_DAIL
 import { isSingleStockLeverage, LEVERAGE_HOLDING_RISK_NOTE } from '@/utils/leverageGuard';
 import { recordAiCost } from '@/lib/aiCostLedger';
 import { getAiMonthlyBudgetStatus } from '@/lib/aiBudgetGuard';
+import { AI_PAUSED_MESSAGE } from '@/utils/analysisQuota';
 import { sampleAiOutput } from '@/lib/aiOutputAudit';
 import { attachAiResultMeta } from '@/lib/aiResultMeta';
 import { governAiAnalysisReport } from '@/lib/aiAnalysisGuard';
@@ -243,7 +244,7 @@ export async function GET(req: NextRequest) {
   }
   const userId = auth.userId;
 
-  const [usage, tier] = await Promise.all([getAnalysisUsage(userId), getUserTier(userId)]);
+  const [usage, tier, budget] = await Promise.all([getAnalysisUsage(userId), getUserTier(userId), getAiMonthlyBudgetStatus()]);
   if (!usage.available) {
     return NextResponse.json({
       error: 'AI 사용량을 확인하지 못했어요. 잠시 후 다시 확인해주세요.',
@@ -257,6 +258,8 @@ export async function GET(req: NextRequest) {
     dailyLimit,
     tier,
     day: usage.day,
+    // 월 한도에 닿았으면 대화창이 보내기 전에 멈춤 안내를 보여 준다(장부를 못 읽은 경우는 보낼 때 점검 안내).
+    ...(budget.reason === 'budget_reached' ? { paused: true } : {}),
   }, { headers });
 }
 
@@ -487,7 +490,7 @@ async function respond(req: NextRequest, progress: JoobiProgress, measure: Measu
     return NextResponse.json({
       error: budget.reason === 'ledger_unavailable'
         ? 'AI 비용 확인 시스템을 점검하고 있어요. 잠시 후 다시 시도해주세요.'
-        : '이번 달 AI 이용 한도에 도달했어요. 다음 달에 다시 이용해주세요.',
+        : AI_PAUSED_MESSAGE,
       code: budget.reason || 'monthly_budget_limit',
       budgetLimited: true,
     }, { status: 503 });

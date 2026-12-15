@@ -11,6 +11,7 @@ import { generateFallbackPicks, deterministicSlice } from '@/utils/chokFallback'
 import { getUserTier, getTierLimits } from '@/lib/userTier';
 import { sanitizeAiObject } from '@/utils/alertCompliance';
 import { getAiMonthlyBudgetStatus } from '@/lib/aiBudgetGuard';
+import { AI_PAUSED_MESSAGE } from '@/utils/analysisQuota';
 import { sampleAiOutput } from '@/lib/aiOutputAudit';
 import { attachAiResultMeta, type AiResultMeta } from '@/lib/aiResultMeta';
 import { analyzeMarketFlow, type MarketFlowResult } from '@/utils/marketFlow';
@@ -393,7 +394,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       error: budget.reason === 'ledger_unavailable'
         ? 'AI 비용 확인 시스템을 점검하고 있어요. 잠시 후 다시 시도해주세요.'
-        : '이번 달 AI 이용 한도에 도달했어요. 다음 달에 다시 이용해주세요.',
+        : AI_PAUSED_MESSAGE,
       code: budget.reason || 'monthly_budget_limit',
       budgetLimited: true,
     }, { status: 503 });

@@ -87,3 +87,13 @@ describe('daily AI analysis quota', () => {
     }
   });
 });
+
+describe('운영 AI 멈춤 표시 (2026-12-15)', () => {
+  it('paused가 true일 때만 멈춤으로 읽는다', async () => {
+    const { readAnalysisQuotaResponse: read } = await import('@/utils/analysisQuota');
+    const base = { success: true, remaining: 2, day: '2026-10-05' };
+    expect(read({ ...base, paused: true }, Date.parse('2026-10-05T03:00:00+09:00'))).toEqual({ remaining: 2, day: '2026-10-05', paused: true });
+    expect(read({ ...base, paused: 'yes' }, Date.parse('2026-10-05T03:00:00+09:00'))).toEqual({ remaining: 2, day: '2026-10-05' });
+  });
+});
+
