@@ -57,3 +57,28 @@ export async function getAnalysisUsage(userId: string): Promise<AnalysisUsage> {
   }
   return unavailable;
 }
+
+/**
+ * 비로그인 질문 1개(2026-12-15 사용자 결정). 계정이 없으니 오늘 이 IP에서 받은 비로그인 답변 수와
+ * 오늘 전체 비로그인 답변 수를 센다(ai_usage에서 user_id가 비어 있는 행). 읽지 못하면 쓸 수 없음으로 돌려 막는다.
+ */
+export const GUEST_DAILY_PER_IP = 1;
+export const GUEST_DAILY_TOTAL = 60;
+export interface GuestAnalysisUsage { available: boolean; day: string; ipCount: number; guestCount: number; totalCount: number }
+export async function getGuestAnalysisUsage(ip: string): Promise<GuestAnalysisUsage> {
+  const day = getAnalysisDay();
+  const unavailable: GuestAnalysisUsage = { available: false, day, ipCount: 0, guestCount: 0, totalCount: 0 };
+  const client = getServiceClient();
+  if (!client || !ip || ip === 'unknown') return unavailable;
+  try {
+    const [total, guests, mine] = await withAbortDeadline(signal => Promise.all([
+      client.from('ai_usage').select('*', { count: 'exact', head: true }).eq('date', day).abortSignal(signal),
+      client.from('ai_usage').select('*', { count: 'exact', head: true }).eq('date', day).is('user_id', null).or(ANALYSIS_USAGE_FILTER).abortSignal(signal),
+      client.from('ai_usage').select('*', { count: 'exact', head: true }).eq('date', day).is('user_id', null).eq('ip', ip).or(ANALYSIS_USAGE_FILTER).abortSignal(signal),
+    ]), 4000);
+    if (total.error || guests.error || mine.error || !validCount(total.count) || !validCount(guests.count) || !validCount(mine.count)) return unavailable;
+    return { available: true, day, ipCount: mine.count, guestCount: guests.count, totalCount: total.count };
+  } catch {
+    return unavailable;
+  }
+}

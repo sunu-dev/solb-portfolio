@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { NextRequest } from 'next/server';
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 
-interface UsageRow { user_id: string; date: string; mentor_id: string | null; request_id?: string }
+interface UsageRow { user_id: string | null; date: string; mentor_id: string | null; request_id?: string; ip?: string }
 const state = vi.hoisted(() => ({
   rows: [] as UsageRow[], serviceAvailable: true, queryFailure: false, queryPending: false, receiptPending: false,
   getUser: vi.fn(), getTier: vi.fn(), from: vi.fn(), insert: vi.fn(),
@@ -115,6 +115,8 @@ beforeEach(() => {
     const query = {
       select: () => query,
       eq: (field: string, value: unknown) => { equalities[field] = value; return query; },
+      is: (field: string, value: unknown) => { equalities[field] = value; return query; },
+      filter: (field: string, _op: string, value: unknown) => { equalities[field] = value; return query; },
       or: (value: string) => { condition = value; return query; },
       abortSignal: (signal: AbortSignal) => { state.signals.push(signal); return query; },
       maybeSingle: async () => {
@@ -1447,3 +1449,40 @@ it.runIf(process.env.JOOBI_NEWS_CHECK_LIVE === '1')('reviews heard news answers 
   }
   expect(results).toHaveLength(questions.length);
 }, 600_000);
+
+
+describe('비로그인 질문 1개 (2026-12-15)', () => {
+  const question = { questionId: 'ask-joobi', questionConsent: true, questionText: 'ETF는 주식과 뭐가 달라요?', symbol: 'GENERAL' };
+  const guest = (body: Record<string, unknown>, ip = '203.0.113.7') => new NextRequest('https://joobi.test/api/ai-analysis', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip }, body: JSON.stringify({ symbol: 'AAPL', price: 220, ...body }),
+  });
+  const guestRows = (count: number, ip: string) => { for (let i = 0; i < count; i++) state.rows.push({ user_id: null, date: '2026-10-05', mentor_id: null, ip: `${ip}-${i}` }); };
+
+  it('만 18세 확인이 없거나 주식 분석 요청이면 로그인을 요구한다', async () => {
+    for (const body of [question, { ...question, questionId: 'stock-basics', guestAdultConfirmed: true }]) {
+      const response = await POST(guest(body));
+      expect(response.status).toBe(401);
+      expect(await response.json()).toMatchObject({ code: 'unauthorized', loginForMore: true });
+    }
+    expectNoGenerationOrWrites();
+  });
+
+  it('확인한 자유 질문 1개는 답하고, 계정 없이 사용량을 남기며 동의·초대 기록은 찾지 않는다', async () => {
+    const response = await POST(guest({ ...question, guestAdultConfirmed: true }));
+    expect(response.status).toBe(200);
+    expect(state.consent).not.toHaveBeenCalled(); expect(state.invite).not.toHaveBeenCalled();
+    expect(state.rows).toEqual([expect.objectContaining({ user_id: null, ip: '203.0.113.7' })]);
+    expect(state.cost).toHaveBeenCalledWith(expect.objectContaining({ userId: undefined }));
+  });
+
+  it('같은 IP의 두 번째 질문과 하루 전체 60개를 넘는 질문은 로그인으로 안내한다', async () => {
+    state.rows.push({ user_id: null, date: '2026-10-05', mentor_id: null, ip: '203.0.113.7' });
+    let response = await POST(guest({ ...question, guestAdultConfirmed: true }));
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ code: 'guest_daily_limit', loginForMore: true });
+    guestRows(60, '198.51.100');
+    response = await POST(guest({ ...question, guestAdultConfirmed: true }, '192.0.2.9'));
+    expect(response.status).toBe(429);
+    expectNoGenerationOrWrites();
+  });
+});

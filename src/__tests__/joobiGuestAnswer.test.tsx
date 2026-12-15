@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from 'react';
 
 // Same handler-level harness as joobiChatFlow.test.tsx, with a switchable account so guest and signed-in paths can be compared.
 const h = vi.hoisted(() => ({ values: [] as unknown[], refs: [] as { current: unknown }[], cursor: 0, refCursor: 0, owner: 'guest',
-  session: vi.fn(), refresh: vi.fn(), accept: vi.fn(), fetch: vi.fn(), copyDraft: vi.fn(), events: [] as string[], saved: vi.fn() }));
+  session: vi.fn(), refresh: vi.fn(), accept: vi.fn(), fetch: vi.fn(), copyDraft: vi.fn(), events: [] as string[], saved: vi.fn(), guestUsed: false, marked: vi.fn() }));
 vi.mock('react', async importOriginal => {
   const actual = await importOriginal<typeof import('react')>();
   return { ...actual, useId: () => 'qa-chat', useEffect: () => {}, useCallback: (callback: unknown) => callback,
@@ -29,6 +29,8 @@ vi.mock('@/components/learning/PersonalLearningProvider', () => ({ usePersonalDi
 vi.mock('@/store/portfolioStore', () => ({ usePortfolioStore: (select: (s: unknown) => unknown) => select({ stocks: { investing: [], watching: [] } }) }));
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: { getSession: h.session } } }));
 vi.mock('@/lib/joobiPendingQuestion', () => ({ savePendingQuestion: h.saved, takePendingQuestion: () => null, peekPendingQuestion: () => null }));
+// 비로그인 질문 1개(2026-12-15): 오늘 이미 물었는지는 시험이 정한다.
+vi.mock('@/lib/guestQuestion', () => ({ guestQuestionUsedToday: () => h.guestUsed, markGuestQuestionUsed: h.marked }));
 import { FINANCIAL_TERMS, financialTerm } from '@/lib/financialTerms';
 import { GENERAL_STARTERS, GUEST_STOCK_STARTER, STARTER_ROUTES, STOCK_STARTERS, guestFollowUps, guestOfflineAnswer, guestTermFromText, joobiStarters, termQuestion } from '@/lib/joobiGuestAnswer';
 import AskJoobi from '@/components/learning/AskJoobi';
@@ -66,7 +68,7 @@ const guestCards = (props: { symbol?: string } = {}) => render(props).filter(nod
 const textarea = (props: { symbol?: string } = {}) => render(props).find(node => node.type === 'textarea')!;
 
 beforeEach(() => {
-  h.values = []; h.refs = []; h.cursor = 0; h.refCursor = 0; h.owner = 'guest'; h.events = [];
+  h.values = []; h.refs = []; h.cursor = 0; h.refCursor = 0; h.owner = 'guest'; h.events = []; h.guestUsed = false; h.marked.mockReset();
   h.saved.mockReset(); h.session.mockReset().mockResolvedValue({ data: { session: { user: { id: 'qa-owner' }, access_token: 'test-only-token' } } });
   h.fetch.mockReset().mockResolvedValue({ ok: true, json: async () => ({ success: true, report: { currentStatus: '시험용 설명', keyAdvice: [], conclusion: { desc: '시험용 결론' } } }) });
   vi.stubGlobal('fetch', h.fetch);
@@ -188,6 +190,8 @@ describe('guest chat', () => {
     tapStarter('최근 주가가 왜 움직였어요?', { symbol: 'MU' });
     expect(guestCards({ symbol: 'MU' })).toHaveLength(0);
     expect(textarea({ symbol: 'MU' }).props.value).toBe('최근 주가가 왜 움직였어요?');
+    // 오늘 비로그인 질문을 이미 썼으면 로그인으로 이어진다(처음이면 만 18세 확인 — 아래 시험).
+    h.guestUsed = true;
     submit({ symbol: 'MU' });
     expect(h.events).toEqual(['open-login']);
     expect(h.saved).toHaveBeenCalledWith('최근 주가가 왜 움직였어요?', 'MU');
@@ -206,12 +210,33 @@ describe('guest chat', () => {
     expect(guestCards()[0].props).toEqual({ termId: 'short-sale', compareId: undefined });
     expect(h.events).toEqual(['joobi-usage']);
 
+    h.guestUsed = true;
     fill('공매도 지금 해도 돼요?');
     expect(render().find(node => node.type === 'button' && node.props.type === 'submit')!.props['aria-label']).toBe('로그인하고 질문하기');
     submit();
     expect(h.events).toEqual(['joobi-usage', 'open-login']);
     expect(h.saved).toHaveBeenCalledWith('공매도 지금 해도 돼요?', undefined);
     expect(guestCards()).toHaveLength(1);
+  });
+
+  it('처음 묻는 비로그인 질문은 만 18세를 확인한 뒤 로그인 없이 보내고, 미성년이면 보내지 않는다', async () => {
+    fill('공매도 지금 해도 돼요?');
+    expect(render().find(node => node.type === 'button' && node.props.type === 'submit')!.props['aria-label']).toBe('질문 보내기');
+    submit();
+    expect(h.events).toEqual([]); expect(h.fetch).not.toHaveBeenCalled();
+    const birth = () => render().find(node => node.type === 'input' && node.props.type === 'date')!;
+    const confirm = () => render().find(node => node.type === 'button' && text(node.props.children) === '확인하고 보내기')!;
+    (birth().props.onChange as (event: unknown) => void)({ target: { value: '2015-01-01' } });
+    (confirm().props.onClick as () => void)();
+    expect(h.fetch).not.toHaveBeenCalled();
+    expect(render().some(node => node.props.role === 'alert' && text(node.props.children).includes('만 18세 이상'))).toBe(true);
+    (birth().props.onChange as (event: unknown) => void)({ target: { value: '1990-01-01' } });
+    (confirm().props.onClick as () => void)();
+    await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledOnce());
+    const [, init] = h.fetch.mock.calls[0] as [string, RequestInit];
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect(JSON.parse(init.body as string)).toMatchObject({ questionText: '공매도 지금 해도 돼요?', guestAdultConfirmed: true });
+    expect(h.session).not.toHaveBeenCalled();
   });
 
   it('answers dictionary follow-ups right away and says so', () => {

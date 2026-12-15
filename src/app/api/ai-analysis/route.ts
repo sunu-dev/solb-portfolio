@@ -30,7 +30,7 @@ import { checkCircuit, CIRCUIT_POLICIES, circuitOpenResponse } from '@/lib/circu
 import { callAiJson, AiProviderError } from '@/lib/aiProvider';
 import { classifyProviderFailure } from '@/lib/marketCause/providerDiagnostics';
 import { getUserTier, getTierLimits } from '@/lib/userTier';
-import { getAnalysisUsage } from '@/lib/analysisUsage';
+import { getAnalysisUsage, getGuestAnalysisUsage, GUEST_DAILY_PER_IP, GUEST_DAILY_TOTAL } from '@/lib/analysisUsage';
 import { isSingleStockLeverage, LEVERAGE_HOLDING_RISK_NOTE } from '@/utils/leverageGuard';
 import { recordAiCost } from '@/lib/aiCostLedger';
 import { getAiMonthlyBudgetStatus } from '@/lib/aiBudgetGuard';
@@ -115,7 +115,7 @@ function getTodayKST(): string {
   return kst.toISOString().split('T')[0];
 }
 
-async function recordUsage(ip: string, symbol: string, mentorId: string | undefined, userId: string, day: string) {
+async function recordUsage(ip: string, symbol: string, mentorId: string | undefined, userId: string | null, day: string) {
   const client = getServiceClient();
   if (!client) return false;
   // A timed-out HTTP response does not prove the database rejected the write.
@@ -135,7 +135,9 @@ async function recordUsage(ip: string, symbol: string, mentorId: string | undefi
   } catch { /* Reconcile a possibly committed write below. */ }
   try {
     const { data, error } = await withAbortDeadline(signal => client.from('ai_usage')
-      .select('request_id').eq('request_id', requestId).eq('user_id', userId).eq('date', day)
+      .select('request_id').eq('request_id', requestId).eq('date', day)
+      // 같은 사람의 기록인지까지 확인한다. 비로그인 질문은 계정 칸이 비어 있어야 한다.
+      .filter('user_id', userId ? 'eq' : 'is', userId ?? null)
       .abortSignal(signal).maybeSingle(), 1500);
     if (!error && data?.request_id === requestId) return true;
   } catch { /* Keep the answer closed when persistence is still unknown. */ }
@@ -290,7 +292,13 @@ async function handlePost(req: NextRequest, progress: JoobiProgress = () => {}, 
   }
   finally { console.info('[joobi-step-timing]', JSON.stringify({ stepsMs })); }
 }
-type RequestStep = 'auth' | 'consent' | 'invite' | 'rate_and_circuit' | 'admission' | 'daily_limit' | 'business' | 'evidence' | 'articles' | 'generation' | 'repair' | 'usage' | 'finalize' | 'pending_costs';
+/** 비로그인 질문으로 받을 수 있는 요청: 자유 질문 + 화면에서 만 18세 이상 확인(2026-12-15). 주식 분석·차트 설명은 로그인 필요. */
+function isGuestQuestionRequest(body: unknown): boolean {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+  const value = body as Record<string, unknown>;
+  return value.questionId === ASSISTANT_QUESTION.id && value.guestAdultConfirmed === true;
+}
+type RequestStep = 'auth' | 'consent' | 'invite' | 'rate_and_circuit' | 'guest_usage' | 'admission' | 'daily_limit' | 'business' | 'evidence' | 'articles' | 'generation' | 'repair' | 'usage' | 'finalize' | 'pending_costs';
 type Measure = <T>(step: RequestStep, work: () => Promise<T>) => Promise<T>;
 async function respond(req: NextRequest, progress: JoobiProgress, measure: Measure, track: (value: { userId: string; topic: QualityEvent['topic']; asset: QualityEvent['asset'] }) => void, preview: JoobiPreview) {
   const startedAt = performance.now();
@@ -299,7 +307,11 @@ async function respond(req: NextRequest, progress: JoobiProgress, measure: Measu
   // 비로그인 요청이 AI 상태를 추측하거나 잘못된 본문으로 500을 만들지 않게 한다.
   const auth = await measure('auth', () => getAuthOutcome(req));
   if (auth.status === 'unavailable') return authUnavailableResponse();
-  if (auth.status === 'unauthorized') {
+  // 비로그인 질문 1개(2026-12-15 사용자 결정): 자유 질문이고, 화면에서 만 18세 이상을 확인한 요청만 받는다.
+  // 계정이 없어 동의·초대 기록은 확인하지 않고, 하루 IP당 1개·전체 60개로 묶는다(아래 admission).
+  const guestBody = auth.status === 'unauthorized' ? await req.clone().json().catch(() => null) : null;
+  const guest = auth.status === 'unauthorized' && isGuestQuestionRequest(guestBody);
+  if (auth.status === 'unauthorized' && !guest) {
     return NextResponse.json({
       error: 'AI 분석은 로그인 후 이용할 수 있어요.',
       code: 'unauthorized',
@@ -307,12 +319,13 @@ async function respond(req: NextRequest, progress: JoobiProgress, measure: Measu
       loginForMore: true,
     }, { status: 401 });
   }
-  const userId = auth.userId;
+  const userId: string | null = auth.status === 'unauthorized' ? null : auth.userId;
+  const authEmail = auth.status === 'unauthorized' ? null : auth.email ?? null;
   // 초대 확인은 동의 확인과 함께 읽고, 레이트리밋·사용량·모델 호출보다 먼저 거절한다.
-  const [consent, invite] = await Promise.all([
+  const [consent, invite] = userId ? await Promise.all([
     measure('consent', () => checkCurrentAdultAiConsent(getServiceClient(), userId)),
-    measure('invite', () => checkInviteAdmission(getServiceClient(), { id: userId, email: auth.email ?? null })),
-  ]);
+    measure('invite', () => checkInviteAdmission(getServiceClient(), { id: userId, email: authEmail })),
+  ]) : [{ status: 'granted' } as const, null];
   if (consent.status === 'unavailable') {
     return NextResponse.json({
       error: 'AI 이용 동의 기록을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
@@ -325,7 +338,7 @@ async function respond(req: NextRequest, progress: JoobiProgress, measure: Measu
       code: 'adult_consent_required',
     }, { status: 403 });
   }
-  const inviteDenied = inviteAdmissionDenied(invite);
+  const inviteDenied = invite ? inviteAdmissionDenied(invite) : null;
   if (inviteDenied) return inviteDenied;
 
   let provider = process.env.AI_ANALYSIS_PROVIDER || 'gemini';
@@ -377,7 +390,7 @@ async function respond(req: NextRequest, progress: JoobiProgress, measure: Measu
     }
     userQuestion = resolved.question;
     const profile = userQuestion.symbol ? fundProfile(userQuestion.symbol) : undefined;
-    track({ userId, topic: qualityTopic(userQuestion), asset: !userQuestion.symbol || userQuestion.symbol === GENERAL_SUBJECT ? 'market' : profile?.kind === 'leverage' ? 'leveraged' : profile ? 'fund' : 'stock' });
+    if (userId) track({ userId, topic: qualityTopic(userQuestion), asset: !userQuestion.symbol || userQuestion.symbol === GENERAL_SUBJECT ? 'market' : profile?.kind === 'leverage' ? 'leveraged' : profile ? 'fund' : 'stock' });
   }
   // The free-text mode never trusts browser-supplied quotes, news, descriptions or portfolio fields.
   const publicInput = toPublicAiAnalysisInput(assistantRequest ? { symbol: userQuestion!.symbol ?? GENERAL_SUBJECT, price: 0, mentorId: ASSISTANT_QUESTION.mentor, questionId: ASSISTANT_QUESTION.id } : body);
@@ -415,12 +428,24 @@ async function respond(req: NextRequest, progress: JoobiProgress, measure: Measu
   }
 
   // ── 멤버십 티어 + 일일 한도 ─────────────────────────────────────
+  const guestUsage = guest ? await measure('guest_usage', () => getGuestAnalysisUsage(ip)) : null;
   const [tier, usage, budget, isLev] = await measure('admission', () => Promise.all([
-    getUserTier(userId), getAnalysisUsage(userId), getAiMonthlyBudgetStatus(),
+    userId ? getUserTier(userId) : Promise.resolve('free' as const),
+    userId ? getAnalysisUsage(userId) : Promise.resolve({ available: !!guestUsage?.available, day: guestUsage!.day, userCount: guestUsage!.ipCount, totalCount: guestUsage!.totalCount }),
+    getAiMonthlyBudgetStatus(),
     publicInput.symbol === GENERAL_SUBJECT ? Promise.resolve(false)
       : resolveIsSingleLeverage(publicInput.symbol, publicInput.description || publicInput.koreanName || publicInput.symbol),
   ]));
-  const perUserLimit = await measure('daily_limit', () => analysisDailyLimit(tier, { id: userId, email: auth.email ?? null }));
+  const perUserLimit = userId ? await measure('daily_limit', () => analysisDailyLimit(tier, { id: userId, email: authEmail })) : GUEST_DAILY_PER_IP;
+  if (guestUsage?.available && (guestUsage.ipCount >= GUEST_DAILY_PER_IP || guestUsage.guestCount >= GUEST_DAILY_TOTAL)) {
+    await gate.finalize(429, 'guest_daily_limit');
+    return NextResponse.json({
+      error: guestUsage.ipCount >= GUEST_DAILY_PER_IP
+        ? '로그인하지 않고 물어볼 수 있는 질문은 하루 1개예요. 로그인하면 하루 15번까지 물어볼 수 있어요.'
+        : '오늘 로그인하지 않고 받을 수 있는 답변이 모두 찼어요. 로그인하면 이어서 물어볼 수 있어요.',
+      code: 'guest_daily_limit', limitReached: true, loginForMore: true,
+    }, { status: 429, headers: { 'Cache-Control': 'private, no-store' } });
+  }
 
   const { available: usageAvailable, userCount, totalCount, day } = usage;
 
@@ -814,7 +839,7 @@ ${responseFormat}`;
           lastError = error;
         } finally {
           const success = Boolean(parsed) && !parsedIssue;
-          const costWrite = recordAiCost({ ...result.usage, feature: 'ai-analysis', provider: 'claude', model: result.model, userId: userId!,
+          const costWrite = recordAiCost({ ...result.usage, feature: 'ai-analysis', provider: 'claude', model: result.model, userId: userId ?? undefined,
             latencyMs: result.latencyMs, success, ...(!success ? { errorCode: validationFailed ? 'answer_validation_exception' : 'invalid_ai_response' } : {}) });
           if (assistantRequest) pendingCosts.push(costWrite); else await costWrite;
         }
@@ -846,7 +871,7 @@ ${responseFormat}`;
           }
           await Promise.all([
             recordAiCost({
-              feature: 'ai-analysis', provider: 'gemini', model, userId: userId!,
+              feature: 'ai-analysis', provider: 'gemini', model, userId: userId ?? undefined,
               inputTokens: metadata?.promptTokenCount ?? 0, outputTokens: metadata?.candidatesTokenCount ?? 0,
               cachedInputTokens: metadata?.cachedContentTokenCount ?? 0, reasoningTokens: metadata?.thoughtsTokenCount ?? 0,
               latencyMs: Date.now() - startedAt, success: Boolean(parsed),
@@ -863,7 +888,7 @@ ${responseFormat}`;
 
     if (!answer && provider === 'gemini') {
       try {
-        const result = await callAiJson({ prompt, temperature: 0.3, maxTokens: 4096, feature: 'ai-analysis', userId: userId! });
+        const result = await callAiJson({ prompt, temperature: 0.3, maxTokens: 4096, feature: 'ai-analysis', userId: userId ?? undefined });
         answer = { report: parseAnalysisResponse(result.text, Boolean(mentor), undefined, chartFacts?.availableViews, assistantRequest), provider: result.provider, model: result.model };
       } catch (error) {
         if (error instanceof InvalidAnalysisResponse) invalidResponse = true;
@@ -923,7 +948,7 @@ ${responseFormat}`;
               }
             } catch (error) { if (!(error instanceof InvalidAnalysisResponse)) throw error; }
             finally {
-              pendingCosts.push(recordAiCost({ ...repaired.usage, feature: 'ai-analysis', provider: 'claude', model: repaired.model, userId: userId!, latencyMs: repaired.latencyMs, success: accepted, ...(!accepted ? { errorCode: 'invalid_user_answer' } : {}) }));
+              pendingCosts.push(recordAiCost({ ...repaired.usage, feature: 'ai-analysis', provider: 'claude', model: repaired.model, userId: userId ?? undefined, latencyMs: repaired.latencyMs, success: accepted, ...(!accepted ? { errorCode: 'invalid_user_answer' } : {}) }));
             }
             progress('validating');
           } catch { /* No loop or provider switch; the original rejection remains. */ }
@@ -953,7 +978,7 @@ ${responseFormat}`;
           ...(isFund || isLev ? fundAnalysisSources(symbol) : []),
         ] });
       if (!assistantRequest) await sampleAiOutput({ feature: 'ai-analysis', symbol, output: finalReport, sourceSnapshot: chartFacts ? { symbol, currency: nativeCurrency, chartFacts, snapshotId: chart?.snapshotId, capturedAt: auditSnapshot.capturedAt } : auditSnapshot });
-      const usageRecorded = await measure('usage', () => recordUsage(ip, symbol, mentorId, userId!, day));
+      const usageRecorded = await measure('usage', () => recordUsage(ip, symbol, mentorId, userId, day));
       if (!usageRecorded) {
         // The insert and its bounded receipt check did not confirm persistence.
         // Never resend the write or invent a remaining count.

@@ -129,7 +129,7 @@ describe('answers follow the direction the price actually moved', () => {
     const flat = await run([100, 100]);
     expect(flat.evidence.find(item => item.kind === 'headline' && item.scope === 'company')?.text).toContain('주가 움직임의 원인');
     expect(flat.gaps.join(' ')).toContain('시장 전체의 움직임을');
-  });
+  }, 30_000); // 부하가 큰 전체 검사에서 5초를 넘긴 적이 있다(단독 2초, 2026-12-14·15)
 });
 
 describe('indicator alerts say what was observed, not what comes next', () => {

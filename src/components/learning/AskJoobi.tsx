@@ -34,6 +34,8 @@ import { guestFollowUps, guestOfflineAnswer, joobiStarters } from '@/lib/joobiGu
 import type { ConversationAnswer } from '@/lib/joobiConversation';
 import { usageEvent } from '@/lib/usageTelemetry';
 import GuestTermAnswer from './GuestTermAnswer';
+import { guestQuestionUsedToday, markGuestQuestionUsed } from '@/lib/guestQuestion';
+import { isAdultBirthDate } from '@/lib/aiAgeGate';
 
 /** 로그인 전 개념 질문에 주식사전 설명으로 바로 답한 차례. 화면에서만 쓰고 AI 대화 맥락으로 보내지 않는다. */
 type GuestTermTurn = ConversationAnswer & { guestTerm?: { termId: string; compareId?: string } };
@@ -72,6 +74,10 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
   const [options, setOptions] = useState<'context' | 'privacy' | 'history' | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [consent, setConsent] = useState(false);
+  // 비로그인 질문 1개: 보내기 전에 만 18세 이상인지 생년월일로 확인한다(저장하지 않음).
+  const [guestAge, setGuestAge] = useState<'idle' | 'asking' | 'confirmed'>('idle');
+  const [birthDate, setBirthDate] = useState('');
+  const [guestLimit, setGuestLimit] = useState(false);
   const [loading, setLoading] = useState(false);
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [failedQuestion, setFailedQuestion] = useState<string | null>(null);
@@ -208,7 +214,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     setPendingQuestion(null); setLoading(false); setStopped(true); setPricePreview(null);
     input.current?.focus();
   };
-  const sendQuestion = async (agreed: boolean, retryQuestion?: string, selectedSymbol: string | null | undefined = confirmedSymbol) => {
+  const sendQuestion = async (agreed: boolean, retryQuestion?: string, selectedSymbol: string | null | undefined = confirmedSymbol, guestMode = false) => {
     const submittedQuestion = (retryQuestion ?? question).trim();
     if (request.current || !agreed || tooShort(submittedQuestion) || quota.remaining === 0) return;
     const controller = new AbortController(); request.current = controller;
@@ -226,19 +232,24 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     if (!retryQuestion || question.trim() === submittedQuestion) setQuestion('');
     const timeout = setTimeout(() => controller.abort(), 110_000);
     try {
-      const { supabase } = await import('@/lib/supabase');
-      const { data: { session } } = await withRequestSignal(supabase.auth.getSession(), controller.signal);
-      if (request.current !== controller) return;
-      if (!session || session.user.id !== owner) { setError('로그인한 뒤 질문할 수 있어요.'); return; }
+      let authorization: Record<string, string> = {};
+      if (!guestMode) {
+        const { supabase } = await import('@/lib/supabase');
+        const { data: { session } } = await withRequestSignal(supabase.auth.getSession(), controller.signal);
+        if (request.current !== controller) return;
+        if (!session || session.user.id !== owner) { setError('로그인한 뒤 질문할 수 있어요.'); return; }
+        authorization = { Authorization: `Bearer ${session.access_token}` };
+      }
       phase = 'answer';
-      const response = await fetch('/api/ai-analysis', { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson', Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ questionId: ASSISTANT_QUESTION.id, questionText: submittedQuestion, confirmedSymbol: selectedSymbol ?? undefined, questionConsent: true, symbol, questionPeriod: period, questionMarket: market, historySymbol: symbol,
+      const response = await fetch('/api/ai-analysis', { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson', ...authorization },
+        body: JSON.stringify({ questionId: ASSISTANT_QUESTION.id, questionText: submittedQuestion, confirmedSymbol: selectedSymbol ?? undefined, questionConsent: true, ...(guestMode ? { guestAdultConfirmed: true } : {}), symbol, questionPeriod: period, questionMarket: market, historySymbol: symbol,
           questionHistory: answers.filter(item => !item.local).slice(-3).map(item => ({ symbol: item.symbol, market: item.market, period: item.period, sessionReference: item.sessionReference, industryFocus: item.industryFocus, question: item.question, answer: [item.createdAt ? `이전 답변 작성 시각: ${item.createdAt} (당시 자료 기준)` : '', item.currentStatus, ...item.keyAdvice, ...(item.assistantInsights ?? []).map(insight => insight.text), item.conclusion.desc].join('\n').slice(0, 1800) })),
           unclearTerms: entries.filter(entry => entry.familiarity === 'confused' && entry.termId).slice(0, 8).map(entry => entry.termId) }) });
       const data = await readJoobiResponse(response, next => { if (request.current === controller) setStage(next); },
         next => { if (request.current !== controller || samePricePreview(next, shownPrices)) return; preview = next; setPricePreview(next); });
       if (request.current !== controller) return;
-      const acceptedQuota = quota.acceptResponse(data, owner);
+      const acceptedQuota = guestMode || quota.acceptResponse(data, owner);
+      if (guestMode && data.code === 'guest_daily_limit') { markGuestQuestionUsed(); setGuestLimit(true); }
       if (!response.ok || !data.success) {
         // A write may have succeeded even if its acknowledgement was lost.
         // Refresh once; never automatically resend a potentially charged request.
@@ -254,6 +265,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
         sessionReference: isAssistantSessionReference(data.subject?.sessionReference) ? data.subject.sessionReference : undefined,
         industryFocus: Array.isArray(data.subject?.industryFocus) ? ASSISTANT_INDUSTRIES.filter(industry => data.subject.industryFocus.includes(industry)) : undefined }]);
       answered = true;
+      if (guestMode) markGuestQuestionUsed();
       requestAnimationFrame(() => {
         scrollConversationTo(latestMessage.current);
         // A reply must not interrupt someone already typing their next question.
@@ -263,7 +275,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
       });
     } catch (error) { if (request.current === controller) {
       setError(joobiRequestErrorMessage(error, controller.signal.aborted, typeof navigator !== 'undefined' && navigator.onLine === false, phase));
-      quota.refresh();
+      if (!guestMode) quota.refresh();
     } }
     finally { clearTimeout(timeout); if (request.current === controller) {
       request.current = null; unfinished.current = null; setLoading(false); setPendingQuestion(null); setPricePreview(null);
@@ -312,7 +324,13 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     if (replyLocally(question.trim())) return;
     if (answerFromDictionary(question.trim())) return;
     if (tooShort(question.trim()) || quota.remaining === 0) return;
-    if (owner === 'guest') { savePendingQuestion(question, symbol === GENERAL_SUBJECT ? undefined : symbol); window.dispatchEvent(new CustomEvent('open-login')); return; }
+    if (owner === 'guest') {
+      // 비로그인은 하루 1개까지 답해요. 오늘 이미 물었으면 로그인으로, 처음이면 만 18세 확인 뒤 보내요.
+      if (guestLimit || guestQuestionUsedToday()) { savePendingQuestion(question, symbol === GENERAL_SUBJECT ? undefined : symbol); window.dispatchEvent(new CustomEvent('open-login')); return; }
+      if (guestAge !== 'confirmed') { setGuestAge('asking'); setError(''); return; }
+      void sendQuestion(true, undefined, confirmedSymbol, true);
+      return;
+    }
     setConsent(true);
     void sendQuestion(true);
   };
@@ -342,7 +360,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
   </button>;
   const localDraft = !!assistantSmallTalk(question.trim()) || clarifiesChoice(question.trim()) || !!assistantUnsupportedPeriodReply(question.trim())
     || (guest && !!guestOfflineAnswer(question.trim()));
-  const quotaLabel = quota.status === 'signed-out' ? '로그인 필요'
+  const quotaLabel = quota.status === 'signed-out' ? (owner === 'guest' && !guestLimit && !guestQuestionUsedToday() ? '로그인 없이 1개' : '로그인 필요')
     : typeof quota.remaining === 'number' ? `오늘 ${quota.remaining}회 남음`
     : quota.status === 'checking' ? '횟수 확인 중' : '질문당 1회';
   return <div data-empty={!answers.length && !loading && !failedQuestion} className={`${chat.chat}${!answers.length && !loading && !failedQuestion ? ` ${chat.empty}` : ''}${embedded ? ` ${chat.embedded}` : ''}`}>
@@ -441,13 +459,24 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
           {loading ? <button key="stop" type="button" className={chat.stop} onClick={stopWaiting}>중단</button> :
             <button key="send" type="submit" className={`${chat.send} ${chat.sendIcon}`} disabled={tooShort(question.trim()) || (quotaEmpty && !localDraft)}
               aria-describedby={owner !== 'guest' && !consent ? `${id}-consent` : undefined}
-              aria-label={owner === 'guest' && !localDraft ? '로그인하고 질문하기' : '질문 보내기'}>
+              aria-label={owner === 'guest' && !localDraft && (guestLimit || guestQuestionUsedToday()) ? '로그인하고 질문하기' : '질문 보내기'}>
               <ArrowUp size={20} aria-hidden="true" /><span className="sr-only">물어보기</span>
             </button>}
         </div>
       </div>
 
       {error && <p className={chat.error} role="alert">{error}</p>}
+      {owner === 'guest' && guestAge === 'asking' && !loading && <div className={chat.guestAge} role="group" aria-labelledby={`${id}-guest-age`}>
+        <p id={`${id}-guest-age`}>로그인하지 않아도 하루 1개 질문에 답해 드려요. AI 답변은 만 18세 이상만 받을 수 있어 생년월일을 확인할게요. 생년월일은 확인에만 쓰고 저장하지 않아요.</p>
+        <div><label className="sr-only" htmlFor={`${id}-birth`}>생년월일</label><input id={`${id}-birth`} type="date" value={birthDate} max={new Date().toISOString().slice(0, 10)} onChange={event => setBirthDate(event.target.value)} />
+          <button type="button" disabled={!birthDate || tooShort(question.trim())} onClick={() => {
+            if (!isAdultBirthDate(birthDate)) { setError('AI 답변은 만 18세 이상만 받을 수 있어요. 주식사전과 기본 설명은 그대로 볼 수 있어요.'); setBirthDate(''); return; }
+            setGuestAge('confirmed'); setBirthDate('');
+            void sendQuestion(true, undefined, confirmedSymbol, true);
+          }}>확인하고 보내기</button></div>
+        <p className={chat.footnote}>보내면 질문과 선택한 종목·시장·기간을 AI에 보내요. 로그인하면 하루 15번까지 물어볼 수 있어요.</p>
+      </div>}
+      {owner === 'guest' && guestLimit && !loading && <button type="button" className={chat.retry} onClick={() => { savePendingQuestion(question, symbol === GENERAL_SUBJECT ? undefined : symbol); window.dispatchEvent(new CustomEvent('open-login')); }}>로그인하고 이어서 묻기</button>}
       {!loading && failedQuestion && !candidates.length && <button type="button" className={chat.retry} disabled={quota.remaining === 0} onClick={() => void sendQuestion(consent, failedQuestion)}>이 질문 다시 보내기</button>}
       {!!candidates.length && <div className={chat.stockChoices} aria-label="질문의 종목 확인">{candidates.map(candidate => <button key={candidate.symbol} type="button" aria-pressed={confirmedSymbol === candidate.symbol} onClick={() => { setConfirmedSymbol(candidate.symbol); setError(`${candidate.label} (${candidate.symbol})로 확인했어요. 질문을 보내주세요.`); }}>{candidate.label} ({candidate.symbol})</button>)}</div>}
       <div className={chat.composerInfo}>
