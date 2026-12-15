@@ -21,6 +21,7 @@ import JoobiLockup from '@/components/brand/JoobiLockup';
 import { withAbortDeadline } from '@/lib/withAbortDeadline';
 import { ACCOUNT_READ_BUDGET_MS } from '@/lib/accountAccessRead';
 import { resolveSignupRequirements, type SignupRequirements } from '@/lib/signupEligibility';
+import { reportStartupStall } from '@/lib/startupDiagnostics';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface AgeEligibilityGateProps {
@@ -36,13 +37,22 @@ type GateStatus = 'checking' | 'required' | 'saving' | 'eligible' | 'error';
 async function readSignupRequirements(userId: string, signal: AbortSignal): Promise<SignupRequirements> {
   const started = performance.now();
   let result: SignupRequirements = { status: 'error', missing: [] };
+  let sessionMs: number | null = null;
   try {
+    // 로그인 정보 준비(토큰 갱신)와 DB 조회 중 어디서 오래 걸리는지 나눠 잰다.
+    const sessionStarted = performance.now();
+    await supabase.auth.getSession().catch(() => null);
+    sessionMs = Math.round(performance.now() - sessionStarted);
     result = await withAbortDeadline(childSignal =>
       resolveSignupRequirements(supabase, userId, sessionStorage, childSignal), ACCOUNT_READ_BUDGET_MS + 6000, signal);
     return result;
   } catch {
     return result;
   } finally {
+    const totalMs = Math.round(performance.now() - started);
+    if (!signal.aborted && (result.status === 'error' || totalMs > 6000)) {
+      reportStartupStall('consent', { status: result.status, totalMs, sessionMs });
+    }
     // Local browser timing only; no account identifier, consent content or upload.
     try {
       performance.measure(`joobi:startup:consent:${signal.aborted ? 'cancelled' : result.status}`, { start: started });
