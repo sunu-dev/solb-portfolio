@@ -22,6 +22,7 @@ import { withAbortDeadline } from '@/lib/withAbortDeadline';
 import { ACCOUNT_READ_BUDGET_MS } from '@/lib/accountAccessRead';
 import { resolveSignupRequirements, type SignupRequirements } from '@/lib/signupEligibility';
 import { reportStartupStall } from '@/lib/startupDiagnostics';
+import { claimStallReload } from '@/lib/stallReload';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface AgeEligibilityGateProps {
@@ -33,6 +34,7 @@ interface AgeEligibilityGateProps {
 }
 
 type GateStatus = 'checking' | 'required' | 'saving' | 'eligible' | 'error';
+const CONSENT_STALL_RELOAD_MS = 10_000;
 
 async function readSignupRequirements(userId: string, signal: AbortSignal): Promise<SignupRequirements> {
   const started = performance.now();
@@ -40,8 +42,9 @@ async function readSignupRequirements(userId: string, signal: AbortSignal): Prom
   let sessionMs: number | null = null;
   try {
     // 로그인 정보 준비(토큰 갱신)와 DB 조회 중 어디서 오래 걸리는지 나눠 잰다.
+    // 이 단계도 기한을 둔다. 멈추면 아래 조회가 같은 이유로 막혀도 기한 안에 끝난다.
     const sessionStarted = performance.now();
-    await supabase.auth.getSession().catch(() => null);
+    await withAbortDeadline(() => supabase.auth.getSession(), 8000, signal).catch(() => null);
     sessionMs = Math.round(performance.now() - sessionStarted);
     result = await withAbortDeadline(childSignal =>
       resolveSignupRequirements(supabase, userId, sessionStorage, childSignal), ACCOUNT_READ_BUDGET_MS + 6000, signal);
@@ -89,10 +92,23 @@ function AccountEligibilityGate({ userId, onSignOut, onSwitchAccount, onRetryAcc
   useEffect(() => {
     const controller = new AbortController();
     requestRef.current = controller;
+    // 첫 조회 창(9초)이 지나도 답이 없으면 두 번째 창(약 18초)까지 기다리지 않고 페이지를 한 번 새로 연다.
+    // 같은 탭·계정에서 10분에 한 번만이며, 그 뒤 실패는 기존처럼 '다시 연결하기' 화면을 보여 준다.
+    const reloadIfStalled = (step: string) => {
+      if (controller.signal.aborted || !claimStallReload(userId, sessionStorage)) return false;
+      reportStartupStall('consent-reload', { step });
+      controller.abort();
+      window.location.reload();
+      return true;
+    };
+    const stallTimer = window.setTimeout(() => reloadIfStalled('slow'), CONSENT_STALL_RELOAD_MS);
     void readSignupRequirements(userId, controller.signal).then((nextGate) => {
-      if (!controller.signal.aborted) setGate(nextGate);
+      window.clearTimeout(stallTimer);
+      if (controller.signal.aborted) return;
+      if (nextGate.status === 'error' && reloadIfStalled('error')) return;
+      setGate(nextGate);
     });
-    return () => { controller.abort(); };
+    return () => { window.clearTimeout(stallTimer); controller.abort(); };
   }, [userId, attempt]);
 
   const confirm = async () => {
