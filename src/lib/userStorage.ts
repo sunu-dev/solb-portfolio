@@ -39,6 +39,8 @@ export const USER_STORAGE_KEYS = [
   'solb_pro_demand_dismissed_v1',
   // 초대 캐시 (사용자별)
   'solb_invite_cache',
+  // 입장 확인 통과 기억(accessMemory) — 로그아웃·계정 전환 때 지운다
+  'joobi_access_ok_v1',
 ] as const;
 
 /**

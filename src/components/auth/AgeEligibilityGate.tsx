@@ -23,6 +23,7 @@ import { ACCOUNT_READ_BUDGET_MS } from '@/lib/accountAccessRead';
 import { resolveSignupRequirements, type SignupRequirements } from '@/lib/signupEligibility';
 import { reportStartupStall } from '@/lib/startupDiagnostics';
 import { claimStallReload } from '@/lib/stallReload';
+import { rememberAccessPart } from '@/lib/accessMemory';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface AgeEligibilityGateProps {
@@ -30,6 +31,10 @@ interface AgeEligibilityGateProps {
   onSignOut: () => void;
   onSwitchAccount?: () => void;
   onRetryAccess?: () => void;
+  /** 이 브라우저가 이미 통과한 계정: 확인을 기다리지 않고 children을 보여 준다(accessMemory). */
+  optimistic?: boolean;
+  /** 확인 결과가 '동의 필요'로 나왔을 때 — 기억을 지우고 홈 대신 동의 화면을 띄우게 한다. */
+  onAccessDenied?: () => void;
   children?: React.ReactNode;
 }
 
@@ -71,7 +76,7 @@ export default function AgeEligibilityGate(props: AgeEligibilityGateProps) {
   return <AccountEligibilityGate key={props.userId} {...props} />;
 }
 
-function AccountEligibilityGate({ userId, onSignOut, onSwitchAccount, onRetryAccess, children }: AgeEligibilityGateProps) {
+function AccountEligibilityGate({ userId, onSignOut, onSwitchAccount, onRetryAccess, optimistic = false, onAccessDenied, children }: AgeEligibilityGateProps) {
   const [{ status, missing }, setGate] = useState<{ status: GateStatus; missing: SignupRequirements['missing'] }>({ status: 'checking', missing: [] });
   const [attempt, setAttempt] = useState(0);
   const requestRef = useRef<AbortController | null>(null);
@@ -79,6 +84,9 @@ function AccountEligibilityGate({ userId, onSignOut, onSwitchAccount, onRetryAcc
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [agreePrivacy, setAgreePrivacy] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const optimisticRef = useRef(optimistic);
+  const deniedRef = useRef(onAccessDenied);
+  useEffect(() => { optimisticRef.current = optimistic; deniedRef.current = onAccessDenied; });
   useFocusTrap(status === 'required' || status === 'saving', dialogRef);
   const age = getAgeFromBirthDate(birthDate);
   const isAdult = isAdultBirthDate(birthDate);
@@ -95,6 +103,8 @@ function AccountEligibilityGate({ userId, onSignOut, onSwitchAccount, onRetryAcc
     // 첫 조회 창(9초)이 지나도 답이 없으면 두 번째 창(약 18초)까지 기다리지 않고 페이지를 한 번 새로 연다.
     // 같은 탭·계정에서 10분에 한 번만이며, 그 뒤 실패는 기존처럼 '다시 연결하기' 화면을 보여 준다.
     const reloadIfStalled = (step: string) => {
+      // 홈을 이미 보여 주고 있으면(재방문) 새로고침으로 화면을 끊지 않는다. 확인은 뒤에서 계속된다.
+      if (optimisticRef.current) return false;
       if (controller.signal.aborted || !claimStallReload(userId, sessionStorage)) return false;
       reportStartupStall('consent-reload', { step });
       controller.abort();
@@ -105,6 +115,8 @@ function AccountEligibilityGate({ userId, onSignOut, onSwitchAccount, onRetryAcc
     void readSignupRequirements(userId, controller.signal).then((nextGate) => {
       window.clearTimeout(stallTimer);
       if (controller.signal.aborted) return;
+      if (nextGate.status === 'eligible') rememberAccessPart(userId, 'consent');
+      else if (nextGate.status === 'required') deniedRef.current?.();
       if (nextGate.status === 'error' && reloadIfStalled('error')) return;
       setGate(nextGate);
     });
@@ -135,6 +147,8 @@ function AccountEligibilityGate({ userId, onSignOut, onSwitchAccount, onRetryAcc
   };
 
   if (status === 'eligible') return children ?? null;
+  // 재방문: 확인 중이거나 조회가 실패해도 화면을 막지 않는다. '동의 필요'로 확인되면 아래 동의 화면으로 바뀐다.
+  if (optimistic && (status === 'checking' || status === 'error')) return children ?? null;
 
   if (status === 'checking' || status === 'error') return <AccountAccessStatus
     phase="consent" error={status === 'error'} onSwitchAccount={onSwitchAccount ?? onSignOut} onRetry={() => {
