@@ -8,6 +8,7 @@ import { preserveUnsyncedPortfolio, type LocalPortfolio } from '@/lib/portfolioI
 import { finishPortfolioVaultHandoff } from '@/lib/portfolioVaultHandoff';
 import { releaseBrowserPushOnSignOut } from '@/lib/browserPush';
 import { clearGuestWatchlist } from '@/lib/guestWatchlist';
+import { readStoredSessionUser, storedSessionKey } from '@/lib/storedSession';
 import type { User, Session } from '@supabase/supabase-js';
 
 async function preserveOutgoingEdits(ownerId: string | null) {
@@ -17,7 +18,12 @@ async function preserveOutgoingEdits(ownerId: string | null) {
   preserveUnsyncedPortfolio(ownerId, persisted, state.portfolioSyncStatus, localStorage);
 }
 
-export function useAuth() {
+/**
+ * provisional: 홈 화면만 켠다. 이 브라우저에 저장된 로그인 기록이 있으면 토큰 갱신(Supabase 왕복)을 기다리지 않고
+ * 그 계정으로 먼저 그린다. 그동안 session은 null이고 provisional이 true다. 갱신 결과가 오면 실제 값으로 바뀐다.
+ */
+export function useAuth(options: { provisional?: boolean } = {}) {
+  const allowProvisional = options.provisional === true;
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -25,6 +31,8 @@ export function useAuth() {
   // 로그인 확인이 6초를 넘으면 '느려요' 안내만 띄우고, 20초가 지나야 오류 화면으로 바꾼다.
   // 예전에는 6초에 바로 '지금 계정을 확인할 수 없어요'가 떠서 느린 휴대폰 망에서 접속이 안 되는 것처럼 보였다(2026-12-14).
   const [slow, setSlow] = useState(false);
+  // 저장된 로그인 기록으로 먼저 그린 상태(토큰 갱신 전). 순서를 바꾸지 않는다 — 시험이 상태 순서로 값을 읽는다.
+  const [provisional, setProvisional] = useState(false);
   // 정합성 결함 C2-data 수정 — 직전 user.id 추적해 계정 전환 감지
   const prevUserIdRef = useRef<string | null>(null);
   const retry = useCallback(async () => {
@@ -40,8 +48,27 @@ export function useAuth() {
     let receivedAuthEvent = false;
     let identityGeneration = 0;
     let transitionPending = false;
+    // 저장된 로그인 기록으로 먼저 그린 상태면 느림·오류 화면으로 바꾸지 않는다. 각 요청은 갱신된 토큰을 스스로 기다린다.
+    let provisionalUser: User | null = null;
+    let settled = false;
+    if (allowProvisional) {
+      let storage: Storage | null = null;
+      try { storage = window.localStorage; } catch { storage = null; }
+      provisionalUser = readStoredSessionUser(storage, storedSessionKey(process.env.NEXT_PUBLIC_SUPABASE_URL));
+      if (provisionalUser) {
+        prevUserIdRef.current = provisionalUser.id;
+        const stored = provisionalUser;
+        // 첫 그리기(서버 HTML과 같은 로딩 화면)를 마친 직후에 바꾼다. 실제 결과가 먼저 왔으면 덮지 않는다.
+        queueMicrotask(() => {
+          if (!active || receivedAuthEvent || settled) return;
+          setUser(stored);
+          setProvisional(true);
+          setLoading(false);
+        });
+      }
+    }
     const fail = () => {
-      if (!active || receivedAuthEvent) return;
+      if (!active || receivedAuthEvent || provisionalUser) return;
       // Keep the identity boundary closed; never treat a failed lookup as logout.
       // A timeout only changes the waiting screen. The same lookup may still
       // recover; only a newer auth event may supersede its eventual result.
@@ -50,13 +77,16 @@ export function useAuth() {
     };
     const slowTimer = setTimeout(() => { if (active && !receivedAuthEvent) setSlow(true); }, 6000);
     const timer = setTimeout(fail, 20000);
+    if (provisionalUser) { clearTimeout(slowTimer); clearTimeout(timer); }
     supabase.auth.getSession().then(({ data: { session }, error: sessionError }) => {
       if (sessionError) { fail(); return; }
       if (!active || receivedAuthEvent) return;
+      settled = true;
       clearTimeout(timer); clearTimeout(slowTimer); setSlow(false);
       const uid = session?.user?.id ?? null;
       setSession(session);
       setUser(session?.user ?? null);
+      setProvisional(false);
       prevUserIdRef.current = uid;
       setError(false);
       setLoading(false);
@@ -115,6 +145,7 @@ export function useAuth() {
         prevUserIdRef.current = newId;
         setSession(newSession);
         setUser(newSession?.user ?? null);
+        setProvisional(false);
         setLoading(false);
       };
 
@@ -139,7 +170,7 @@ export function useAuth() {
       clearTimeout(timer); clearTimeout(slowTimer);
       subscription.unsubscribe();
     };
-  }, []);
+  }, [allowProvisional]);
 
   const signInWithGoogle = useCallback(async (redirectPath = '/') => {
     const { error } = await supabase.auth.signInWithOAuth({
@@ -212,5 +243,5 @@ export function useAuth() {
   const signOut = useCallback(() => clearSession('/'), [clearSession]);
   const switchAccount = useCallback(() => clearSession('/?login=1'), [clearSession]);
 
-  return { user, session, loading, error, retry, signInWithGoogle, signInWithKakao, signOut, switchAccount, slow };
+  return { user, session, loading, error, retry, signInWithGoogle, signInWithKakao, signOut, switchAccount, slow, provisional };
 }

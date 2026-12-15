@@ -86,3 +86,48 @@ describe('authentication startup boundary',()=>{
   await auth.retry();expect(window.location.reload).not.toHaveBeenCalled();
  });
 });
+
+// 2026-12-15: 홈은 저장된 로그인 기록으로 먼저 그리고(토큰 갱신 대기 없음), 갱신 결과가 오면 실제 값으로 바꾼다.
+// 상태 순서: 0 user, 1 session, 2 loading, 3 error, 4 slow, 5 provisional.
+describe('provisional home identity from the stored session',()=>{
+ const KEY='sb-example-auth-token';
+ function mountProvisional(stored:unknown){
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL','https://example.supabase.co');
+  vi.stubGlobal('window',{location:{reload:vi.fn()},localStorage:{getItem:(key:string)=>key===KEY&&stored?JSON.stringify(stored):null}});
+  const auth=invokeAuthHarness({provisional:true});cleanup=m.effects[0]()||undefined;return auth;
+ }
+ afterEach(()=>vi.unstubAllEnvs());
+ it('shows the stored account before the token refresh answers, without error screens',async()=>{
+  m.getSession.mockReturnValue(new Promise(()=>{}));
+  mountProvisional({refresh_token:'r',user:{id:'A'}});await vi.advanceTimersByTimeAsync(0);
+  expect(m.values[0]).toEqual({id:'A'});expect(m.values[2]).toBe(false);expect(m.values[5]).toBe(true);expect(m.values[1]).toBeNull();
+  await vi.advanceTimersByTimeAsync(25000);expect(m.values[3]).toBe(false);expect(m.values[4]).toBe(false);
+ });
+ it('replaces the stored account with the refreshed session',async()=>{
+  let finish!:(value:unknown)=>void;m.getSession.mockReturnValue(new Promise(resolve=>{finish=resolve}));
+  mountProvisional({refresh_token:'r',user:{id:'A'}});await vi.advanceTimersByTimeAsync(0);
+  finish({data:{session:{user:{id:'A'},access_token:'t'}},error:null});await vi.advanceTimersByTimeAsync(0);
+  expect(m.values[1]).toEqual({user:{id:'A'},access_token:'t'});expect(m.values[5]).toBe(false);
+ });
+ it('falls back to signed out when the refresh finds no session',async()=>{
+  let finish!:(value:unknown)=>void;m.getSession.mockReturnValue(new Promise(resolve=>{finish=resolve}));
+  mountProvisional({refresh_token:'r',user:{id:'A'}});await vi.advanceTimersByTimeAsync(0);
+  finish({data:{session:null},error:null});await vi.advanceTimersByTimeAsync(0);
+  expect(m.values[0]).toBeNull();expect(m.values[5]).toBe(false);
+ });
+ it('runs the normal sign-out cleanup when the stored session is rejected',async()=>{
+  m.getSession.mockReturnValue(new Promise(()=>{}));
+  mountProvisional({refresh_token:'r',user:{id:'A'}});await vi.advanceTimersByTimeAsync(0);
+  event?.('SIGNED_OUT',null);await vi.advanceTimersByTimeAsync(0);
+  expect(m.values[0]).toBeNull();expect(m.reset).toHaveBeenCalledTimes(1);expect(m.values[5]).toBe(false);
+ });
+ it('waits as before without a usable stored session or outside the home screen',async()=>{
+  m.getSession.mockReturnValue(new Promise(()=>{}));
+  mountProvisional({user:{id:'A'}});await vi.advanceTimersByTimeAsync(0);
+  expect(m.values[0]).toBeNull();expect(m.values[2]).toBe(true);
+  m.index=0;m.effects=[];m.values=[];cleanup?.();
+  vi.stubGlobal('window',{location:{reload:vi.fn()},localStorage:{getItem:()=>JSON.stringify({refresh_token:'r',user:{id:'A'}})}});
+  invokeAuthHarness();cleanup=m.effects[0]()||undefined;await vi.advanceTimersByTimeAsync(0);
+  expect(m.values[0]).toBeNull();expect(m.values[2]).toBe(true);
+ });
+});

@@ -23,7 +23,8 @@ function PortfolioSync({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
 }
 
 export default function Home() {
-  const auth = useAuth();
+  // 홈만 저장된 로그인 기록으로 먼저 그린다(토큰 갱신 대기 없음, storedSession).
+  const auth = useAuth({ provisional: true });
   // 홈 화면 코드는 첫 스크립트와 함께 받는다. 예전에는 첫 스크립트를 실행한 뒤에야 받기 시작해
   // 느린 휴대폰 망에서 1초 넘게 로딩 화면이 더 보였다(2026-12-14 측정).
   const identity = auth.user?.id ?? null;
