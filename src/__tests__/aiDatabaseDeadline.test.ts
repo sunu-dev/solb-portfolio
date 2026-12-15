@@ -37,18 +37,18 @@ it('fails closed on quota, consent and enabled budget timeouts and cancels their
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-only');
   const client = { from: state.from } as unknown as SupabaseClient;
   const pending = Promise.all([getAnalysisUsage('alice'), hasCurrentAdultAiConsent(client, 'alice'), getAiMonthlyBudgetStatus()]);
-  await vi.advanceTimersByTimeAsync(4500);
+  await vi.advanceTimersByTimeAsync(8000); // 동의 조회는 일시 오류면 최대 세 번, 8초까지(2026-12-15)
   const [usage, consent, budget] = await pending;
   expect(usage.available).toBe(false);
   expect(consent).toBe(false);
   expect(budget).toMatchObject({ allowed: false, reason: 'ledger_unavailable' });
-  expect(state.signals).toHaveLength(7);
+  expect(state.signals).toHaveLength(8);
   expect(state.signals.every(signal => signal.aborted)).toBe(true);
 });
 
 it('identifies timed-out consent as unavailable, rather than missing', async () => {
   const pending = checkCurrentAdultAiConsent({ from: state.from } as unknown as SupabaseClient, 'alice');
-  await vi.advanceTimersByTimeAsync(4500);
+  await vi.advanceTimersByTimeAsync(8000);
   expect(await pending).toEqual({ status: 'unavailable' });
   expect(state.signals[0].aborted).toBe(true);
 });

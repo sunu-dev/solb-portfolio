@@ -53,8 +53,10 @@ export async function checkCurrentAdultAiConsent(
   if (!userId) return { status: 'required' };
   const started = Date.now();
   // Retry only this idempotent read. Never reuse a prior grant or retry a write.
-  // The ordinary request keeps its 3s deadline; recovery has at most 1.5s more.
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // 첫 시도 3초, 일시 오류면 최대 두 번 더(전체 8초). 예전에는 한 번(4.5초)만 더 시도해 DB가 잠깐 느릴 때
+  // 첫 질문에서 'AI 이용 동의 기록을 확인하지 못했어요'가 떴다(2026-12-14 지인 사용 보고). 동의를 확인하지 못하면 여전히 막는다.
+  const BUDGET_MS = 8000;
+  for (let attempt = 0; attempt < 3; attempt++) {
     let transient = false;
     let reason = 'database';
     try {
@@ -66,9 +68,9 @@ export async function checkCurrentAdultAiConsent(
         .eq('version', AGE_GATE_VERSION)
         .limit(1)
         .abortSignal(signal)
-        .maybeSingle(), attempt === 0 ? 3000 : Math.max(1, Math.min(1500, 4500 - (Date.now() - started))));
+        .maybeSingle(), attempt === 0 ? 3000 : Math.max(1, Math.min(3000, BUDGET_MS - (Date.now() - started))));
       if (!error) {
-        if (attempt) console.info('[ai-consent-read]', JSON.stringify({ outcome: 'recovered', attempts: 2, durationMs: Date.now() - started }));
+        if (attempt) console.info('[ai-consent-read]', JSON.stringify({ outcome: 'recovered', attempts: attempt + 1, durationMs: Date.now() - started }));
         return { status: data ? 'granted' : 'required' };
       }
       const code = error.code ?? '';
@@ -83,7 +85,8 @@ export async function checkCurrentAdultAiConsent(
     }
     // Log enums and elapsed time only: no account, query, token, question or DB payload.
     console.warn('[ai-consent-read]', JSON.stringify({ outcome: 'unavailable', reason, attempt: attempt + 1, durationMs: Date.now() - started }));
-    if (!transient || attempt === 1 || Date.now() - started >= 4500) break;
+    if (!transient || attempt === 2 || Date.now() - started >= BUDGET_MS) break;
+    await new Promise(resolve => setTimeout(resolve, 300 * (attempt + 1)));
   }
   return { status: 'unavailable' };
 }

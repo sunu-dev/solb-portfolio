@@ -18,19 +18,21 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 it('recovers one timed-out read using a fresh cancellable query and current consent filters', async () => {
   result.mockImplementationOnce(()=>new Promise(()=>{})).mockResolvedValueOnce({ data:{id:'consent'},error:null,status:200 });
   const db=client(), pending=checkCurrentAdultAiConsent(db.value,'test-owner');
-  await vi.advanceTimersByTimeAsync(3000);
+  await vi.advanceTimersByTimeAsync(3300); // 3초 제한 + 다시 묻기 전 0.3초
   expect(await pending).toEqual({status:'granted'});
   expect(db.from).toHaveBeenCalledTimes(2);expect(signals[0].aborted).toBe(true);expect(signals[1]).not.toBe(signals[0]);
   expect(filters.mock.calls.filter(([k])=>k==='version')).toEqual([['version',AGE_GATE_VERSION],['version',AGE_GATE_VERSION]]);
 });
-it('bounds two stalled reads to 4.5 seconds and still refuses AI access', async () => {
+// 2026-12-15: 일시 오류는 최대 세 번(전체 8초)까지 다시 묻는다. 끝내 확인하지 못하면 여전히 막는다.
+it('bounds three stalled reads to 8 seconds and still refuses AI access', async () => {
   result.mockImplementation(()=>new Promise(()=>{}));const db=client(),pending=checkCurrentAdultAiConsent(db.value,'test-owner');
-  await vi.advanceTimersByTimeAsync(4500);expect(await pending).toEqual({status:'unavailable'});
-  expect(db.from).toHaveBeenCalledTimes(2);expect(signals.every(s=>s.aborted)).toBe(true);expect(vi.getTimerCount()).toBe(0);
+  await vi.advanceTimersByTimeAsync(8000);expect(await pending).toEqual({status:'unavailable'});
+  expect(db.from).toHaveBeenCalledTimes(3);expect(signals.every(s=>s.aborted)).toBe(true);expect(vi.getTimerCount()).toBe(0);
 });
 it('rechecks a transient gateway failure but does not turn an absent consent into a grant', async () => {
   result.mockResolvedValueOnce({data:null,error:{code:'',message:'private payload'},status:503}).mockResolvedValueOnce({data:null,error:null,status:200});
-  const db=client();expect(await checkCurrentAdultAiConsent(db.value,'test-owner')).toEqual({status:'required'});
+  const db=client(), pending=checkCurrentAdultAiConsent(db.value,'test-owner');
+  await vi.advanceTimersByTimeAsync(300);expect(await pending).toEqual({status:'required'});
   expect(db.from).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toMatch(/test-owner|private payload/);
 });
