@@ -1,0 +1,36 @@
+# UDP 443은 Lightsail에서 닫혀 있어 HTTP/3 광고를 끈다.
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+# Supabase 클라이언트(supabase-js)가 쓰는 경로를 그대로 맞춘다: /auth/v1/* · /rest/v1/*
+(api) {
+	encode zstd gzip
+	handle_path /auth/v1/* {
+		reverse_proxy auth:9999
+	}
+	handle_path /rest/v1/* {
+		reverse_proxy rest:3000
+	}
+	handle /health {
+		respond "ok" 200
+	}
+	respond 404
+}
+
+# 공개 주소 — 인증서는 Caddy가 Let's Encrypt로 자동 발급·갱신
+db.joobi.kr {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	import api
+}
+
+# 서버 안 점검용(127.0.0.1:8000에만 묶임)
+:8000 {
+	import api
+}
