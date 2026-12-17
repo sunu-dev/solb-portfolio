@@ -8,8 +8,21 @@
 # Supabase 클라이언트(supabase-js)가 쓰는 경로를 그대로 맞춘다: /auth/v1/* · /rest/v1/*
 (api) {
 	encode zstd gzip
+	# GoTrue는 supabase-js가 보내는 apikey·x-client-info 헤더의 사전 확인(CORS)을 거절한다.
+	# (Supabase 클라우드에서는 앞단 Kong이 대신 처리했다.) 입구에서 직접 답한다.
 	handle_path /auth/v1/* {
-		reverse_proxy auth:9999
+		@preflight method OPTIONS
+		handle @preflight {
+			header Access-Control-Allow-Origin "*"
+			header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+			header Access-Control-Allow-Headers "{http.request.header.Access-Control-Request-Headers}"
+			header Access-Control-Max-Age "86400"
+			respond 204
+		}
+		header Access-Control-Allow-Origin "*"
+		reverse_proxy auth:9999 {
+			header_down -Access-Control-Allow-Origin
+		}
 	}
 	handle_path /rest/v1/* {
 		reverse_proxy rest:3000
@@ -22,6 +35,10 @@
 
 # 공개 주소 — 인증서는 Caddy가 Let's Encrypt로 자동 발급·갱신
 db.joobi.kr {
+	log {
+		output stdout
+		format json
+	}
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
