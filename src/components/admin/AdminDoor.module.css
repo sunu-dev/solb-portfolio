@@ -1,0 +1,40 @@
+/* 관리자 입구 "운영실 문"(B안, 2026-12-17). 휴대폰: 위쪽 짙은 띠 + 본문 / 900px 이상: 왼쪽 짙은 판 + 오른쪽 본문 */
+.door { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; background: var(--surface); color: var(--text-primary); font-family: var(--font-ui); }
+
+.panel { display: grid; gap: 14px; align-content: start; padding-block: 22px 18px; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); background: var(--surface-feature); color: #F2F4F6; }
+.brand { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; font-weight: 700; line-height: 1.3; }
+.mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: rgba(255, 107, 122, 0.16); color: #FF6B7A; flex: none; }
+.markIcon { width: 20px; height: 20px; }
+.rooms { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rooms li { padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); font-size: 13px; line-height: 1.5; }
+.rooms b { font-weight: 600; }
+.rooms span { display: none; }
+
+.body { display: grid; align-content: start; padding-block: 28px 40px; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
+.inner { width: min(100%, 400px); display: grid; gap: 14px; justify-items: start; }
+.inner > p { margin: 0; font-size: 15px; line-height: 1.65; color: var(--text-secondary); }
+.inner :global(button), .inner .homeLink { min-height: 44px; }
+.actions { width: 100%; display: grid; gap: 8px; margin-top: 4px; }
+.actions > button { width: 100%; }
+
+.trust { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--text-secondary); }
+.trust svg { width: 14px; height: 14px; flex: none; }
+.homeLink { display: inline-flex; align-items: center; font-size: 14px; color: var(--text-secondary); text-decoration: none; }
+.homeLink:hover { text-decoration: underline; }
+.homeLink:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; border-radius: 6px; }
+
+.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--border-light); border-top-color: var(--text-primary); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+@media (min-width: 900px) {
+  .door { grid-template-rows: none; grid-template-columns: minmax(340px, 42%) 1fr; }
+  .panel { align-content: center; gap: 26px; padding: 48px 44px; }
+  .brand { font-size: 24px; gap: 12px; }
+  .mark { width: 40px; height: 40px; border-radius: 11px; }
+  .markIcon { width: 26px; height: 26px; }
+  .rooms { display: grid; gap: 12px; }
+  .rooms li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 0; background: none; border-radius: 0; font-size: 15px; }
+  .rooms span { display: inline; color: rgba(242, 244, 246, 0.72); }
+  .body { align-content: center; padding: 48px 56px; }
+}

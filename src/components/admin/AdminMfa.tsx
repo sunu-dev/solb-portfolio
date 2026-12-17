@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import Link from 'next/link';
+import AdminDoor, { AdminDoorHomeLink } from '@/components/admin/AdminDoor';
 import { adminMfaSetup, adminMfaError } from '@/lib/adminMfaSetup';
 import { supabase } from '@/lib/supabase';
 import ui from '@/components/ui/AppUI.module.css';
@@ -95,11 +95,9 @@ export default function AdminMfa({ onVerified }: { onVerified: () => Promise<voi
     finally { setBusy(false); }
   }
 
-  return <main className={styles.shell}>
-    <section className={styles.card} aria-labelledby="admin-mfa-title">
-      <p className={styles.eyebrow}>주비 관리자 보안</p>
-      <h1 id="admin-mfa-title">2단계 인증</h1>
-      <p>관리자 기능을 사용하려면 인증 앱으로 한 번 더 확인해 주세요.</p>
+  return <AdminDoor title="2단계 인증" live={false}>
+    <div className={styles.content}>
+      <p>관리자 기능을 쓰려면 인증 앱에 보이는 6자리 숫자로 한 번 더 확인해 주세요.</p>
       {loading ? <p role="status">인증 앱 정보를 확인하고 있어요.</p> : <>
         {!factorId && profileLoaded && !emailReady && <>
           <h2>이메일을 먼저 연결해 주세요</h2>
@@ -133,8 +131,8 @@ export default function AdminMfa({ onVerified }: { onVerified: () => Promise<voi
         </form>}
       </>}
       {error && <div><p id="admin-mfa-error" role="alert">{error}</p>{!factorId && <button className={ui.button} disabled={busy} onClick={() => { setLoading(true); setAttempt(v => v + 1); }}>다시 확인</button>}</div>}
-      <p className={styles.help}>인증 앱을 잃어버렸다면 프로젝트 소유자가 Supabase에서 본인 확인 후 인증 수단을 복구해야 해요. 이 화면에서는 인증을 건너뛸 수 없어요.</p>
-      <Link href="/">홈으로 돌아가기</Link>
-    </section>
-  </main>;
+      <p className={styles.help}>인증 앱을 잃어버렸다면 서비스 소유자가 본인 확인 후 인증 수단을 복구해야 해요. 이 화면에서는 인증을 건너뛸 수 없어요.</p>
+      <AdminDoorHomeLink />
+    </div>
+  </AdminDoor>;
 }

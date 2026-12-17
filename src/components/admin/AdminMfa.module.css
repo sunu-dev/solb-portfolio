@@ -1,11 +1,13 @@
-.shell { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--bg); color: var(--text-primary); }
-.card { width: min(100%, 440px); padding: 28px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
-.card h1 { margin: 8px 0 20px; font-size: 28px; }
-.card p { line-height: 1.7; }
-.eyebrow, .help { color: var(--text-secondary); font-size: 13px; }
-.form { display: grid; gap: 12px; margin: 24px 0; }
-.form input[inputmode="numeric"] { min-width: 0; width: 100%; font-size: 24px; letter-spacing: .2em; }
+/* 2단계 인증 본문 — 바깥 틀은 AdminDoor("운영실 문", 2026-12-17) */
+.content { width: 100%; display: grid; gap: 12px; }
+.content p { margin: 0; line-height: 1.7; color: var(--text-secondary); font-size: 15px; }
+.content h2 { margin: 8px 0 0; font-size: 17px; }
+.help { color: var(--text-secondary); font-size: 13px; }
+.content p.help { font-size: 13px; }
+.form { display: grid; gap: 12px; margin: 8px 0; }
+.form label { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.form input[inputmode="numeric"] { min-width: 0; width: 100%; font-size: 24px; letter-spacing: .2em; font-variant-numeric: tabular-nums; }
 .form select { display: block; width: 100%; }
-.qr { display: block; max-width: 100%; height: auto; margin: 20px auto; background: white; }
+.form button { width: 100%; }
+.qr { display: block; max-width: 100%; height: auto; margin: 12px auto; background: white; border-radius: 8px; }
 .secret { display: block; overflow-wrap: anywhere; margin: 12px 0; }
-.card a { display: inline-block; margin-top: 12px; color: var(--text-secondary); }

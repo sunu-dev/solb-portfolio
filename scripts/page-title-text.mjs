@@ -27,6 +27,11 @@ export const TITLE_MARKERS = [
     dynamic: /^(selected|category)\?\.title$/, data: [{ file: 'src/components/analysis/AnalysisSection.tsx', pattern: /\btitle: '([^']+)'/g }] },
   { file: 'src/components/common/SettingsPanel.tsx', marker: '<h2 className={styles.title}>' },
   { file: 'src/components/auth/InviteGate.tsx', marker: '<h1 id="invite-title">' },
+  { file: 'src/components/admin/AdminDoor.tsx', marker: '<h1 id="admin-door-title" className={ui.pageTitle}>',
+    dynamic: /^title$/, data: [
+      { file: 'src/app/admin/layout.tsx', pattern: /<AdminDoor title="([^"]+)"/g },
+      { file: 'src/components/admin/AdminMfa.tsx', pattern: /<AdminDoor title="([^"]+)"/g },
+    ] },
 ];
 
 const literal = /'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"/g;
