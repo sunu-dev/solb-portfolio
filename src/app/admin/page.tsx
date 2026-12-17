@@ -3,15 +3,14 @@
 import appUI from '../../components/ui/AppUI.module.css';
 
 import UsagePanel from '@/components/admin/UsagePanel';
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { useIsAdmin } from '@/hooks/useIsAdmin';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   BarChart3,
   ChartNoAxesCombined,
   CheckCircle2,
   ChevronDown,
+  Gauge,
   Circle,
   Hourglass,
   MessageSquareText,
@@ -32,7 +31,6 @@ import ProReadinessPanel from '@/components/admin/ProReadinessPanel';
 import WaitlistPanel from '@/components/admin/WaitlistPanel';
 import ReportsPanel from '@/components/admin/ReportsPanel';
 import { isCodeExpired, isCodeUsable } from '@/lib/adminCodes';
-import JoobiLockup from '@/components/brand/JoobiLockup';
 import styles from './page.module.css';
 
 
@@ -50,10 +48,6 @@ interface Stats {
   aiBudget: AiBudgetView;
   userAiUsage: UserAiUsage[];
   limits: { guest: number; user: number; total: number };
-}
-
-function getTodayKST() {
-  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().split('T')[0];
 }
 
 // ── UI 헬퍼 ──────────────────────────────────────────────────────────────────
@@ -89,158 +83,226 @@ function QuotaBar({ label, used, total, color, unit }: { label: string; used: nu
 }
 
 // ── 메인 컴포넌트 ────────────────────────────────────────────────────────────
+// 2026-12-17 개편(사용자 선택 A안): 관리자 확인은 layout.tsx가 한 번만 한다(예전에는 이 화면이 /api/me/admin을 한 번 더 불렀다).
+// 제목·메뉴·상태 줄은 바로 그리고, 각 화면은 자기 자료를 따로 불러온다. 예전에는 통계(overview)가 끝나야 메뉴까지 보였고,
+// 통계 하나만 실패해도 화면 전체가 '통계를 불러올 수 없어요'였다.
 
-type AdminTab = 'quality' | 'usage' | 'stats' | 'growth' | 'api' | 'audit' | 'listings' | 'codes' | 'waitlist' | 'reports' | 'config' | 'pro';
+type AdminTab = 'today' | 'quality' | 'usage' | 'stats' | 'growth' | 'api' | 'audit' | 'listings' | 'codes' | 'waitlist' | 'reports' | 'config' | 'pro';
 
-const ADMIN_TABS = [
-  { id: 'stats', label: '통계', Icon: BarChart3 },
-  { id: 'usage', label: '이용 현황', Icon: Activity },
-  { id: 'growth', label: '성장', Icon: ChartNoAxesCombined },
-  { id: 'api', label: 'API 관측', Icon: Activity },
-  { id: 'quality', label: '답변 개선', Icon: SearchCheck },
-  { id: 'audit', label: 'AI 감사', Icon: SearchCheck },
-  { id: 'listings', label: '신규 상장', Icon: LibraryBig },
-  { id: 'codes', label: '코드 관리', Icon: Ticket },
-  { id: 'waitlist', label: '가입 대기', Icon: Hourglass },
-  { id: 'reports', label: '의견·신고', Icon: MessageSquareText },
-  { id: 'config', label: '서비스 설정', Icon: Settings },
-  { id: 'pro', label: 'PRO 준비', Icon: WalletCards },
-] satisfies { id: AdminTab; label: string; Icon: typeof BarChart3 }[];
+const ADMIN_GROUPS = [
+  { id: 'today', label: '오늘', tabs: [
+    { id: 'today', label: '한눈에 보기', Icon: Gauge },
+    { id: 'stats', label: '누적 통계', Icon: BarChart3 },
+  ] },
+  { id: 'people', label: '이용자', tabs: [
+    { id: 'usage', label: '이용 현황', Icon: Activity },
+    { id: 'growth', label: '성장', Icon: ChartNoAxesCombined },
+    { id: 'reports', label: '의견·신고', Icon: MessageSquareText },
+    { id: 'waitlist', label: '가입 대기', Icon: Hourglass },
+    { id: 'codes', label: '초대 코드', Icon: Ticket },
+  ] },
+  { id: 'ai', label: 'AI', tabs: [
+    { id: 'quality', label: '답변 개선', Icon: SearchCheck },
+    { id: 'audit', label: 'AI 감사', Icon: SearchCheck },
+    { id: 'api', label: 'API 관측', Icon: Activity },
+  ] },
+  { id: 'ops', label: '운영', tabs: [
+    { id: 'listings', label: '신규 상장', Icon: LibraryBig },
+    { id: 'config', label: '서비스 설정', Icon: Settings },
+    { id: 'pro', label: 'PRO 준비', Icon: WalletCards },
+  ] },
+] satisfies { id: string; label: string; tabs: { id: AdminTab; label: string; Icon: typeof BarChart3 }[] }[];
+
+interface TodaySummary {
+  day: string; at: string; failed: string[];
+  signups: { today: number; yesterday: number; total: number } | null;
+  visitors: { today: number; members: number } | null;
+  ai: { today: number; guests: number; topSymbols: { symbol: string; count: number }[] } | null;
+  service: { mode: string | null; dbLatencyMs: number } | null;
+  todo: { reports: number; quality: number; waitlist: number; listings: number } | null;
+  budget: AiBudgetView | null;
+}
+
+async function adminFetch(path: string) {
+  const token = (await supabase.auth.getSession()).data.session?.access_token;
+  if (!token) throw new Error('missing_session');
+  const response = await fetch(path, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error(`status_${response.status}`);
+  return response.json();
+}
+
+const SERVICE_MODE_LABEL: Record<string, string> = { open: '가입 열림', beta: '초대 코드 필요', waitlist: '대기 명단', maintenance: '점검 중' };
+
+function StatusPills({ today, state }: { today: TodaySummary | null; state: 'loading' | 'ready' | 'error' }) {
+  if (state === 'loading' && !today) return <div className={styles.status}><span className={styles.pill} data-tone="muted">상태 확인 중</span></div>;
+  if (!today) return <div className={styles.status}><span className={styles.pill} data-tone="bad">상태를 확인하지 못했어요</span></div>;
+  const mode = today.service?.mode;
+  const latency = today.service?.dbLatencyMs;
+  const budget = today.budget;
+  const pct = budget?.enabled && budget.stopAtUsd > 0 ? Math.round(budget.spentUsd / budget.stopAtUsd * 100) : null;
+  return <div className={styles.status} aria-label="서비스 상태">
+    {mode ? <span className={styles.pill} data-tone={mode === 'open' ? 'good' : mode === 'maintenance' ? 'bad' : 'warn'}>{SERVICE_MODE_LABEL[mode] ?? mode}</span>
+      : <span className={styles.pill} data-tone="bad">가입 상태 확인 실패</span>}
+    {!budget ? <span className={styles.pill} data-tone="bad">AI 비용 확인 실패</span>
+      : budget.reason === 'ledger_unavailable' ? <span className={styles.pill} data-tone="bad">AI 멈춤 · 비용 장부 확인 실패</span>
+      : !budget.allowed ? <span className={styles.pill} data-tone="bad">AI 멈춤 · 월 한도</span>
+      : <span className={styles.pill} data-tone={pct !== null && pct >= 90 ? 'warn' : 'good'}>AI 정상{pct !== null ? ` · ${pct}%` : ''}</span>}
+    {typeof latency === 'number'
+      ? <span className={styles.pill} data-tone={latency >= 1500 ? 'bad' : latency >= 600 ? 'warn' : 'good'}>DB {latency >= 1500 ? '느림' : latency >= 600 ? '조금 느림' : '정상'} · {(latency / 1000).toFixed(1)}초</span>
+      : <span className={styles.pill} data-tone="bad">DB 응답 없음</span>}
+  </div>;
+}
 
 export default function AdminPage() {
-  const { user, loading, signInWithKakao, signOut } = useAuth();
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [error, setError] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
-  const [activeTab, setActiveTab] = useState<AdminTab>('stats');
-
-  // 관리자 판정은 서버(`/api/me/admin`)가 한다 — 허용목록을 번들에 싣지 않는다.
-  const { isAdmin, loading: adminLoading } = useIsAdmin();
+  const { user, signOut } = useAuth();
+  const [activeTab, setActiveTab] = useState<AdminTab>('today');
+  const [today, setToday] = useState<TodaySummary | null>(null);
+  const [todayState, setTodayState] = useState<'loading' | 'ready' | 'error'>('loading');
   const accountName = user?.user_metadata?.full_name || user?.user_metadata?.name || '관리자';
-  const accountIdentity = user?.email || (user ? `카카오 계정 · ${user.id.slice(0, 8)}` : '');
+  const activeGroup = ADMIN_GROUPS.find(group => group.tabs.some(tab => tab.id === activeTab)) ?? ADMIN_GROUPS[0];
 
+  const loadToday = useCallback(async () => {
+    setTodayState('loading');
+    try { setToday(await adminFetch('/api/admin/today') as TodaySummary); setTodayState('ready'); }
+    catch { setTodayState('error'); }
+  }, []);
   useEffect(() => {
-    if (loading || adminLoading) return;
-    if (!user || !isAdmin) return;
-    const timer = window.setTimeout(() => {
-      setError('');
-      void fetchStats();
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [user, loading, isAdmin, adminLoading]);
-
-  async function fetchStats() {
-    setRefreshing(true);
-    try {
-      const token = (await supabase.auth.getSession()).data.session?.access_token;
-      if (!token) throw new Error('Missing session');
-      const response = await fetch('/api/admin/overview', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-      if (!response.ok) throw new Error('Overview unavailable');
-      setStats(await response.json());
-    } catch (e) {
-      setError('통계를 불러올 수 없어요.');
-      console.error(e);
-    } finally {
-      setRefreshing(false);
-    }
-  }
-
-  if (loading) return <div style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>로딩 중...</div>;
-  if (!user && !loading) return (
-    <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24, background: 'var(--bg-subtle)' }}>
-      <div style={{ width: 'min(400px, 100%)', padding: '34px 28px', textAlign: 'center', background: 'var(--surface)', border: '1px solid var(--border-light, #E5E8EB)', borderRadius: 20, boxShadow: '0 12px 36px rgba(0,0,0,0.06)' }}>
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 26 }}>
-          <JoobiLockup variant="modal" />
-        </div>
-        <h1 className={appUI.pageTitle} style={{ margin: 0, color: 'var(--text-primary)' }}>관리자 로그인</h1>
-        <p style={{ margin: '10px 0 24px', fontSize: 13, lineHeight: 1.6, color: 'var(--text-secondary)' }}>
-          관리자 계정으로 로그인하면 원래 보던 관리자 화면으로 돌아와요.
-        </p>
-        <button className={appUI.providerButton}
-          type="button"
-          onClick={() => void signInWithKakao('/admin')}
-          style={{ width: '100%' }}
-        >
-          카카오로 관리자 로그인
-        </button>
-        <Link href="/" style={{ display: 'inline-block', marginTop: 18, padding: 8, fontSize: 12, color: 'var(--text-secondary)', textDecoration: 'none' }}>
-          주비 홈으로 돌아가기
-        </Link>
-      </div>
-    </div>
-  );
-  if (!adminLoading && !isAdmin) return (
-    <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center', background: 'var(--bg-subtle)' }}>
-      <div>
-        <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>관리자 권한이 없어요.</div>
-        <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 4 }}>현재 로그인: {accountName}</div>
-        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 16 }}>{accountIdentity}</div>
-        <button className={appUI.secondaryButton} type="button" onClick={() => void signOut()}
-          style={{ marginRight: 8 }}>
-          다른 계정으로 로그인
-        </button>
-        <Link href="/" style={{ fontSize: 13, color: '#3182F6', textDecoration: 'none' }}>주비 홈으로 돌아가기</Link>
-      </div>
-    </div>
-  );
-  if (error) return <div style={{ padding: 48, textAlign: 'center', color: '#EF4452' }}>{error}</div>;
-  if (!stats) return <div style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>통계를 불러오는 중...</div>;
-
-  const budget = stats.aiBudget;
-  const quotaWarnPct = budget.enabled && budget.stopAtUsd > 0 ? Math.round((budget.spentUsd / budget.stopAtUsd) * 100) : 0;
+    const first = window.setTimeout(() => void loadToday(), 0);
+    // 열어 둔 채로 보면 1분마다 다시 읽는다. 화면이 뒤에 있으면 쉬어서 DB를 깨우지 않는다.
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadToday(); }, 60_000);
+    return () => { window.clearTimeout(first); window.clearInterval(timer); };
+  }, [loadToday]);
 
   return (
-    <div style={{ maxWidth: 1000, margin: '0 auto', padding: '40px 24px', fontFamily: 'var(--font-ui)' }}>
-
-      {/* 헤더 */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16, marginBottom: 24 }}>
-        <div>
-          <h1 className={appUI.pageTitle} style={{ color: 'var(--text-primary)', marginBottom: 4 }}>주비 관리자</h1>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{getTodayKST()} 기준 · KST</p>
+    <div className={styles.shell}>
+      <header className={styles.header}>
+        <div className={styles.headerTitle}>
+          <h1 className={appUI.pageTitle} style={{ color: 'var(--text-primary)', margin: 0 }}>주비 관리자</h1>
+          <StatusPills today={today} state={todayState} />
         </div>
         <div className={styles.accountActions}>
-          <div className={styles.accountIdentity}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>{accountName}</div>
-            <div style={{ marginTop: 2, fontSize: 11, color: 'var(--text-secondary)' }}>{accountIdentity}</div>
-          </div>
-          <button className={appUI.secondaryButton} type="button" onClick={() => void signOut()}
-            >
-            로그아웃
-          </button>
-          <button className={appUI.primaryButton}
-            onClick={fetchStats}
-            disabled={refreshing}
-
-          >
-            {refreshing ? '로딩 중...' : '새로고침'}
-          </button>
+          <span className={styles.accountIdentity}>{accountName}</span>
+          <button className={appUI.secondaryButton} type="button" onClick={() => void signOut()}>로그아웃</button>
         </div>
+      </header>
+
+      <div className={styles.body}>
+        <nav className={styles.side} aria-label="관리자 메뉴">
+          {ADMIN_GROUPS.map(group => <div key={group.id} className={styles.sideGroup}>
+            <p className={styles.sideLabel}>{group.label}</p>
+            {group.tabs.map(({ id, label, Icon }) => <button key={id} type="button" className={styles.sideItem} aria-current={activeTab === id ? 'page' : undefined} onClick={() => setActiveTab(id)}>
+              <Icon size={15} strokeWidth={1.8} aria-hidden="true" /><span>{label}</span>{badgeFor(id, today) > 0 && <span className={styles.count}>{badgeFor(id, today)}</span>}
+            </button>)}
+          </div>)}
+        </nav>
+
+        <div className={styles.mobileNav}>
+          <div className={styles.groups} role="group" aria-label="관리자 메뉴 묶음">
+            {ADMIN_GROUPS.map(group => <button key={group.id} type="button" aria-pressed={activeGroup.id === group.id} onClick={() => setActiveTab(group.tabs[0].id)}>{group.label}</button>)}
+          </div>
+          <div className={styles.subTabs} role="group" aria-label={`${activeGroup.label} 메뉴`}>
+            {activeGroup.tabs.map(({ id, label }) => <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => setActiveTab(id)}>
+              {label}{badgeFor(id, today) > 0 && <span className={styles.count}>{badgeFor(id, today)}</span>}
+            </button>)}
+          </div>
+        </div>
+
+        <main className={styles.main}>
+          {activeTab === 'today' && <TodayPanel today={today} state={todayState} onRefresh={() => void loadToday()} onGo={setActiveTab} />}
+          {activeTab === 'stats' && <StatsPanel />}
+          {activeTab === 'usage' && <UsagePanel />}
+          {activeTab === 'growth' && <GrowthPanel />}
+          {activeTab === 'api' && <ApiStatsPanel />}
+          {activeTab === 'quality' && <AssistantQualityPanel />}
+          {activeTab === 'audit' && <AiAuditPanel />}
+          {activeTab === 'listings' && <ListingsPanel />}
+          {activeTab === 'codes' && <CodesPanel />}
+          {activeTab === 'waitlist' && <WaitlistPanel />}
+          {activeTab === 'reports' && <ReportsPanel />}
+          {activeTab === 'config' && <ConfigPanel />}
+          {activeTab === 'pro' && <ProReadinessPanel />}
+        </main>
       </div>
+    </div>
+  );
+}
 
-      {/* 탭 */}
-      <nav className={styles.tabs} aria-label="관리자 메뉴">
-        {ADMIN_TABS.map(({ id, label, Icon }) => (
-          <button key={id} type="button" className={styles.tab} aria-pressed={activeTab === id}
-            onClick={() => setActiveTab(id)}>
-            <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
-            {label}
-          </button>
-        ))}
-      </nav>
+function badgeFor(tab: AdminTab, today: TodaySummary | null): number {
+  const todo = today?.todo;
+  if (!todo) return 0;
+  return tab === 'reports' ? todo.reports : tab === 'quality' ? todo.quality : tab === 'waitlist' ? todo.waitlist : tab === 'listings' ? todo.listings : 0;
+}
 
-      {activeTab === 'usage' && <UsagePanel />}
-      {activeTab === 'growth' && <GrowthPanel />}
-      {activeTab === 'api' && <ApiStatsPanel />}
-      {activeTab === 'quality' && <AssistantQualityPanel />}
-      {activeTab === 'audit' && <AiAuditPanel />}
-      {activeTab === 'listings' && <ListingsPanel />}
-      {activeTab === 'codes' && <CodesPanel />}
-      {activeTab === 'waitlist' && <WaitlistPanel />}
-      {activeTab === 'reports' && <ReportsPanel />}
-      {activeTab === 'config' && <ConfigPanel />}
-      {activeTab === 'pro' && <ProReadinessPanel />}
+function Tile({ label, value, note, children }: { label: string; value: string; note?: string; children?: React.ReactNode }) {
+  return <div className={styles.tile}><span className={styles.tileLabel}>{label}</span><b className={styles.tileValue}>{value}</b>{children}{note && <span className={styles.tileNote}>{note}</span>}</div>;
+}
 
-      {activeTab === 'stats' && <>
+function TodayPanel({ today, state, onRefresh, onGo }: { today: TodaySummary | null; state: 'loading' | 'ready' | 'error'; onRefresh: () => void; onGo: (tab: AdminTab) => void }) {
+  const at = today ? new Date(today.at).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' }) : null;
+  const missing = (value: unknown) => value === null || value === undefined;
+  const budget = today?.budget;
+  const pct = budget?.enabled && budget.stopAtUsd > 0 ? Math.min(100, Math.round(budget.spentUsd / budget.stopAtUsd * 100)) : 0;
+  const todoRows: { tab: AdminTab; label: string; value: number | undefined }[] = [
+    { tab: 'reports', label: '새 의견·신고', value: today?.todo?.reports },
+    { tab: 'waitlist', label: '가입 대기', value: today?.todo?.waitlist },
+    { tab: 'listings', label: '신규 상장 후보 검수', value: today?.todo?.listings },
+    { tab: 'quality', label: '답변 개선 요청', value: today?.todo?.quality },
+  ];
+  return <section aria-labelledby="admin-today-title" className={styles.panel}>
+    <div className={styles.panelHead}>
+      <div><h2 id="admin-today-title" className={styles.panelTitle}>오늘 한눈에</h2>
+        <p className={styles.panelNote}>{at ? `${at} 기준 · 1분마다 새로 읽어요` : state === 'error' ? '불러오지 못했어요' : '불러오는 중'}</p></div>
+      <button className={appUI.secondaryButton} type="button" onClick={onRefresh} disabled={state === 'loading'}>{state === 'loading' ? '읽는 중' : '새로고침'}</button>
+    </div>
+    {state === 'error' && !today && <p className={styles.inlineError} role="alert">오늘 상황을 불러오지 못했어요. DB가 느리거나 멈췄을 수 있어요. 새로고침을 눌러 다시 시도해 주세요.</p>}
+    {today && today.failed.length > 0 && <p className={styles.inlineWarn} role="status">일부 항목을 읽지 못했어요({today.failed.length}개). 나머지는 그대로 보여요.</p>}
+    <div className={styles.tiles}>
+      <Tile label="새 가입" value={!today ? '…' : missing(today.signups) ? '—' : `${today.signups!.today}명`} note={today?.signups ? `어제 ${today.signups.yesterday}명 · 전체 ${today.signups.total}명` : undefined} />
+      <Tile label="방문자" value={!today ? '…' : missing(today.visitors) ? '—' : `${today.visitors!.today}명`} note={today?.visitors ? `로그인 ${today.visitors.members}명 · 유입 경로는 Vercel Analytics` : undefined} />
+      <Tile label="AI 질문" value={!today ? '…' : missing(today.ai) ? '—' : `${today.ai!.today}건`} note={today?.ai ? `비로그인 ${today.ai.guests}건` : undefined} />
+      <Tile label="AI 비용 (이번 달)" value={!today ? '…' : !budget ? '—' : !budget.enabled ? '한도 없음' : `$${budget.spentUsd.toFixed(2)}`}
+        note={budget?.enabled ? `멈춤 기준 $${budget.stopAtUsd.toFixed(2)}${!budget.allowed ? ' · 지금 멈춤' : ''}` : undefined}>
+        {budget?.enabled && <span className={styles.bar} aria-hidden="true"><i style={{ width: `${pct}%` }} data-tone={pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : 'good'} /></span>}
+      </Tile>
+    </div>
+    <div className={styles.twoCols}>
+      <div className={styles.card}>
+        <h3 className={styles.cardTitle}>확인할 일</h3>
+        {!today?.todo ? <p className={styles.panelNote}>{today ? '확인할 일을 읽지 못했어요.' : '불러오는 중'}</p>
+          : <ul className={styles.todo}>{todoRows.map(row => <li key={row.tab}>
+            <button type="button" onClick={() => onGo(row.tab)}><span>{row.label}</span>{row.value ? <span className={styles.count}>{row.value}</span> : <span className={styles.zero}>0</span>}</button>
+          </li>)}</ul>}
+      </div>
+      <div className={styles.card}>
+        <h3 className={styles.cardTitle}>많이 물어본 종목 (오늘)</h3>
+        {!today?.ai ? <p className={styles.panelNote}>{today ? '읽지 못했어요.' : '불러오는 중'}</p>
+          : today.ai.topSymbols.length === 0 ? <p className={styles.panelNote}>아직 없어요.</p>
+          : <ol className={styles.rank}>{today.ai.topSymbols.map(item => <li key={item.symbol}><span>{item.symbol}</span><b>{item.count}건</b></li>)}</ol>}
+      </div>
+    </div>
+  </section>;
+}
+
+function StatsPanel() {
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const load = useCallback(async () => {
+    setState('loading');
+    try { setStats(await adminFetch('/api/admin/overview') as Stats); setState('ready'); }
+    catch { setState('error'); }
+  }, []);
+  useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(timer); }, [load]);
+  if (!stats) return <section className={styles.panel}>
+    {state === 'error' ? <p className={styles.inlineError} role="alert">누적 통계를 불러오지 못했어요. <button className={appUI.secondaryButton} type="button" onClick={() => void load()}>다시 불러오기</button></p>
+      : <p className={styles.panelNote}>누적 통계를 불러오는 중</p>}
+  </section>;
+  const budget = stats.aiBudget;
+  const quotaWarnPct = budget.enabled && budget.stopAtUsd > 0 ? Math.round((budget.spentUsd / budget.stopAtUsd) * 100) : 0;
+  return <section className={styles.panel}>
+    <div className={styles.panelHead}>
+      <h2 className={styles.panelTitle}>누적 통계</h2>
+      <button className={appUI.secondaryButton} type="button" onClick={() => void load()} disabled={state === 'loading'}>{state === 'loading' ? '읽는 중' : '새로고침'}</button>
+    </div>
       {/* 쿼터 경고 배너 */}
       {quotaWarnPct >= 70 && (
         <div style={{
@@ -358,9 +420,7 @@ export default function AdminPage() {
         )}
       </div>
 
-      </>}  {/* activeTab === 'stats' */}
-    </div>
-  );
+  </section>;
 }
 
 // ── 코드 관리 패널 ────────────────────────────────────────────────────────────
