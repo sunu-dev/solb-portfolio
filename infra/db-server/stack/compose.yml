@@ -90,6 +90,9 @@ services:
       GOTRUE_EXTERNAL_KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
       GOTRUE_EXTERNAL_KAKAO_SECRET: ${KAKAO_SECRET:-}
       GOTRUE_EXTERNAL_KAKAO_REDIRECT_URI: ${API_EXTERNAL_URL}/callback
+      # 카카오는 이메일 동의를 안 하면 이메일을 주지 않는다. 옛 Supabase 설정(external_kakao_email_optional=true)과 같게 둔다.
+      # 이게 없으면 GoTrue가 "Error getting user email from external provider"로 가입·로그인을 거절한다.
+      GOTRUE_EXTERNAL_KAKAO_EMAIL_OPTIONAL: "true"
 
   rest:
     image: postgrest/postgrest:v14.18
