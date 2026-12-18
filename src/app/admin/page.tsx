@@ -148,7 +148,7 @@ function StatusPills({ today, state }: { today: TodaySummary | null; state: 'loa
       : !budget.allowed ? <span className={styles.pill} data-tone="bad">AI 멈춤 · 월 한도</span>
       : <span className={styles.pill} data-tone={pct !== null && pct >= 90 ? 'warn' : 'good'}>AI 정상{pct !== null ? ` · ${pct}%` : ''}</span>}
     {typeof latency === 'number'
-      ? <span className={styles.pill} data-tone={latency >= 1500 ? 'bad' : latency >= 600 ? 'warn' : 'good'}>DB {latency >= 1500 ? '느림' : latency >= 600 ? '조금 느림' : '정상'} · {(latency / 1000).toFixed(1)}초</span>
+      ? <span className={styles.pill} data-tone={latency >= 1500 ? 'bad' : latency >= 600 ? 'warn' : 'good'}>DB {latency >= 1500 ? '느림' : latency >= 600 ? '조금 느림' : '정상'} · {latency < 1000 ? `${Math.round(latency)}ms` : `${(latency / 1000).toFixed(1)}초`}</span>
       : <span className={styles.pill} data-tone="bad">DB 응답 없음</span>}
   </div>;
 }

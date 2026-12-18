@@ -17,6 +17,8 @@
 .accountIdentity { font-size: 13px; font-weight: 650; color: var(--text-secondary); overflow-wrap: anywhere; }
 
 .body { display: grid; gap: 20px; }
+/* 휴대폰 기본값 — 아래 900px 이상 규칙보다 먼저 와야 넓은 화면의 display:none이 이긴다(2026-12-18 순서 뒤바뀜으로 PC 본문이 좁은 칸으로 밀림). */
+.mobileNav { display: grid; gap: 10px; }
 .side { display: none; }
 .main { min-width: 0; }
 @media (min-width: 900px) {
@@ -32,7 +34,6 @@
 .sideItem[aria-current='page'] { background: var(--bg-subtle); color: var(--text-primary); font-weight: 700; }
 .sideItem:focus-visible, .groups button:focus-visible, .subTabs button:focus-visible, .todo button:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 
-.mobileNav { display: grid; gap: 10px; }
 .groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg-subtle); }
 .groups button { min-height: 44px; border: 0; border-radius: 9px; background: none; color: var(--text-secondary); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
 .groups button[aria-pressed='true'] { background: var(--surface); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
