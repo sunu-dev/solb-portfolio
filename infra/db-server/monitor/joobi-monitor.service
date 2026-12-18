@@ -1,0 +1,7 @@
+[Unit]
+Description=주비 DB 서버 감시
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/joobi/monitor/joobi-monitor.sh
