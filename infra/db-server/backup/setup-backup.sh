@@ -13,8 +13,10 @@ mkdir -p "$DIR"; chmod 700 "$DIR"
 if [ ! -f "$AGE_KEY" ]; then age-keygen -o "$AGE_KEY" 2>/dev/null; chmod 600 "$AGE_KEY"; echo "1/3 백업 푸는 열쇠를 만들었어요: $AGE_KEY"; else echo "1/3 기존 열쇠를 써요: $AGE_KEY"; fi
 pub=$(age-keygen -y "$AGE_KEY")
 
-echo "2/3 브라우저가 열리면 백업을 둘 구글 계정으로 로그인하고 허용을 눌러 주세요."
-out=$(rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ==" 2>/dev/null)
+echo "2/3 맥의 기본 브라우저에 구글 로그인 창이 열려요. 백업을 둘 구글 계정으로 로그인하고 허용을 눌러 주세요."
+echo "    창이 안 열리면 아래에 나오는 http://127.0.0.1:53682/auth?state=... 주소를 브라우저에 붙여 넣어 주세요."
+# 안내(접속 주소)는 화면(stderr)으로, 연결 정보(stdout)만 변수로 받는다.
+out=$(rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ==")
 token=$(printf '%s\n' "$out" | sed -n '/--->/,/<---End paste/p' | sed '1d;$d' | tr -d '\n')
 unset out
 [ -n "$token" ] || { echo "구글 연결 정보를 받지 못해 멈춥니다."; exit 1; }
