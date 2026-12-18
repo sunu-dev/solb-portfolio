@@ -45,9 +45,10 @@ function EarningsFeed({ symbol }: { symbol: string }) {
   return <section className={styles.section} aria-labelledby={headingId} data-earnings={display.kind}>
     <h3 id={headingId} className={styles.title}>{copy.headline}</h3>
     <p className={styles.meta}>{copy.timing}</p>
+    {copy.results && <ul className={styles.results}>{copy.results.map(line => <li key={line}>{line}</li>)}</ul>}
     <p className={styles.meaning}>{copy.meaning}</p>
     <p className={styles.source}>
-      일정 출처: <a href={EARNINGS_SOURCE_URL} target="_blank" rel="noopener noreferrer">Finnhub 실적 일정</a> · 회사 사정에 따라 날짜가 바뀔 수 있어요.
+      {copy.results ? '일정·숫자' : '일정'} 출처: <a href={EARNINGS_SOURCE_URL} target="_blank" rel="noopener noreferrer">Finnhub 실적 일정</a> · {copy.results ? '회사 발표문과 회계 기준이 다를 수 있어요.' : '회사 사정에 따라 날짜가 바뀔 수 있어요.'}
     </p>
   </section>;
 }

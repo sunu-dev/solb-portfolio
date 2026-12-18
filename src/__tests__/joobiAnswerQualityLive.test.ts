@@ -94,6 +94,9 @@ const CONVERSATIONS: Conversation[] = [
   // 2026-12-09 user report: asked on the Micron screen, the answer was one vague sentence.
   { id: 11, title: '오늘 FOMC 결과 전망(종목 화면)', symbol: 'MU', market: 'us', turns: ['오늘 fomc 는 결과가 어떨거같아?'] },
   { id: 12, title: '이번 주 경제 발표 전망(홈)', symbol: GENERAL, market: 'kr', turns: ['이번 FOMC 금리 결정 어떻게 될 것 같아?'] },
+  // 2026-12-19 사용자 보고: 삼성전자 대화에서 다른 종목의 앞날을 물음 — 실적 발표 다음 날.
+  { id: 13, title: '다른 종목 앞날 질문(삼성전자 화면 → 마이크론)', symbol: '005930.KS', market: 'kr', turns: ['마이크론은 오를거 같아?', '그럼 다음 실적은 언제야?'] },
+  { id: 14, title: '앞날 질문(종목 화면)', symbol: 'NVDA', market: 'us', turns: ['엔비디아 떨어질까?'] },
 ];
 /** 한 번의 질문이 쓸 수 있는 넉넉한 상한(Sonnet 답변 + 재작성 + 기사 검색). 남은 예산이 이보다 적으면 멈춘다. */
 const TURN_RESERVE_USD = 0.35;

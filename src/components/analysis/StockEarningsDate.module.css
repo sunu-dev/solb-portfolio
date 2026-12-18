@@ -4,3 +4,5 @@
 .meaning { margin:0 0 12px; max-width:64ch; color:var(--text-body); font-size:15px; line-height:1.85; }
 .source { margin:0; color:var(--text-secondary); font-size:13px; line-height:1.8; }
 .source a { color:var(--text-link); text-decoration:underline; text-underline-offset:3px; }
+.results { margin:0 0 12px; padding:0; list-style:none; display:grid; gap:6px; max-width:64ch; color:var(--text-primary); font-size:15px; line-height:1.7; font-variant-numeric:tabular-nums; }
+.results li { padding-left:12px; border-left:3px solid var(--border-strong, var(--border-light)); }

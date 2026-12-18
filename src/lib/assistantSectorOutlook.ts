@@ -5,7 +5,7 @@ import { priceComparisonWindow } from './assistantPeriod';
 /** Only complete, single-line questions can label the optional explanation. */
 export function isOutlookDetailQuestion(value: unknown): value is string {
   return typeof value === 'string' && value === value.trim() && value.length >= 4 && value.length <= 60
-    && /[?？]$/.test(value) && !/[\r\n\t<>\[\]{}]|https?:|www\.|\b[APNMDFR]\d+\b/i.test(value)
+    && /[?？]$/.test(value) && !/[\r\n\t<>\[\]{}]|https?:|www\.|\b[APNMDFRE]\d+\b/i.test(value)
     && Array.from(value).every(char => char.charCodeAt(0) >= 32 && char.charCodeAt(0) !== 127);
 }
 

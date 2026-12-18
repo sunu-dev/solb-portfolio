@@ -165,7 +165,7 @@ export function validateAssistantInsights(value: unknown, packet?: AssistantEvid
 export function assistantPriceClaimIssue(report: Record<string, unknown>, packet?: AssistantEvidencePacket) {
   const texts = [report.currentStatus, report.outlookDetailQuestion, ...(Array.isArray(report.keyAdvice) ? report.keyAdvice : []),
     ...(Array.isArray(report.assistantInsights) ? report.assistantInsights.map(item => item?.text) : [])].filter((v): v is string => typeof v === 'string');
-  if (texts.some(text => /\b[APNMDFR]\d+\b/.test(text))) return 'unknown_evidence_id';
+  if (texts.some(text => /\b[APNMDFRE]\d+\b/.test(text))) return 'unknown_evidence_id';
   if (!packet?.price) return undefined;
   if (packet.latestPrice && texts.some(text => /(?:내리고|떨어지고)\s*있지\s*않/.test(text))) return 'unsupported_intraday_denial';
   if (packet.price.sessionState === 'intraday' && texts.some(text => /(?:상승|하락|보합)\s*마감(?:했|한|하|이|으로)|마감\s*기준(?:으로|으론)?\s*(?:올|오|내|떨|하락|상승|[+-]?\d)/.test(text))) return 'intraday_described_as_close';
@@ -274,9 +274,9 @@ const sourceLabel: Record<AssistantEvidence['kind'], string> = {
   article: '해당 보도', publication: '공개 발표', price: '시세 자료', reference: '참고 자료', headline: '기사 제목 자료',
 };
 const vowelParticle: Record<string, string> = { 은: '는', 이: '가', 을: '를', 으로: '로', 으로는: '로는', 과: '와' };
-const sourceMarker = /([ \t]*)(\[[APNMDFR]\d+(?:\s*[,·]\s*[APNMDFR]\d+)*\]|\([APNMDFR]\d+\)|\b[APNMDFR]\d+\b)((?:에서는|으로는|에는|에서|에게|으로|은|는|이|가|을|를|에|의|도|로|과|와)(?=\s|[,.!?。]|$))?/g;
+const sourceMarker = /([ \t]*)(\[[APNMDFRE]\d+(?:\s*[,·]\s*[APNMDFRE]\d+)*\]|\([APNMDFRE]\d+\)|\b[APNMDFRE]\d+\b)((?:에서는|으로는|에는|에서|에게|으로|은|는|이|가|을|를|에|의|도|로|과|와)(?=\s|[,.!?。]|$))?/g;
 // Delete only a complete source-handling aside. A sentence containing a business fact still needs its attribution.
-const undatedSourceAside = /(^|[.!?。]\s+|\n+)\[?([APNMDFR]\d+)\]?(?:은|는)\s*(?:날짜|게시일|발행일)(?:가|이)?\s*없는\s*(?:공식\s*)?(?:회사|기업|제품)\s*소개(?:\s*자료)?(?:라서?|이므로)\s*(?:사업|기업|제품)\s*설명에만\s*(?:써요|사용해요|참고해요|썼어요|사용했어요|참고했어요)\.(?=\s|$)/g;
+const undatedSourceAside = /(^|[.!?。]\s+|\n+)\[?([APNMDFRE]\d+)\]?(?:은|는)\s*(?:날짜|게시일|발행일)(?:가|이)?\s*없는\s*(?:공식\s*)?(?:회사|기업|제품)\s*소개(?:\s*자료)?(?:라서?|이므로)\s*(?:사업|기업|제품)\s*설명에만\s*(?:써요|사용해요|참고해요|썼어요|사용했어요|참고했어요)\.(?=\s|$)/g;
 
 /** Public source links retain their IDs; visible prose uses a grammatical source name when the ID was the subject. */
 /** "HBM이 뭐야?" needs no "자료에 회사별 매출이 없어서 말할 수 없어요". Keep such notes only when the reader asked about a move or its cause. */
@@ -295,7 +295,7 @@ export function cleanAssistantAnswer(report: Record<string, unknown>, packet?: A
     const prose = value.replace(undatedSourceAside, (match, prefix: string, id: string) =>
       sources.get(id)?.kind === 'reference' ? prefix.replace(/[ \t]+$/, '') : match);
     return prose.replace(sourceMarker, (match, space: string, marker: string, particle: string | undefined, offset: number) => {
-      const ids = marker.match(/[APNMDFR]\d+/g)!;
+      const ids = marker.match(/[APNMDFRE]\d+/g)!;
       if (!ids.every(id => sources.has(id))) return match;
       if (!particle) return /^[\s.,!?。]|^$/.test(prose.slice(offset + match.length)) ? '' : space;
       const before = prose.slice(0, offset);

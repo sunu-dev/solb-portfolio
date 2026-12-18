@@ -9,9 +9,11 @@ import { companyNewsIdentity } from './companyNewsIdentity';
 import { fundProfile } from './fundExploration';
 import { loadFeed } from './serverNewsFeed';
 import { readCompanyExplanations } from './marketCause/companyPublication';
-import { KR_INDUSTRY_BENCHMARKS, ASSISTANT_INDUSTRIES, ASSISTANT_INDUSTRY_BENCHMARKS, comparablePrices, parseAssistantPrice, type AssistantEvidencePacket, type AssistantIndustry, type AssistantPeriod, type PriceComparison } from './assistantEvidence';
+import { KR_INDUSTRY_BENCHMARKS, ASSISTANT_INDUSTRIES, ASSISTANT_INDUSTRY_BENCHMARKS, comparablePrices, parseAssistantPrice, type AssistantEvidence, type AssistantEvidencePacket, type AssistantIndustry, type AssistantPeriod, type PriceComparison } from './assistantEvidence';
 import { assistantSessionSelection, type AssistantSessionReference, type AssistantSessionSelection } from './assistantSession';
 import { withEulReul } from '@/utils/koreanJosa';
+import { getEarningsReports, type EarningsReport } from './earningsEvents';
+import { earningsResultLines } from './stockEarningsSchedule';
 
 const SECTOR_BENCHMARKS: Record<string, [string, string]> = {
   ...ASSISTANT_INDUSTRY_BENCHMARKS,
@@ -114,7 +116,10 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   const primarySymbol = primarySector?.[0] ?? canonical;
   const targets = [...new Map([underlying ? [underlying, STOCK_KR[underlying] || company.name || underlying] : undefined, ...industryBenchmarks, benchmark, sector].filter((v): v is [string, string] => !!v && v[0] !== primarySymbol).map(target => [target[0], target])).values()];
   const label = primarySector?.[1] ?? (({ '^KS11': '코스피', '^KQ11': '코스닥', '^GSPC': '미국 대형주 시장(S&P 500)', '^IXIC': '나스닥 종합지수' } as Record<string, string>)[canonical] || STOCK_KR[canonical] || stored.name || canonical);
-  const [chartData, comparisonCharts, news, publications, marketFeed, policies] = await Promise.all([
+  // 미국 개별 종목만: 최근 실적 발표 결과와 다음 발표일(종목 상세 카드와 같은 Finnhub 자료). 상품·지수·국내는 없다.
+  const earningsSymbol = us && !fund && !underlying && !canonical.startsWith('^') ? canonical : undefined;
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const [chartData, comparisonCharts, news, publications, marketFeed, policies, earnings] = await Promise.all([
     chart(primarySymbol), Promise.all(targets.map(([ticker]) => chart(ticker))),
     canonical.startsWith('^') ? Promise.resolve({ items: [], unavailable: false }) : companyNews(newsSymbol, company.name, session?.fromDay
       ? Math.min(70, Math.ceil((now - Date.parse(`${session.fromDay}T00:00:00+09:00`)) / 86400_000) + 3) : period === '1d' ? 7 : period === '5d' ? 14 : 35),
@@ -122,6 +127,7 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
     bounded(readCompanyExplanations(), { cards: [], warnings: [] }),
     bounded(readMarketWatch(now), { events: [], runs: [], servedAt: new Date(now).toISOString() }),
     bounded(readOfficialPolicies(), { cards: [], warnings: [] }),
+    earningsSymbol ? bounded(getEarningsReports(earningsSymbol, day(now - 20 * 86400_000), day(now + 130 * 86400_000)), [] as EarningsReport[]) : Promise.resolve([] as EarningsReport[]),
   ]);
   const selectedPeriod = period;
   const reference = session?.reference ?? 'latest';
@@ -215,5 +221,36 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
       text: `${card.summary} ${card.meaning} ${card.path.join(' ')} ${card.condition}`, url: card.sourceUrl, publisher: card.authority === 'fed' ? '미국 연방준비제도' : '한국은행',
       publishedAt: card.publishedAt, checkedAt: card.checkedAt });
   }
+  const earningsSource = earningsEvidence(earnings, now, packet.checkedAt);
+  if (earningsSource) packet.evidence.push(earningsSource);
   return packet;
+}
+
+const kstLabel = (iso: string) => {
+  const kst = new Date(Date.parse(iso) + 9 * 3600_000);
+  return `${kst.getUTCMonth() + 1}월 ${kst.getUTCDate()}일 ${String(kst.getUTCHours()).padStart(2, '0')}:${String(kst.getUTCMinutes()).padStart(2, '0')}`;
+};
+const usLabel = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
+/**
+ * 최근 10일 안의 실적 발표 결과(있으면)와 다음 발표일을 근거 하나로 넘긴다.
+ * 2026-12-19: 마이크론 발표 다음 날 '오를까?'에 발표 사실도 숫자도 없이 회사 소개만 답했다.
+ */
+export function earningsEvidence(reports: readonly EarningsReport[], now: number, checkedAt: string): AssistantEvidence | undefined {
+  const sorted = [...reports].filter(report => Number.isFinite(Date.parse(report.at))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const recent = sorted.filter(report => report.epsActual !== null && Date.parse(report.at) <= now && now - Date.parse(report.at) <= 10 * 86400_000).at(-1);
+  const next = sorted.find(report => report.epsActual === null && Date.parse(report.at) > now);
+  if (!recent && !(next && Date.parse(next.at) - now <= 45 * 86400_000)) return undefined;
+  const when = (report: EarningsReport) => report.session === 'amc' ? `미국 ${usLabel(report.date)} 장 마감 뒤(한국 시간 ${kstLabel(report.at)} 이후)`
+    : report.session === 'bmo' ? `미국 ${usLabel(report.date)} 장 시작 전(한국 시간 ${kstLabel(report.at)} 전)` : `미국 ${usLabel(report.date)}(정확한 시각 미확인)`;
+  const period = (report: EarningsReport) => report.year && report.quarter ? `${report.year} 회계연도 ${report.quarter}분기 ` : '';
+  const parts: string[] = [];
+  if (recent) {
+    parts.push(`${when(recent)}에 ${period(recent)}실적을 발표했음.`);
+    parts.push(...earningsResultLines({ epsActual: recent.epsActual!, epsEstimate: recent.epsEstimate, revenueActual: recent.revenueActual, revenueEstimate: recent.revenueEstimate }).map(line => line.replace(/어요$/, '음') + '.'));
+    parts.push('시장 예상은 발표 전 애널리스트 추정치의 평균. 숫자는 Finnhub 집계이며 회사 발표문과 회계 기준(조정 여부)이 다를 수 있음. 발표 내용(사업별 설명·다음 분기 회사 전망)과 발표 뒤 주가 반응의 이유는 이 자료에 없음.');
+  }
+  if (next) parts.push(`다음 실적 발표 예정: ${when(next)}. 회사 사정에 따라 바뀔 수 있음.`);
+  const subject = (recent ?? next)!;
+  return { id: 'E1', kind: 'publication', scope: 'company', title: `${subject.symbol} ${recent ? '최근 실적 발표 결과' : '다음 실적 발표 일정'}`, text: parts.join(' '),
+    url: 'https://finnhub.io/calendar', publisher: 'Finnhub 실적 일정', publishedAt: recent?.at ?? checkedAt, checkedAt };
 }

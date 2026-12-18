@@ -103,6 +103,11 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     return STOCK_KR[ticker] || alternate || ticker;
   };
   const subject = symbol === GENERAL_SUBJECT ? `${market === 'kr' ? '한국' : '미국'} 시장` : stockLabel(symbol, available.find(stock => stock.symbol === symbol)?.name);
+  // 머리말은 지금 이어지는 대화의 대상을 보여준다. 다른 종목을 물어 답을 받았으면(서버도 다음 질문을 그 종목으로 잇는다) 그 종목으로.
+  // 2026-12-19: 삼성전자 화면에서 마이크론을 물었는데 머리말이 '삼성전자'로 남았다. 대화 저장 단위(기본값)는 바꾸지 않는다.
+  const headerSymbol = lastAnswered?.symbol && lastAnswered.symbol !== symbol ? lastAnswered.symbol : symbol;
+  const headerSubject = headerSymbol === symbol ? subject : headerSymbol === GENERAL_SUBJECT
+    ? `${(lastAnswered?.market ?? market) === 'kr' ? '한국' : '미국'} 시장` : stockLabel(headerSymbol, available.find(stock => stock.symbol === headerSymbol)?.name);
   const transcript = useRef<HTMLDivElement>(null);
   const transcriptContent = useRef<HTMLDivElement>(null);
   const [showLatestQuestion, setShowLatestQuestion] = useState(false);
@@ -371,7 +376,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
       {(answers.length > 0 || loading || failedQuestion) && <JoobiAvatar size={36} />}
       <button type="button" className={chat.headerContext} aria-label="대화 설정" aria-describedby={`${id}-scope`} aria-haspopup="dialog" onClick={() => setOptions('context')}>
         <strong className={overlay.title}>주비</strong>
-        <span id={`${id}-scope`}><span className="sr-only">질문 기본값 </span>{subject} · {ASSISTANT_PERIOD_LABELS[period]} <ChevronDown size={13} aria-hidden="true" /></span>
+        <span id={`${id}-scope`}><span className="sr-only">질문 기본값 </span>{headerSubject} · {ASSISTANT_PERIOD_LABELS[headerSymbol === symbol ? period : lastAnswered?.period ?? period]} <ChevronDown size={13} aria-hidden="true" /></span>
       </button>
       {owner !== 'guest' && <button type="button" className={chat.historyButton} disabled={loading} aria-haspopup="dialog" onClick={() => setOptions('history')}><History size={17} aria-hidden="true" /><span>이전 대화</span></button>}
       {onClose && <OverlayCloseButton className={chat.closeChat} label={embedded ? '주비 질문창 닫기' : '질문 접기'} onClick={onClose} />}
