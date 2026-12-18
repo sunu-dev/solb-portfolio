@@ -16,10 +16,23 @@ pub=$(age-keygen -y "$AGE_KEY")
 echo "2/3 맥의 기본 브라우저에 구글 로그인 창이 열려요. 백업을 둘 구글 계정으로 로그인하고 허용을 눌러 주세요."
 echo "    창이 안 열리면 아래에 나오는 http://127.0.0.1:53682/auth?state=... 주소를 브라우저에 붙여 넣어 주세요."
 # 안내(접속 주소)는 화면(stderr)으로, 연결 정보(stdout)만 변수로 받는다.
-out=$(rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ==")
-token=$(printf '%s\n' "$out" | sed -n '/--->/,/<---End paste/p' | sed '1d;$d' | tr -d '\n')
+out=$(rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ")
+raw=$(printf '%s\n' "$out" | sed -n '/--->/,/<---End paste/p' | sed '1d;$d' | tr -d '\n')
 unset out
-[ -n "$token" ] || { echo "구글 연결 정보를 받지 못해 멈춥니다."; exit 1; }
+# rclone 판에 따라 토큰 JSON 그대로, 또는 {"token": "..."}를 base64로 감싼 값이 나온다. 둘 다 토큰 JSON으로 맞춘다.
+token=$(printf '%s' "$raw" | python3 -c '
+import sys, base64, json
+s = sys.stdin.read().strip()
+if not s.startswith("{"):
+    s = base64.urlsafe_b64decode(s + "=" * (-len(s) % 4)).decode()
+d = json.loads(s)
+if "token" in d and "access_token" not in d:
+    d = json.loads(d["token"]) if isinstance(d["token"], str) else d["token"]
+if not d.get("refresh_token"):
+    sys.exit(1)
+print(json.dumps(d, separators=(",", ":")))
+') || { echo "구글 연결 정보를 읽지 못해 멈춥니다."; exit 1; }
+unset raw
 
 echo "3/3 서버에 넣고 첫 백업을 돌려요 (1분쯤)"
 printf '%s\n%s\n' "$pub" "$token" | ssh -i "$KEY" "$HOST" '
