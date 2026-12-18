@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# 백업 연결(사용자가 맥에서 한 번 실행):
+#  1) 백업을 푸는 열쇠(age)를 이 맥에 만든다 — 이 파일은 비밀번호 관리자에 따로 보관하고 구글 드라이브에는 두지 않는다.
+#  2) 브라우저로 구글 로그인해 서버가 "자기가 올린 파일만" 다룰 수 있게 연결한다(drive.file 권한).
+#  3) 서버에 공개 열쇠와 연결 정보를 넣고 첫 백업을 돌린다.
+# 값은 화면에 남기지 않고 SSH 표준입력으로만 보낸다.
+set -euo pipefail
+HOST="${JOOBI_DB_HOST:-ubuntu@13.124.35.112}"
+KEY="${JOOBI_DB_SSH_KEY:-$HOME/.ssh/joobi-db-lightsail}"
+DIR="$HOME/.config/joobi-backup"; AGE_KEY="$DIR/age-key.txt"
+mkdir -p "$DIR"; chmod 700 "$DIR"
+
+if [ ! -f "$AGE_KEY" ]; then age-keygen -o "$AGE_KEY" 2>/dev/null; chmod 600 "$AGE_KEY"; echo "1/3 백업 푸는 열쇠를 만들었어요: $AGE_KEY"; else echo "1/3 기존 열쇠를 써요: $AGE_KEY"; fi
+pub=$(age-keygen -y "$AGE_KEY")
+
+echo "2/3 브라우저가 열리면 백업을 둘 구글 계정으로 로그인하고 허용을 눌러 주세요."
+out=$(rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ==" 2>/dev/null)
+token=$(printf '%s\n' "$out" | sed -n '/--->/,/<---End paste/p' | sed '1d;$d' | tr -d '\n')
+unset out
+[ -n "$token" ] || { echo "구글 연결 정보를 받지 못해 멈춥니다."; exit 1; }
+
+echo "3/3 서버에 넣고 첫 백업을 돌려요 (1분쯤)"
+printf '%s\n%s\n' "$pub" "$token" | ssh -i "$KEY" "$HOST" '
+  set -euo pipefail
+  IFS= read -r pub; IFS= read -r token
+  sudo install -d -m 700 /opt/joobi/backup
+  printf "%s\n" "$pub" | sudo tee /opt/joobi/backup/recipients.txt >/dev/null
+  printf "[gdrive]\ntype = drive\nscope = drive.file\ntoken = %s\n" "$token" | sudo tee /opt/joobi/backup/rclone.conf >/dev/null
+  sudo chmod 600 /opt/joobi/backup/rclone.conf
+  sudo systemctl start joobi-backup.service && sudo journalctl -u joobi-backup.service -n 3 --no-pager -o cat | grep "백업" || { echo "첫 백업 실패"; exit 1; }
+'
+unset token
+echo "끝났어요. 꼭 해 주세요: $AGE_KEY 파일 내용을 비밀번호 관리자에 보관하세요. 이 열쇠가 없으면 백업을 풀 수 없어요."

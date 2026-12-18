@@ -1,0 +1,8 @@
+[Unit]
+Description=주비 DB 백업 (암호화 후 구글 드라이브)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/joobi/backup/joobi-backup.sh
