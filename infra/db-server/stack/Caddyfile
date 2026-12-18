@@ -20,6 +20,12 @@
 			respond 204
 		}
 		header Access-Control-Allow-Origin "*"
+		# 바깥 감시(UptimeRobot 무료)는 HEAD로 확인하는데 GoTrue /health는 HEAD에 405를 준다. GET으로 바꿔 묻는다.
+		@head method HEAD
+		reverse_proxy @head auth:9999 {
+			method GET
+			header_down -Access-Control-Allow-Origin
+		}
 		reverse_proxy auth:9999 {
 			header_down -Access-Control-Allow-Origin
 		}
