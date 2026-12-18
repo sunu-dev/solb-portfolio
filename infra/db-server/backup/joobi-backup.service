@@ -1,5 +1,5 @@
 [Unit]
-Description=주비 DB 백업 (암호화 후 구글 드라이브)
+Description=주비 DB 백업 (암호화 후 S3 서울)
 After=docker.service
 Requires=docker.service
 

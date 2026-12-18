@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# 주비 DB 매일 백업(서버에서 root로, systemd 타이머가 실행): pg_dump → 내용 검사 → age 암호화 → 구글 드라이브.
+# 주비 DB 매일 백업(서버에서 root로, systemd 타이머가 실행): pg_dump → 내용 검사 → age 암호화 → S3 서울(joobi-personal-prod-backup-s3).
 # 서버에는 공개 열쇠(recipients.txt)만 있다 — 서버가 털려도 지난 백업은 풀 수 없다. 푸는 열쇠는 사용자가 따로 보관.
-# 보관: daily 7일 · weekly(일요일) 4주 · monthly(1일) 6개월 · 서버 안 2일.
+# 보관 기간은 S3 수명 주기 규칙이 지운다(daily 8일 · weekly 29일 · monthly 190일) — 서버 열쇠는 올리기만 된다(읽기·목록·삭제 불가). 서버 안 2일.
 set -euo pipefail
 umask 077
 B=/opt/joobi/backup
 LOCAL=/var/backups/joobi
 export RCLONE_CONFIG=$B/rclone.conf
-REMOTE=gdrive:joobi-db-backup
+REMOTE=s3:joobi-personal-prod-backup-s3
+PUT=(rclone copyto --s3-no-check-bucket --s3-no-head --no-check-dest)
 stamp=$(TZ=Asia/Seoul date +%Y%m%d-%H%M)
 name="joobi-$stamp.dump.age"
 mkdir -p "$LOCAL"
@@ -22,12 +23,9 @@ if [ "$entries" -lt 50 ] || [ "$size" -lt 1000000 ]; then
 fi
 age -R "$B/recipients.txt" -o "$LOCAL/$name" "$plain"
 
-rclone copyto "$LOCAL/$name" "$REMOTE/daily/$name"
-[ "$(TZ=Asia/Seoul date +%u)" = 7 ] && rclone copyto "$LOCAL/$name" "$REMOTE/weekly/$name"
-[ "$(TZ=Asia/Seoul date +%d)" = 01 ] && rclone copyto "$LOCAL/$name" "$REMOTE/monthly/$name"
-rclone delete --min-age 8d "$REMOTE/daily"
-rclone delete --min-age 29d "$REMOTE/weekly"
-rclone delete --min-age 190d "$REMOTE/monthly"
+"${PUT[@]}" "$LOCAL/$name" "$REMOTE/daily/$name"
+[ "$(TZ=Asia/Seoul date +%u)" = 7 ] && "${PUT[@]}" "$LOCAL/$name" "$REMOTE/weekly/$name"
+[ "$(TZ=Asia/Seoul date +%d)" = 01 ] && "${PUT[@]}" "$LOCAL/$name" "$REMOTE/monthly/$name"
 find "$LOCAL" -name 'joobi-*.dump.age' -mtime +2 -delete
 
 printf '%s %s %s\n' "$(date -u +%FT%TZ)" "$name" "$(stat -c %s "$LOCAL/$name")" > "$LOCAL/last-success"
