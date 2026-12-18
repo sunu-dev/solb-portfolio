@@ -239,7 +239,8 @@ export function earningsEvidence(reports: readonly EarningsReport[], now: number
   const sorted = [...reports].filter(report => Number.isFinite(Date.parse(report.at))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const recent = sorted.filter(report => report.epsActual !== null && Date.parse(report.at) <= now && now - Date.parse(report.at) <= 10 * 86400_000).at(-1);
   const next = sorted.find(report => report.epsActual === null && Date.parse(report.at) > now);
-  if (!recent && !(next && Date.parse(next.at) - now <= 45 * 86400_000)) return undefined;
+  // 분기마다 발표하므로 다음 발표는 보통 100일 안에 있다. '앞으로 무엇을 보면 되나'의 답이 된다.
+  if (!recent && !(next && Date.parse(next.at) - now <= 100 * 86400_000)) return undefined;
   const when = (report: EarningsReport) => report.session === 'amc' ? `미국 ${usLabel(report.date)} 장 마감 뒤(한국 시간 ${kstLabel(report.at)} 이후)`
     : report.session === 'bmo' ? `미국 ${usLabel(report.date)} 장 시작 전(한국 시간 ${kstLabel(report.at)} 전)` : `미국 ${usLabel(report.date)}(정확한 시각 미확인)`;
   const period = (report: EarningsReport) => report.year && report.quarter ? `${report.year} 회계연도 ${report.quarter}분기 ` : '';

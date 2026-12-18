@@ -27,12 +27,15 @@ describe('앞날을 묻는 질문은 지금 가격과 최근 소식으로 답한
     expect(assistantFutureDirectionQuestion(text)).toBe(false);
   });
 
-  it('tells the model to say the direction is unknowable once and to use the earnings source, without filler', () => {
+  it('leads with the latest fact and ends with what to watch, without a disclaimer sentence or filler', () => {
     const question = ask('마이크론은 오를거 같아?', '005930.KS');
     const evidence: AssistantEvidencePacket = { version: 1, symbol: 'MU', period: '1d', checkedAt: '2026-12-18T16:10:00Z', comparisons: [], gaps: [],
       evidence: [earningsEvidence(reports, now, '2026-12-18T16:10:00Z')!] };
     const prompt = assistantQuestionPrompt(question, { evidence });
-    expect(prompt).toContain('방향은 누구도 미리 알 수 없다고');
+    // 2026-12-19 사용자: "앞으로 오를지는 누구도 미리 알 수 없어요."로 시작하는 답은 아니다.
+    expect(prompt).toContain('첫 문장은 자료에서 가장 중요한 최근 사실');
+    expect(prompt).toContain('단서 문장은 쓰지 마세요');
+    expect(prompt).toContain('가능성·확률·목표 주가를 말하지 마세요');
     expect(prompt).toContain('위에서 설명한 대로');
     expect(prompt).toContain('자료 E1은 이 회사의 최근 실적 발표 결과예요');
   });
@@ -62,9 +65,11 @@ describe('실적 발표 근거(E1)', () => {
   });
 
   it('adds nothing when the last report is old and the next one is far away', () => {
-    expect(earningsEvidence(reports, Date.parse('2027-01-10T00:00:00Z'), '2027-01-10T00:00:00Z')).toBeUndefined();
+    expect(earningsEvidence(reports.filter(report => report.epsActual !== null), Date.parse('2027-01-10T00:00:00Z'), '2027-01-10T00:00:00Z')).toBeUndefined();
+    // 다음 발표가 100일보다 멀면 넘기지 않는다.
+    expect(earningsEvidence(reports.filter(report => report.epsActual === null), Date.parse('2026-11-11T00:00:00Z'), '2026-11-11T00:00:00Z')).toBeUndefined();
     expect(earningsEvidence([], now, '2026-12-18T16:10:00Z')).toBeUndefined();
-    // 다음 발표가 45일 안이면 일정만 넘긴다.
-    expect(earningsEvidence(reports, Date.parse('2027-02-20T00:00:00Z'), '2027-02-20T00:00:00Z')?.title).toBe('MU 다음 실적 발표 일정');
+    // 다음 발표가 100일 안이면 일정만 넘긴다(엔비디아처럼 두 달 뒤 발표도 '앞으로 볼 것'이 된다).
+    expect(earningsEvidence(reports, Date.parse('2027-01-10T00:00:00Z'), '2027-01-10T00:00:00Z')?.title).toBe('MU 다음 실적 발표 일정');
   });
 });
