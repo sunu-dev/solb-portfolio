@@ -70,6 +70,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
   const { user, loading: authLoading, signInWithKakao, signOut } = auth;
   const [hydrated, setHydrated] = useState(() => usePortfolioStore.persist.hasHydrated());
   const [showLogin, setShowLogin] = useState(false);
+  const [loginInitialMode, setLoginInitialMode] = useState<'login' | 'signup'>('login');
   const [oauthReturnError, setOAuthReturnError] = useState<OAuthReturnFailure | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
@@ -155,10 +156,13 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
   useEffect(() => {
     if (authLoading) return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('login') !== '1') return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads ?login=1 once login status is known, then removes it from the address bar
-    if (!user) setShowLogin(true);
+    const signup = params.get('signup') === '1';
+    if (params.get('login') !== '1' && !signup) return;
+    // ?signup=1(소개 화면의 가입 버튼)은 회원가입 쪽으로 연다. ?login=1은 로그인 그대로.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads ?login=1 / ?signup=1 once login status is known, then removes it from the address bar
+    if (!user) { setLoginInitialMode(signup ? 'signup' : 'login'); setShowLogin(true); }
     params.delete('login');
+    params.delete('signup');
     const query = params.toString();
     window.history.replaceState(
       null,
@@ -333,12 +337,13 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
       {/* Auth overlays */}
       {showLogin && <LoginModal
         isOpen={showLogin && !authLoading && !user}
-        onClose={() => { setShowLogin(false); setOAuthReturnError(null); }}
+        onClose={() => { setShowLogin(false); setOAuthReturnError(null); setLoginInitialMode('login'); }}
         returnError={oauthReturnError}
+        initialMode={loginInitialMode}
         onKakaoLogin={async () => {
           setOAuthReturnError(null);
           const started = await signInWithKakao();
-          if (started) setShowLogin(false);
+          if (started) { setShowLogin(false); setLoginInitialMode('login'); }
           return started;
         }}
       />}

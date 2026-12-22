@@ -44,7 +44,7 @@ const questions = [
   },
   {
     question: '지금 가입할 수 있나요?',
-    answer: '현재 소수 인원으로 무료 베타를 운영하고 있어요. 가입에는 초대 코드가 필요해요. 코드를 받기 전에도 주비 리포트와 샘플 화면을 둘러볼 수 있어요.',
+    answer: '네. 초대 코드 없이 카카오 계정으로 바로 가입할 수 있고, 지금은 무료 베타라 비용이 들지 않아요. 가입할 때 성인 확인과 필수 동의를 거쳐요. 가입 전에도 주비 리포트와 샘플 화면을 둘러볼 수 있어요.',
   },
 ];
 
@@ -189,10 +189,10 @@ export default function AboutPage() {
             <div className={styles.startCopy}>
               <p className={styles.eyebrow}>천천히, 직접 써보세요</p>
               <h2 id="start-title">첫 시작은<br />궁금한 소식 하나면 돼요.</h2>
-              <p>리포트를 읽고, 샘플로 내 주식 화면을 둘러보세요.<br className={styles.desktopBreak} /> 지금은 초대 코드를 받은 분부터 무료 베타에 참여할 수 있어요.</p>
+              <p>리포트를 읽고, 샘플로 내 주식 화면을 둘러보세요.<br className={styles.desktopBreak} /> 마음에 들면 카카오 계정으로 바로 무료로 시작할 수 있어요.</p>
               <div className={styles.actions}>
                 <Link href="/?view=insights" className={styles.primary}>주비 리포트 보기 <ArrowRight size={19} aria-hidden="true" /></Link>
-                <Link href="/?login=1" className={styles.secondary}>초대 코드로 시작하기</Link>
+                <Link href="/?signup=1" className={styles.secondary}>카카오로 무료 시작하기</Link>
               </div>
             </div>
             <div className={styles.faq}>

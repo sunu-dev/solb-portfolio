@@ -28,6 +28,16 @@ export function noticesForQuestion(text: string) {
 
 export const NOTICES: Notice[] = [
   {
+    id: '2026-12-22-open-signup',
+    date: '2026-12-22',
+    title: '이제 초대 코드 없이 가입할 수 있어요',
+    body: [
+      '12월 15일부터 초대 코드 없이 누구나 카카오 계정으로 가입할 수 있어요. 12월 7일 공지에서 안내한 대기 신청은 이제 하지 않아도 돼요.',
+      '가입할 때 성인 확인과 필수 동의를 거쳐요. 가입하기 전에도 시장 소식과 종목 정보를 둘러볼 수 있어요.',
+    ],
+    links: [{ label: '이용 도움말', href: '/help' }],
+  },
+  {
     id: '2026-12-14-privacy-v7',
     date: '2026-12-14',
     title: '개인정보처리방침에 저장 데이터 암호화 내용을 추가했어요',

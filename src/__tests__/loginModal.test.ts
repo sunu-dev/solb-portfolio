@@ -45,6 +45,14 @@ describe('로그인 화면 기본 상태', () => {
     expect(html).toContain('개인정보처리방침');
     expect(html).not.toContain('국외이전 포함');
   });
+  it('소개 화면의 가입 버튼(/?signup=1)은 회원가입 쪽으로 바로 연다 (2026-12-22)', () => {
+    const html = renderToStaticMarkup(createElement(LoginModal, {
+      isOpen: true, onClose: vi.fn(), onKakaoLogin: vi.fn(async () => true), initialMode: 'signup',
+    }));
+    expect(html).toContain('주비 시작하기');
+    expect(html).toContain('카카오로 가입하기');
+    expect(html).toContain('이미 회원이신가요?');
+  });
   it('카카오 인증이 취소되어 돌아오면 재시도와 둘러보기 경로를 안내한다', () => {
     const html = render(true, 'cancelled');
     expect(html).toContain('카카오 로그인이 취소됐어요.');

@@ -11,9 +11,11 @@ interface LoginModalProps {
   onClose: () => void;
   onKakaoLogin: () => Promise<boolean>;
   returnError?: OAuthReturnFailure | null;
+  /** 소개 화면의 가입 버튼(/?signup=1)은 회원가입 쪽으로 바로 연다. */
+  initialMode?: 'login' | 'signup';
 }
 
-export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError }: LoginModalProps) {
+export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError, initialMode = 'login' }: LoginModalProps) {
   const handleOverlayClick = useCallback(
     (e: React.MouseEvent) => {
       if (e.target === e.currentTarget) onClose();
@@ -27,7 +29,7 @@ export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError 
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [connectError, setConnectError] = useState('');
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
   const [inviteMode, setInviteMode] = useState<'loading' | 'required' | 'waitlist' | 'maintenance' | 'open' | 'unknown'>('loading');
 
   const switchMode = (next: 'login' | 'signup') => {
