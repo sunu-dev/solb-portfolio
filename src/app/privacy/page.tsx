@@ -78,12 +78,16 @@ export default function PrivacyPage() {
             <tr style={{ borderBottom: '1px solid var(--border-light, #F2F4F6)' }}><td style={{ padding: '8px 4px' }}>활성 이용시간·설명 탐색·화면 단계 기록</td><td style={{ padding: '8px 4px' }}>30일 보관 후 정기 삭제 · 회원 탈퇴 시 계정 연결 기록 즉시 삭제</td></tr>
             <tr>
               <td style={{ padding: '8px 4px' }}>회원 탈퇴 시 그 외 모든 데이터</td>
-              <td style={{ padding: '8px 4px' }}>탈퇴 즉시 삭제</td>
+              <td style={{ padding: '8px 4px' }}>탈퇴 즉시 삭제(아래 백업 사본 제외)</td>
+            </tr>
+            <tr style={{ borderBottom: '1px solid var(--border-light, #F2F4F6)' }}>
+              <td style={{ padding: '8px 4px' }}>데이터베이스 백업 사본(암호화)</td>
+              <td style={{ padding: '8px 4px' }}>매일 백업 8일·주간 백업 29일·월간 백업 190일 보관 후 자동 삭제(삭제 뒤 7일 안에 완전 삭제). 탈퇴하거나 지운 데이터도 이 기간까지는 백업에 남으며, 백업은 장애 복구에만 사용</td>
             </tr>
           </tbody>
         </table>
         <br />
-        <strong>파기 절차</strong>: 이용자가 계정 삭제를 요청하면 서비스 데이터베이스의 사용자 연결 레코드를 삭제하거나 재식별할 수 없도록 연결을 제거하고, 브라우저 로컬 스토리지 데이터를 초기화합니다. 외부 수탁업체가 처리한 데이터는 각 업체의 계약·보유 정책에 따라 파기됩니다.
+        <strong>파기 절차</strong>: 이용자가 계정 삭제를 요청하면 서비스 데이터베이스의 사용자 연결 레코드를 삭제하거나 재식별할 수 없도록 연결을 제거하고, 브라우저 로컬 스토리지 데이터를 초기화합니다. 데이터베이스의 암호화된 백업 사본은 위 보유 기간 표의 백업 보관 기간이 지나면 자동으로 삭제됩니다. 외부 수탁업체가 처리한 데이터는 각 업체의 계약·보유 정책에 따라 파기됩니다.
         <br />
         <strong>파기 방법</strong>: 전자적 파일은 기록을 재생할 수 없는 기술적 방법으로 삭제합니다.
       </Section>
@@ -100,8 +104,13 @@ export default function PrivacyPage() {
           </thead>
           <tbody>
             <tr style={{ borderBottom: '1px solid var(--border-light, #F2F4F6)' }}>
+              <td style={{ padding: '8px 4px' }}>Amazon Web Services Korea LLC</td>
+              <td style={{ padding: '8px 4px' }}>서비스 데이터베이스·로그인 처리 서버의 클라우드 운영 환경 제공(서버는 주비가 직접 관리), 암호화된 데이터베이스 백업 보관</td>
+              <td style={{ padding: '8px 4px' }}>대한민국 — 서울 리전(ap-northeast-2)</td>
+            </tr>
+            <tr style={{ borderBottom: '1px solid var(--border-light, #F2F4F6)' }}>
               <td style={{ padding: '8px 4px' }}>Supabase Inc.</td>
-              <td style={{ padding: '8px 4px' }}>인증, 데이터베이스 저장</td>
+              <td style={{ padding: '8px 4px' }}>2026년 12월 18일까지 쓰던 데이터베이스·인증 — 옮기기 전 시점의 사본 보관(삭제 예정)</td>
               <td style={{ padding: '8px 4px' }}>대한민국 — 서울 리전(ap-northeast-2)</td>
             </tr>
             <tr style={{ borderBottom: '1px solid var(--border-light, #F2F4F6)' }}>
@@ -144,7 +153,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="6. 개인정보의 국외 이전">
-        서비스는 위 수탁업체 중 일부를 통해 이용자의 데이터가 국외에서 처리되도록 합니다. Supabase의 주 데이터베이스는 대한민국 서울 리전에 있습니다.
+        서비스는 위 수탁업체 중 일부를 통해 이용자의 데이터가 국외에서 처리되도록 합니다. 서비스 데이터베이스와 그 백업은 대한민국 서울 리전(AWS)에 있습니다.
         <ul>
           <li><strong>이전되는 항목</strong>: 이메일·발송 내용(Resend), AI 해설 요청 데이터(Google, Anthropic — 종목·공개 시세·지표·뉴스와 사용자가 별도 동의한 직접 질문·최근 대화·헷갈리는 용어가 해당하며, 계좌 보유정보는 자동 전송하지 않음), 스크린샷 가져오기를 이용할 때 올린 증권사 앱 화면 이미지(Anthropic), 푸시 endpoint와 암호화된 알림 내용(Web Push 제공자)</li>
           <li><strong>이전 국가</strong>: 미국 등 각 수탁업체의 처리 지역 (Web Push는 브라우저 제공사 정책에 따라 다름)</li>
@@ -177,8 +186,10 @@ export default function PrivacyPage() {
       <Section title="9. 보안 조치">
         <ul>
           <li>HTTPS 암호화 통신 적용</li>
-          <li>저장 데이터 암호화: 회원 정보와 투자 기록 등 서비스 데이터는 데이터베이스 제공사(Supabase)의 저장 장치에 AES-256 방식으로 암호화되어 보관됩니다. 이 암호화는 저장 장치를 보호하는 방식이며, 서비스 운영에 필요한 권한을 가진 운영자는 데이터를 열람할 수 있습니다.</li>
-          <li>Supabase Row Level Security (RLS) 정책 적용 — 이용자가 본인 데이터만 접근 가능</li>
+          <li>데이터 보관: 회원 정보와 투자 기록 등 서비스 데이터는 주비가 관리하는 데이터베이스 서버(AWS 대한민국 서울 리전)에 보관됩니다. 서비스 운영에 필요한 권한을 가진 운영자는 데이터를 열람할 수 있습니다.</li>
+          <li>백업 암호화: 데이터베이스를 매일 백업하며, 백업 파일은 서버에서 암호화(age)한 뒤 대한민국 서울 리전의 저장소(Amazon S3, AES-256 서버 측 암호화)에 보관합니다. 백업을 여는 열쇠는 서버에 두지 않고 운영자가 따로 보관합니다.</li>
+          <li>데이터베이스 행 단위 접근 제한(Row Level Security) 적용 — 이용자가 본인 데이터만 접근 가능</li>
+          <li>데이터베이스 서버의 관리 접속은 허용한 주소에서 열쇠 인증으로만 가능하며, 데이터베이스 포트는 외부에 열지 않습니다</li>
           <li>외부 시세·AI 서비스 API 키는 서버 환경변수로 관리하며, 조회 요청은 모두 서버를 거칩니다</li>
           <li>실시간 시세 구독(WebSocket)에 한해 로그인 이용자에게 단일 접속 토큰을 발급하며, 브라우저 저장소에는 보관하지 않습니다</li>
           <li>서버 인증 토큰 검증을 통한 접근 제어</li>
