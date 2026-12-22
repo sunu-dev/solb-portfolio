@@ -33,10 +33,12 @@ export const TERMS_EFFECTIVE_DATE = '2026년 7월 27일';
 // v7 (2026-12-14): 보안 조치에 '저장 데이터 암호화(데이터베이스 제공사 AES-256, 운영자 열람 가능)'를 사실대로 추가.
 //   수집 항목·이용 목적·제3자 제공은 바뀌지 않아 v6 동의도 유효하게 인정한다(사용자 결정 2026-12-14). 새 동의는 v7로 기록.
 //   시행일은 운영 배포일에 맞춘다.
-export const PRIVACY_VERSION = 'v7';
-export const PRIVACY_EFFECTIVE_DATE = '2026년 12월 14일';
+// v8 (2026-12-22): 서비스 이용 기록에 '화면 단계 이벤트'(소개 화면·질문창·로그인 창을 어디까지 이용했는지)를 명시.
+//   같은 무작위 식별자·같은 목적(서비스 개선)·같은 30일 보관이라 v6·v7 동의도 유효하게 둔다(v7 결정과 같은 기준). 시행일은 운영 배포일에 맞춘다.
+export const PRIVACY_VERSION = 'v8';
+export const PRIVACY_EFFECTIVE_DATE = '2026년 12월 22일';
 /** 다시 동의를 받지 않아도 되는 처리방침 버전. 수집 항목·목적·제공 범위가 바뀌는 개정이면 여기서 이전 버전을 빼서 다시 동의를 받는다. */
-export const PRIVACY_ACCEPTED_VERSIONS: readonly string[] = ['v6', 'v7'];
+export const PRIVACY_ACCEPTED_VERSIONS: readonly string[] = ['v6', 'v7', 'v8'];
 
 /** 만 18세 게이트 동의 — Gemini API Client 연령 요건과 성인 금융정보 서비스 기준 */
 export const AGE_GATE_VERSION = 'v2';

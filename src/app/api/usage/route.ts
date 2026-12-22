@@ -4,6 +4,9 @@ import { requireServiceClient } from '@/lib/supabaseServer';
 import { parseUsagePayload } from '@/lib/usageMetrics';
 import { getClientIp } from '@/lib/rateLimiter';
 
+const LEGACY_FEATURES = new Set<string>(['portfolio', 'analysis', 'chart', 'news', 'fundamentals', 'assistant', 'learning', 'company', 'insights', 'other']);
+const LEGACY_EVENTS = new Set<string>(['view', 'explore_step', 'related_company', 'brief_read', 'fresh_news_open', 'learning_open', 'learning_read', 'learning_continue']);
+
 export const POST = defineRoute({
   name: '/api/usage', auth: 'optional', rateLimit: { windowSec: 60, maxAnon: 30, maxLoggedIn: 60 },
   handler: async ({ req, userId, isAdmin }) => {
@@ -26,9 +29,14 @@ export const POST = defineRoute({
       .gte('created_at', new Date(Date.now() - 60000).toISOString());
     if (limit.error) return NextResponse.json({ error: 'storage_unavailable' }, { status: 503 });
     if ((limit.count || 0) >= (userId ? 60 : 30)) return NextResponse.json({ error: 'rate_limit' }, { status: 429 });
-    const { error } = await db.from('usage_samples').upsert(parsed.samples.map(s => ({ ...s,
-      user_id: userId, visitor_id: userId ? null : parsed.visitorId,
-    })), { onConflict: 'id', ignoreDuplicates: true });
+    const rows = parsed.samples.map(s => ({ ...s, user_id: userId, visitor_id: userId ? null : parsed.visitorId }));
+    const save = (list: typeof rows) => db.from('usage_samples').upsert(list, { onConflict: 'id', ignoreDuplicates: true });
+    let { error } = await save(rows);
+    // 단계 기록(2026-12-22)의 허용 목록이 아직 DB에 없으면(check 위반) 예전 종류만 저장해, 기존 이용시간 기록이 끊기지 않게 한다.
+    if (error?.code === '23514') {
+      const legacy = rows.filter(r => LEGACY_FEATURES.has(r.feature) && (r.event === null || LEGACY_EVENTS.has(r.event)));
+      ({ error } = legacy.length ? await save(legacy) : { error: null });
+    }
     if (error) return NextResponse.json({ error: 'storage_unavailable' }, { status: 503 });
     return new NextResponse(null, { status: 204 });
   },

@@ -44,4 +44,13 @@ describe('usage route boundaries',()=>{
     const req=new NextRequest('https://joobi.test/api/admin/usage');expect((await GET(req)).status).toBe(401);
     mocks.outcome.mockResolvedValue({status:'ok',user:{id:'member',email:'member@test.invalid'}});expect((await GET(req)).status).toBe(403);expect(mocks.from).not.toHaveBeenCalled();
   });
+  it('단계 기록 허용 목록이 아직 DB에 없으면(check 위반) 예전 종류만 저장해 기존 기록을 지킨다',async()=>{
+    const b=payload(); const now=Date.now();
+    b.samples.push({id:randomUUID(),session_id:b.samples[0].session_id,started_at:new Date(now-1000).toISOString(),ended_at:new Date(now-1000).toISOString(),active_ms:0,feature:'about',event:'about_pick'} as never);
+    mocks.upsert.mockResolvedValueOnce({error:{code:'23514',message:'violates check constraint'}}).mockResolvedValueOnce({error:null});
+    expect((await POST(request(b))).status).toBe(204);
+    expect(mocks.upsert).toHaveBeenCalledTimes(2);
+    expect(mocks.upsert.mock.calls[0][0]).toHaveLength(2);
+    expect(mocks.upsert.mock.calls[1][0].map((r:{feature:string})=>r.feature)).toEqual(['chart']);
+  });
 });

@@ -16,6 +16,13 @@
 .track > div { height: 100%; background: var(--brand-fill); }
 .funnel { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 16px; font-size: 13px; }
 .funnel strong { display: block; margin-top: 8px; font-size: 20px; }
+.subhead { margin: 18px 0 10px; font-size: 13px; color: var(--text-secondary, #6b7684); font-weight: 600; }
+.block .subhead:first-of-type { margin-top: 0; }
+.block > p { margin: 14px 0 0; color: var(--text-secondary, #6b7684); }
+.visits { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.visits li { padding: 10px 12px; border-radius: 10px; background: var(--bg-subtle, #f2f4f6); font-size: 13px; }
+.visits span { color: var(--text-secondary, #6b7684); font-size: 12px; font-variant-numeric: tabular-nums; }
+.visits p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .tableWrap { overflow-x: auto; }
 .panel table { border-collapse: collapse; width: 100%; white-space: nowrap; font-size: 13px; }
 .panel th, .panel td { text-align: left; padding: 12px 8px; border-bottom: 1px solid var(--border-light, #e5e8eb); }.error { color: var(--negative, #e54959); }

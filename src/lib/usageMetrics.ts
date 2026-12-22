@@ -1,10 +1,14 @@
-export const USAGE_FEATURES = ['portfolio', 'analysis', 'chart', 'news', 'fundamentals', 'assistant', 'learning', 'company', 'insights', 'other'] as const;
+export const USAGE_FEATURES = ['portfolio', 'analysis', 'chart', 'news', 'fundamentals', 'assistant', 'learning', 'company', 'insights', 'other', 'about', 'signup'] as const;
 export type UsageFeature = typeof USAGE_FEATURES[number];
 export const USAGE_LABELS: Record<UsageFeature, string> = {
   portfolio: '내 투자', analysis: '종목 탐색', chart: '차트', news: '뉴스', fundamentals: '기업 지표',
-  assistant: '주비 노트', learning: '배우기', company: '기업·산업 설명', insights: '시장 해설', other: '기타',
+  assistant: '주비 질문·노트', learning: '배우기', company: '기업·산업 설명', insights: '시장 해설', other: '기타',
+  about: '소개 화면', signup: '가입 창',
 };
-export const USAGE_EVENTS = ['view', 'explore_step', 'related_company', 'brief_read', 'fresh_news_open', 'learning_open', 'learning_read', 'learning_continue'] as const;
+export const USAGE_EVENTS = ['view', 'explore_step', 'related_company', 'brief_read', 'fresh_news_open', 'learning_open', 'learning_read', 'learning_continue',
+  // 방문자가 어디까지 갔다가 멈추는지 보는 단계(2026-12-22). 종목·질문 글·주소는 싣지 않는다.
+  'about_pick', 'about_brief', 'about_ask', 'about_start', 'about_signup', 'about_app',
+  'ask_open', 'ask_sent', 'guest_limit', 'signup_open', 'kakao_click'] as const;
 export type UsageEvent = typeof USAGE_EVENTS[number];
 export interface UsageSample {
   id: string; session_id: string; started_at: string; ended_at: string;
@@ -104,3 +108,63 @@ export function aggregateUsage(rows: UsageRow[], today: string, days: number) {
   };
 }
 export type UsageSummary = ReturnType<typeof aggregateUsage>;
+
+/** 비회원 단계 — 관리자 이용 현황의 '어디까지 가나요?'. 같은 기간 안에서 단계마다 그 단계를 한 번이라도 지난 브라우저 수를 센다. */
+export const ABOUT_STEPS = [
+  ['about_view', '소개 화면 방문'], ['about_pick', '종목 고름'], ['about_brief', '결과 봄'],
+  ['about_ask', '주비 질문 누름'], ['about_start', '이 종목으로 시작'], ['about_app', '다른 링크로 앱 이동'], ['about_signup', '가입 누름'],
+] as const;
+export const APP_STEPS = [
+  ['app_view', '앱 방문'], ['ask_open', '질문창 열림'], ['ask_sent', '질문 보냄'], ['guest_limit', '비로그인 1회 다 씀'],
+  ['signup_open', '로그인·가입 창 열림'], ['kakao_click', '카카오 누름'],
+] as const;
+const STEP_LABELS: Record<string, string> = Object.fromEntries([...ABOUT_STEPS, ...APP_STEPS]);
+
+function stepOf(row: Pick<UsageRow, 'event' | 'feature'>): string | null {
+  if (row.event === 'view') return row.feature === 'about' ? 'about_view' : 'app_view';
+  return row.event && row.event in STEP_LABELS ? row.event : null;
+}
+
+/** 한 행이 '어디'였는지 — 단계 행은 단계 이름, 시간 행은 기능 이름. */
+function placeOf(row: Pick<UsageRow, 'event' | 'feature'>): string {
+  const step = stepOf(row);
+  return step && step !== 'about_view' && step !== 'app_view' ? STEP_LABELS[step] : USAGE_LABELS[row.feature];
+}
+
+/**
+ * 비회원 방문의 단계·끝난 곳·최근 방문 흐름. 회원 행은 세지 않는다(가입 뒤 활동은 회원 지표에서 본다).
+ * newAccounts는 같은 기간 새 계정 수 — 비회원 기록과 계정을 잇지 않으므로 '같은 사람'이라는 뜻은 아니다.
+ */
+export function aggregateFunnel(rows: UsageRow[], today: string, days: number, newAccounts: number | null) {
+  const since = shiftDay(today, 1 - days);
+  const guest = rows.filter(r => r.visitor_id && kstDay(r.started_at) >= since && kstDay(r.started_at) <= today)
+    .sort((a, b) => a.ended_at.localeCompare(b.ended_at) || a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id));
+  const reached = new Map<string, Set<string>>();
+  const sessions = new Map<string, UsageRow[]>();
+  for (const r of guest) {
+    const step = stepOf(r);
+    if (step) { const set = reached.get(step) ?? new Set<string>(); set.add(r.visitor_id!); reached.set(step, set); }
+    const key = `${r.visitor_id}:${r.session_id}`;
+    sessions.set(key, [...(sessions.get(key) ?? []), r]);
+  }
+  const count = (steps: readonly (readonly [string, string])[]) => steps.map(([id, label]) => ({ id, label, visitors: reached.get(id)?.size ?? 0 }));
+  const exits = new Map<string, number>();
+  const recent: { startedAt: string; activeMs: number; path: string[] }[] = [];
+  for (const list of sessions.values()) {
+    const last = list.at(-1)!;
+    const place = last.event === 'kakao_click' ? '카카오 로그인으로 이동' : placeOf(last);
+    exits.set(place, (exits.get(place) ?? 0) + 1);
+    const path: string[] = [];
+    for (const r of list) { const p = placeOf(r); if (path.at(-1) !== p) path.push(p); }
+    recent.push({ startedAt: list[0].started_at, activeMs: list.reduce((n, r) => n + r.active_ms, 0), path: path.slice(0, 14) });
+  }
+  return {
+    about: count(ABOUT_STEPS),
+    app: count(APP_STEPS),
+    newAccounts,
+    guestSessions: sessions.size,
+    exits: [...exits].map(([place, sessionsEnded]) => ({ place, sessions: sessionsEnded })).sort((a, b) => b.sessions - a.sessions),
+    recent: recent.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 15),
+  };
+}
+export type FunnelSummary = ReturnType<typeof aggregateFunnel>;

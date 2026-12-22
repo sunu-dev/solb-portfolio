@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, Search } from 'lucide-react';
 import { addGuestWatchEntry } from '@/lib/guestWatchlist';
 import { askLinkHref } from '@/lib/joobiAskLink';
+import { usageEvent } from '@/lib/usageTelemetry';
 import { marketTodayLabel, type MarketTodayItem } from '@/lib/marketToday';
 import { describeEarnings, selectEarningsDisplay } from '@/lib/stockEarningsSchedule';
 import {
@@ -154,11 +155,15 @@ export default function StockPicker() {
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  const toggle = (pick: Pick) => setPicks(current => current.some(item => item.symbol === pick.symbol)
+  // 이용 기록: 처음 고른 순간만 한 번(어떤 종목인지는 남기지 않는다).
+  const picked = useRef(false);
+  const notePick = () => { if (!picked.current) { picked.current = true; usageEvent('about_pick'); } };
+  const toggle = (pick: Pick) => { notePick(); setPicks(current => current.some(item => item.symbol === pick.symbol)
     ? current.filter(item => item.symbol !== pick.symbol)
-    : current.length >= MAX_PICKS ? current : [...current, pick]);
+    : current.length >= MAX_PICKS ? current : [...current, pick]); };
 
   const addFromSearch = (pick: Pick) => {
+    notePick();
     load(pick.symbol);
     setPicks(current => current.some(item => item.symbol === pick.symbol) || current.length >= MAX_PICKS ? current : [...current, pick]);
     setQuery('');
@@ -166,7 +171,7 @@ export default function StockPicker() {
 
   // 보기가 바뀌면 판 머리로 옮기고 제목에 초점을 둔다(위쪽 고정 머리에 가리지 않게 scroll-margin).
   const switchView = (next: 'pick' | 'brief') => {
-    if (next === 'brief') picks.forEach(pick => load(pick.symbol));
+    if (next === 'brief') { picks.forEach(pick => load(pick.symbol)); usageEvent('about_brief'); }
     setView(next);
     requestAnimationFrame(() => {
       if ((panel.current?.getBoundingClientRect().top ?? 0) < 80) panel.current?.scrollIntoView({ block: 'start' });
@@ -180,6 +185,7 @@ export default function StockPicker() {
   const marketLines = market.filter(item => markets.has(item.market));
 
   const start = () => {
+    usageEvent('about_start');
     // 로그인 기록이 있는 브라우저는 계정 화면으로만 보낸다(비로그인 목록은 로그인하면 걷어내므로 담지 않는다).
     if (document.documentElement.dataset.authHint !== 'member') picks.forEach(pick => addGuestWatchEntry(pick));
     router.push('/');

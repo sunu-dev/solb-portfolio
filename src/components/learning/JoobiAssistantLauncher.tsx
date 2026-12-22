@@ -26,7 +26,7 @@ function AssistantDialog({ symbol, name, showUsNotice, now, onClose, initialQues
   useModalViewport(true, viewport);
 
   return createPortal(<div ref={viewport} className={styles.overlay} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div ref={panel} className={styles.dialog} role="dialog" aria-modal="true" aria-label="주비에게 물어보기" tabIndex={-1}>
+    <div ref={panel} className={styles.dialog} role="dialog" aria-modal="true" data-usage-feature="assistant" aria-label="주비에게 물어보기" tabIndex={-1}>
       <div className={styles.body}>
         <DeferredJoobiChat key={`${owner}:${symbol ?? 'general'}`} symbol={symbol} name={name} onClose={onClose} embedded initialQuestion={initialQuestion} notice={showUsNotice ? <UsMarketClockNotice now={now} compact /> : undefined} />
       </div>

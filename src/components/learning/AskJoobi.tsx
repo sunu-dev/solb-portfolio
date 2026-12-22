@@ -167,6 +167,8 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
   useEffect(() => {
     if (initialQuestion) setQuestion(draft => draft || initialQuestion);
   }, [initialQuestion, setQuestion]);
+  // 이용 기록: 질문창이 열린 순간(어떤 종목·질문인지는 남기지 않는다).
+  useEffect(() => { usageEvent('ask_open'); }, []);
   useEffect(() => {
     if (owner === 'guest') return;
     const pending = takePendingQuestion();
@@ -228,6 +230,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
   const sendQuestion = async (agreed: boolean, retryQuestion?: string, selectedSymbol: string | null | undefined = confirmedSymbol, guestMode = false) => {
     const submittedQuestion = (retryQuestion ?? question).trim();
     if (request.current || !agreed || tooShort(submittedQuestion) || quota.remaining === 0) return;
+    usageEvent('ask_sent');
     const controller = new AbortController(); request.current = controller;
     let answered = false;
     let phase: 'session' | 'answer' = 'session';
@@ -260,7 +263,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
         next => { if (request.current !== controller || samePricePreview(next, shownPrices)) return; preview = next; setPricePreview(next); });
       if (request.current !== controller) return;
       const acceptedQuota = guestMode || quota.acceptResponse(data, owner);
-      if (guestMode && data.code === 'guest_daily_limit') { markGuestQuestionUsed(); setGuestLimit(true); }
+      if (guestMode && data.code === 'guest_daily_limit') { markGuestQuestionUsed(); setGuestLimit(true); usageEvent('guest_limit'); }
       if (!response.ok || !data.success) {
         // A write may have succeeded even if its acknowledgement was lost.
         // Refresh once; never automatically resend a potentially charged request.
@@ -337,7 +340,7 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     if (tooShort(question.trim()) || quota.remaining === 0) return;
     if (owner === 'guest') {
       // 비로그인은 하루 1개까지 답해요. 오늘 이미 물었으면 로그인으로, 처음이면 만 18세 확인 뒤 보내요.
-      if (guestLimit || guestQuestionUsedToday()) { savePendingQuestion(question, symbol === GENERAL_SUBJECT ? undefined : symbol); window.dispatchEvent(new CustomEvent('open-login')); return; }
+      if (guestLimit || guestQuestionUsedToday()) { usageEvent('guest_limit'); savePendingQuestion(question, symbol === GENERAL_SUBJECT ? undefined : symbol); window.dispatchEvent(new CustomEvent('open-login')); return; }
       if (guestAge !== 'confirmed') { setGuestAge('asking'); setError(''); return; }
       void sendQuestion(true, undefined, confirmedSymbol, true);
       return;

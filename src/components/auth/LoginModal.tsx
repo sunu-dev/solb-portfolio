@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import styles from './LoginModal.module.css';
 import JoobiLockup from '@/components/brand/JoobiLockup';
 import type { OAuthReturnFailure } from '@/lib/oauthRedirect';
+import { usageEvent } from '@/lib/usageTelemetry';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -42,6 +43,7 @@ export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError,
 
   const handleKakao = useCallback(async () => {
     if (isConnecting) return;
+    usageEvent('kakao_click');
     setConnectError('');
     setIsConnecting(true);
     let started = false;
@@ -56,6 +58,7 @@ export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError,
     const dialog = dialogRef.current;
     const previousOverflow = document.body.style.overflow;
     dialog?.showModal();
+    usageEvent('signup_open');
     titleRef.current?.focus({ preventScroll: true });
     document.body.style.overflow = 'hidden';
     return () => {
@@ -97,7 +100,7 @@ export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError,
   if (!isOpen) return null;
 
   return (
-    <dialog ref={dialogRef} className={styles.dialog} aria-labelledby="login-title"
+    <dialog ref={dialogRef} className={styles.dialog} data-usage-feature="signup" aria-labelledby="login-title"
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={handleOverlayClick}>
       <div className={styles.card}>

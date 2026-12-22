@@ -73,7 +73,8 @@ beforeEach(() => {
   h.fetch.mockReset().mockResolvedValue({ ok: true, json: async () => ({ success: true, report: { currentStatus: '시험용 설명', keyAdvice: [], conclusion: { desc: '시험용 결론' } } }) });
   vi.stubGlobal('fetch', h.fetch);
   vi.stubGlobal('requestAnimationFrame', (callback: () => void) => { callback(); return 1; });
-  vi.stubGlobal('window', { dispatchEvent: (event: Event) => { h.events.push(event.type); return true; } });
+  // 이용 기록은 어떤 단계인지까지 본다(joobi-usage:learning_open). 다른 창 열기 신호는 이름만.
+  vi.stubGlobal('window', { dispatchEvent: (event: Event) => { h.events.push(event.type === 'joobi-usage' ? `joobi-usage:${(event as CustomEvent).detail}` : event.type); return true; } });
   vi.stubGlobal('CustomEvent', class { type: string; detail: unknown; constructor(type: string, init?: { detail?: unknown }) { this.type = type; this.detail = init?.detail; } });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -153,7 +154,7 @@ describe('guest chat', () => {
     tapStarter('ETF는 주식과 뭐가 달라요?');
     const [card] = guestCards();
     expect(card.props).toEqual({ termId: 'etf', compareId: 'stock' });
-    expect(h.events).toEqual(['joobi-usage']);
+    expect(h.events).toEqual(['joobi-usage:learning_open']);
     expect(h.fetch).not.toHaveBeenCalled();
     expect(h.session).not.toHaveBeenCalled();
     expect(h.saved).not.toHaveBeenCalled();
@@ -193,13 +194,13 @@ describe('guest chat', () => {
     // 오늘 비로그인 질문을 이미 썼으면 로그인으로 이어진다(처음이면 만 18세 확인 — 아래 시험).
     h.guestUsed = true;
     submit({ symbol: 'MU' });
-    expect(h.events).toEqual(['open-login']);
+    expect(h.events).toEqual(['joobi-usage:guest_limit', 'open-login']);
     expect(h.saved).toHaveBeenCalledWith('최근 주가가 왜 움직였어요?', 'MU');
 
     h.values = []; h.refs = []; h.events = [];
     tapStarter(GUEST_STOCK_STARTER, { symbol: 'MU' });
     expect(guestCards({ symbol: 'MU' })[0].props).toEqual({ termId: 'market-cap', compareId: 'stock-price' });
-    expect(h.events).toEqual(['joobi-usage']);
+    expect(h.events).toEqual(['joobi-usage:learning_open']);
   });
 
   it('answers a typed dictionary word offline and sends anything else to login', () => {
@@ -208,13 +209,13 @@ describe('guest chat', () => {
     expect(send.props['aria-label']).toBe('질문 보내기');
     submit();
     expect(guestCards()[0].props).toEqual({ termId: 'short-sale', compareId: undefined });
-    expect(h.events).toEqual(['joobi-usage']);
+    expect(h.events).toEqual(['joobi-usage:learning_open']);
 
     h.guestUsed = true;
     fill('공매도 지금 해도 돼요?');
     expect(render().find(node => node.type === 'button' && node.props.type === 'submit')!.props['aria-label']).toBe('로그인하고 질문하기');
     submit();
-    expect(h.events).toEqual(['joobi-usage', 'open-login']);
+    expect(h.events).toEqual(['joobi-usage:learning_open', 'joobi-usage:guest_limit', 'open-login']);
     expect(h.saved).toHaveBeenCalledWith('공매도 지금 해도 돼요?', undefined);
     expect(guestCards()).toHaveLength(1);
   });
@@ -260,7 +261,8 @@ describe('signed-in chat is unchanged', () => {
     expect(JSON.parse(h.fetch.mock.calls[0][1].body).questionText).toBe('ETF는 주식과 뭐가 달라요?');
     await vi.waitFor(() => expect(render().some(node => node.type === JoobiAnswerBody)).toBe(true));
     expect(guestCards()).toHaveLength(0);
-    expect(h.events).not.toContain('joobi-usage');
+    expect(h.events).not.toContain('joobi-usage:learning_open');
+    expect(h.events).toContain('joobi-usage:ask_sent');
   });
 
   it('sends a typed dictionary word to the AI as before', async () => {

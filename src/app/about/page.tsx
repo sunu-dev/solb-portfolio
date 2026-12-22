@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowRight, Check } from 'lucide-react';
 import JoobiLockup from '@/components/brand/JoobiLockup';
 import StockPicker from './StockPicker';
+import AboutTelemetry from './AboutTelemetry';
 import styles from './page.module.css';
 
 const title = '주비 소개 — 내 주식을 이해하는 개인 주식비서';
@@ -58,6 +59,7 @@ const benefits = [
 export default function AboutPage() {
   return (
     <div className={styles.page}>
+      <AboutTelemetry />
       <a href="#about-main" className={styles.skipLink}>본문으로 바로가기</a>
       <header className={styles.header}>
         <div className={styles.headerInner}>

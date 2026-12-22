@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { supabase } from '@/lib/supabase';
-import { activeElapsed, kstDay, type UsageFeature, type UsageSample, USAGE_EVENTS, type UsageEvent } from '@/lib/usageMetrics';
+import { attachUsageRecorder } from '@/lib/usageTelemetry';
+import { activeElapsed, kstDay, type UsageFeature, type UsageSample, USAGE_EVENTS, USAGE_FEATURES, type UsageEvent } from '@/lib/usageMetrics';
 
 function visitorId(): string {
   try {
@@ -12,9 +12,35 @@ function visitorId(): string {
   } catch { return crypto.randomUUID(); }
 }
 
+/**
+ * 한 방문 = 같은 탭에서 30분 안에 이어진 이용(2026-12-22). 소개 화면에서 앱으로 넘어가거나 새로고침해도 같은 방문으로 이어 세야
+ * '어디까지 갔다가 멈췄는지'를 볼 수 있다. 탭 저장소(sessionStorage)라 탭을 닫으면 사라진다.
+ */
+const SESSION_KEY = 'joobi_usage_session_v1';
+const SESSION_IDLE_MS = 1800000;
+// 비회원↔회원이 바뀌면(로그인·로그아웃) 새 방문으로 시작한다 — 같은 방문 번호로 비회원 기록과 계정이 이어지지 않게.
+type Who = 'guest' | 'member';
+function resumeSession(now: number, who: Who): string {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null') as { id?: unknown; at?: unknown; who?: unknown } | null;
+    if (saved && saved.who === who && typeof saved.id === 'string' && /^[0-9a-f-]{36}$/i.test(saved.id) && typeof saved.at === 'number' && now - saved.at < SESSION_IDLE_MS) return saved.id;
+  } catch { /* 저장소를 못 쓰면 이 화면만의 방문으로 센다. */ }
+  return crypto.randomUUID();
+}
+function touchSession(id: string, now: number, who: Who) {
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ id, at: now, who })); } catch { /* 위와 같음 */ }
+}
+
+const isFeature = (value: string | undefined): value is UsageFeature => !!value && (USAGE_FEATURES as readonly string[]).includes(value);
+
 function readingFeature(fallback: UsageFeature): UsageFeature {
-  const modal = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
+  // 로그인·가입 창(<dialog>)과 주비 질문창처럼 스스로 이름표를 단 창이 맨 위에 있으면 그 이름으로 센다.
+  const tagged = document.querySelector<HTMLElement>('dialog[open][data-usage-feature]')?.dataset.usageFeature;
+  if (isFeature(tagged)) return tagged;
+  const modals = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]');
+  const modal = modals[modals.length - 1];
   if (!modal) return fallback;
+  if (isFeature(modal.dataset.usageFeature)) return modal.dataset.usageFeature;
   const bounds = modal.getBoundingClientRect();
   const line = bounds.top + Math.min(bounds.height * .35, 200);
   const company = modal.querySelector<HTMLElement>('[data-context-exploration], [data-catalog-exploration]');
@@ -28,22 +54,22 @@ function readingFeature(fallback: UsageFeature): UsageFeature {
   return current;
 }
 
-export function useUsageTelemetry({ enabled, userId, feature }: { enabled: boolean; userId: string | null; feature: UsageFeature }) {
+/**
+ * guestOnly: 소개 화면처럼 로그인 라이브러리를 싣지 않는 화면. 로그인 기록이 있는 브라우저에서는 켜지 않는다(부르는 쪽이 판단).
+ */
+export function useUsageTelemetry({ enabled, userId, feature, guestOnly = false }: { enabled: boolean; userId: string | null; feature: UsageFeature; guestOnly?: boolean }) {
   const featureRef = useRef(feature);
   useEffect(() => { featureRef.current = feature; }, [feature]);
   useEffect(() => {
     if (!enabled || navigator.webdriver) return;
     let disposed = false;
     let stop: (() => void) | undefined;
-    // Resolve identity once and keep refreshed tokens. Never relabel old member samples as guests.
-    void supabase.auth.getSession().then(({ data }) => {
-      if (disposed || (data.session?.user.id ?? null) !== userId) return;
-      let token = data.session?.access_token;
-      const auth = supabase.auth.onAuthStateChange((_event, session) => {
-        if ((session?.user.id ?? null) === userId) token = session?.access_token;
-      });
+    const identity: { token?: string } = {};
+    const begin = (unsubscribe: () => void) => {
       const visitor = visitorId();
-      let sessionId = crypto.randomUUID();
+      const who: Who = userId ? 'member' : 'guest';
+      let sessionId = resumeSession(Date.now(), who);
+      touchSession(sessionId, Date.now(), who);
       let previous = performance.now();
       let lastInteraction = previous;
       let foreground = document.visibilityState === 'visible' && document.hasFocus();
@@ -68,15 +94,16 @@ export function useUsageTelemetry({ enabled, userId, feature }: { enabled: boole
         if (elapsed > 0) {
           const start = Date.now() - Math.floor(now - previous);
           push(start, start + elapsed, elapsed);
+          touchSession(sessionId, Date.now(), who);
         }
         previous = now;
         current = readingFeature(featureRef.current);
       };
       const flush = () => {
-        if (sending || !pending.length || (userId && !token)) return;
+        if (sending || !pending.length || (userId && !identity.token)) return;
         const batch = pending.slice(0, 20);
         sending = true;
-        void fetch('/api/usage', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        void fetch('/api/usage', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(identity.token ? { Authorization: `Bearer ${identity.token}` } : {}) },
           body: JSON.stringify({ visitorId: visitor, samples: batch }), keepalive: true,
         }).then(response => {
           if (response.ok || response.status === 400 || response.status === 413) {
@@ -84,26 +111,38 @@ export function useUsageTelemetry({ enabled, userId, feature }: { enabled: boole
           }
         }).catch(() => {}).finally(() => { sending = false; });
       };
+      // 화면을 떠날 때 보내는 중이라 남은 기록(예: 소개 화면의 마지막 단계)은 비회원만 beacon으로 한 번 더 보낸다.
+      // 회원은 인증 머리글이 필요해 beacon을 쓸 수 없다. 같은 id는 서버가 한 번만 저장한다.
+      const beaconRest = () => {
+        if (userId || !pending.length || typeof navigator.sendBeacon !== 'function') return;
+        try { navigator.sendBeacon('/api/usage', new Blob([JSON.stringify({ visitorId: visitor, samples: pending.slice(0, 20) })], { type: 'application/json' })); } catch { /* 보내지 못하면 버린다 */ }
+      };
       const interact = () => {
         const now = performance.now();
         // Pointer movement can fire hundreds of times per second; the 5s timer
         // measures reading position while interaction only renews the idle clock.
         if (now - lastInteraction < 1000) { lastInteraction = now; return; }
         measure();
-        if (now - lastInteraction >= 1800000) sessionId = crypto.randomUUID();
+        if (now - lastInteraction >= SESSION_IDLE_MS) sessionId = crypto.randomUUID();
         lastInteraction = now;
+        touchSession(sessionId, Date.now(), who);
       };
       const focus = () => { measure(); foreground = document.visibilityState === 'visible' && document.hasFocus(); if (foreground) interact(); else flush(); };
+      const place = (kind: UsageEvent) => {
+        if (kind === 'explore_step' || kind === 'related_company') current = 'company';
+        if (kind.startsWith('learning_')) current='learning';
+        if (kind==='brief_read'||kind==='fresh_news_open'||kind==='ask_open'||kind==='ask_sent'||kind==='guest_limit') current='assistant';
+        if (kind.startsWith('about_')) current = 'about';
+        if (kind === 'signup_open' || kind === 'kakao_click') current = 'signup';
+      };
       const event = (e: Event) => {
         const kind = (e as CustomEvent<UsageEvent>).detail;
         if (!USAGE_EVENTS.includes(kind) || !foreground) return;
         interact();
-        if (kind === 'explore_step' || kind === 'related_company') current = 'company';
-        if (kind.startsWith('learning_')) current='learning';
-        if (kind==='brief_read'||kind==='fresh_news_open') current='assistant';
+        place(kind);
         push(Date.now(), Date.now(), 0, kind); flush();
       };
-      const hide = () => { measure(); flush(); foreground = false; };
+      const hide = () => { measure(); const busy = sending; flush(); if (busy) beaconRest(); foreground = false; };
       const inputEvents = ['pointerdown','pointermove','keydown','scroll','touchstart'] as const;
       inputEvents.forEach(e => window.addEventListener(e, interact, { passive: true, capture: true }));
       window.addEventListener('focus', focus); window.addEventListener('blur', focus);
@@ -112,15 +151,33 @@ export function useUsageTelemetry({ enabled, userId, feature }: { enabled: boole
       const tick = window.setInterval(measure, 5000);
       const send = window.setInterval(() => { measure(); flush(); }, 30000);
       push(Date.now(), Date.now(), 0, 'view');
+      // 기록기가 켜지기 전에 생긴 단계(바로 열린 로그인 창·질문창)를 그 시각 그대로 넣는다.
+      const recorder = attachUsageRecorder();
+      for (const item of recorder.early) { place(item.event); push(item.at, item.at, 0, item.event); }
+      if (recorder.early.length) { current = readingFeature(featureRef.current); flush(); }
       stop = () => {
-        measure(); flush(); auth.data.subscription.unsubscribe();
+        recorder.detach();
+        measure(); const busy = sending; flush(); if (busy) beaconRest(); unsubscribe();
         clearInterval(tick); clearInterval(send);
         inputEvents.forEach(e => window.removeEventListener(e, interact, true));
         window.removeEventListener('focus', focus); window.removeEventListener('blur', focus);
         document.removeEventListener('visibilitychange', focus); window.removeEventListener('pagehide', hide);
         window.removeEventListener('pageshow', focus); window.removeEventListener('joobi-usage', event);
       };
-    }).catch(() => {});
+    };
+    if (guestOnly) {
+      if (!userId) begin(() => {});
+    } else {
+      // Resolve identity once and keep refreshed tokens. Never relabel old member samples as guests.
+      void import('@/lib/supabase').then(({ supabase }) => supabase.auth.getSession().then(({ data }) => {
+        if (disposed || (data.session?.user.id ?? null) !== userId) return;
+        identity.token = data.session?.access_token;
+        const auth = supabase.auth.onAuthStateChange((_event, session) => {
+          if ((session?.user.id ?? null) === userId) identity.token = session?.access_token;
+        });
+        begin(() => auth.data.subscription.unsubscribe());
+      })).catch(() => {});
+    }
     return () => { disposed = true; stop?.(); };
-  }, [enabled, userId]);
+  }, [enabled, userId, guestOnly]);
 }
