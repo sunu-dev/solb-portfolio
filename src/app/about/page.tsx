@@ -1,8 +1,9 @@
 import readingUI from '../../components/ui/ReadingUI.module.css';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowDown, ArrowRight, BookOpen, CalendarDays, Check, Layers3 } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import JoobiLockup from '@/components/brand/JoobiLockup';
+import StockPicker from './StockPicker';
 import styles from './page.module.css';
 
 const title = '주비 소개 — 내 주식을 이해하는 개인 주식비서';
@@ -48,9 +49,11 @@ const questions = [
   },
 ];
 
-function PreviewLabel() {
-  return <span className={styles.previewLabel}>설명용 예시</span>;
-}
+const benefits = [
+  '고른 종목을 저장해 휴대폰과 컴퓨터에서 함께 봐요',
+  '주비에게 하루 15번까지 물어볼 수 있어요',
+  '아침 소식과 정한 가격에 닿았을 때 알림을 켤 수 있어요',
+];
 
 export default function AboutPage() {
   return (
@@ -62,7 +65,7 @@ export default function AboutPage() {
             <JoobiLockup variant="header" />
           </Link>
           <nav aria-label="서비스 소개" className={styles.headerNav}>
-            <a href="#experience" className={styles.navLink}>주비가 하는 일</a>
+            <a href="#more" className={styles.navLink}>더 둘러보기</a>
             <a href="#getting-started" className={styles.navLink}>이용 안내</a>
             <Link href="/?view=insights" className={styles.headerAction}>주비 열기 <ArrowRight size={16} aria-hidden="true" /></Link>
           </nav>
@@ -77,123 +80,53 @@ export default function AboutPage() {
               <span>내 주식이 궁금할 때,</span>
               <span>주비에게.</span>
             </h1>
-            <p className={styles.heroDescription}>가격은 알겠는데, 무슨 뜻인지 모르겠다면.<br className={styles.desktopBreak} /> 내 종목의 변화와 시장 소식을 함께 살펴보고,<br className={styles.desktopBreak} /> 이해하는 데 필요한 설명을 만나보세요.</p>
-            <div className={styles.actions}>
-              <Link href="/?view=insights" className={styles.primary}>주비 리포트 보기 <ArrowRight size={19} aria-hidden="true" /></Link>
-              <Link href="/?sample=1" className={styles.secondary}>샘플로 둘러보기</Link>
-            </div>
-            <p className={styles.actionNote}>로그인 전에 둘러볼 수 있어요.</p>
+            <p className={styles.heroDescription}>종목만 고르면 오늘 가격이 어땠는지,<br className={styles.desktopBreak} /> 어떤 기사가 나왔는지, 다음 실적 발표는 언제인지<br className={styles.desktopBreak} /> 쉬운 말로 챙겨 드려요.</p>
+            <p className={styles.actionNote}>가입하지 않아도 지금 바로 해 볼 수 있어요.</p>
           </div>
-
-          <figure className={styles.heroVisual} aria-label="용어의 뜻에서 기업에 전해지는 영향까지 살펴보는 주비 리포트 예시">
-            <div className={styles.reportPreview}>
-              <div className={styles.previewHeader}>
-                <span className={styles.previewBrand}><BookOpen size={18} aria-hidden="true" /> 주비 리포트</span>
-                <PreviewLabel />
-              </div>
-              <p className={styles.reportKicker}>오늘 궁금한 이야기</p>
-              <h2 className={styles.reportTitle}>금리 소식이<br />내 주식과 무슨 상관일까요?</h2>
-              <p className={styles.reportIntro}>금리는 돈을 빌리는 비용이에요.<br />기업이 부담하는 이자에도 영향을 줘요.</p>
-              <div className={styles.connectionPreview}>
-                <div><span className={styles.connectionNumber}>01</span><span>금리가 달라지면</span></div>
-                <ArrowDown className={styles.connectionArrow} size={16} aria-hidden="true" />
-                <div><span className={styles.connectionNumber}>02</span><span>기업의 이자 부담과 투자 계획에 영향</span></div>
-                <ArrowDown className={styles.connectionArrow} size={16} aria-hidden="true" />
-                <div className={styles.connectionLast}><span className={styles.connectionNumber}>03</span><span>앞으로 벌어들일 이익의 기대도 변화</span></div>
-              </div>
-              <div className={styles.conditionNote}><span>함께 볼 점</span><p>기업의 빚 규모와 시장의 예상에 따라 영향은 달라져요.</p></div>
-            </div>
-            <figcaption>서비스의 설명 방식을 보여주는 예시예요.</figcaption>
-          </figure>
+          <StockPicker />
         </section>
 
-        <section id="experience" className={styles.experience} aria-labelledby="experience-title">
+        <section id="more" className={styles.trySection} aria-labelledby="more-title">
           <div className={styles.container}>
             <div className={styles.sectionHeading}>
-              <p className={styles.eyebrow}>이해가 쌓이는 투자</p>
-              <h2 id="experience-title">무슨 뜻인지부터,<br />내 투자에서 볼 것까지.</h2>
-              <p>궁금한 순간에 필요한 만큼.<br />어려운 이야기의 앞뒤를 연결해드려요.</p>
+              <p className={styles.eyebrow}>주비 안에서 더</p>
+              <h2 id="more-title">가입하기 전에<br />더 둘러봐도 좋아요.</h2>
             </div>
-
-            <div className={styles.valueGrid}>
-              <article className={styles.valueItem}>
-                <span className={styles.valueNumber}>01</span>
-                <h3>말뜻부터 쉽게</h3>
-                <p>물가, 금리, 주당순이익.<br />약어 속에 숨은 뜻을 익숙한 말로 풀어요.</p>
+            <div className={styles.tryGrid}>
+              <article className={styles.tryCard}>
+                <span className={styles.tryNumber}>01</span>
+                <h3>내 주식 화면 미리 보기</h3>
+                <p>보유 종목과 손익, 오늘 바뀐 점이 어떻게 보이는지 예시 종목으로 먼저 둘러봐요.</p>
+                <Link href="/?sample=1" className={styles.textLink}>예시로 둘러보기 <ArrowRight size={18} aria-hidden="true" /></Link>
               </article>
-              <article className={styles.valueItem}>
-                <span className={styles.valueNumber}>02</span>
-                <h3>영향은 차근차근</h3>
-                <p>시장 변화가 기업의 매출과 비용에<br className={styles.desktopBreak} /> 전해지는 과정을 함께 살펴봐요.</p>
+              <article className={styles.tryCard}>
+                <span className={styles.tryNumber}>02</span>
+                <h3>어려운 발표 풀어 읽기</h3>
+                <p>금리·물가 같은 발표가 무슨 뜻이고, 회사와 내 주식까지 어떻게 이어지는지 차근차근 읽어요.</p>
+                <Link href="/?view=insights&guide=rates" className={styles.textLink}>금리 해설 읽어 보기 <ArrowRight size={18} aria-hidden="true" /></Link>
               </article>
-              <article className={styles.valueItem}>
-                <span className={styles.valueNumber}>03</span>
-                <h3>다음에 볼 것까지</h3>
-                <p>기업마다 달라질 조건을 짚고,<br className={styles.desktopBreak} /> 관련 발표와 확인할 내용을 이어서 봐요.</p>
+              <article className={styles.tryCard}>
+                <span className={styles.tryNumber}>03</span>
+                <h3>주비에게 물어보기</h3>
+                <p>궁금한 걸 그대로 물어보세요. 가입하기 전에도 하루 한 번 물어볼 수 있어요. 처음 물을 때 성인인지 확인해요.</p>
+                <Link href="/?ask=1" className={styles.textLink}>주비에게 물어보기 <ArrowRight size={18} aria-hidden="true" /></Link>
               </article>
             </div>
-            <Link href="/?view=insights&guide=rates" className={styles.textLink}>금리 해설 직접 읽어보기 <ArrowRight size={18} aria-hidden="true" /></Link>
           </div>
-        </section>
-
-        <section className={`${styles.container} ${styles.featureSection}`} aria-labelledby="portfolio-title">
-          <div className={styles.featureCopy}>
-            <p className={styles.featureLabel}><Layers3 size={19} aria-hidden="true" /> 내 주식</p>
-            <h2 id="portfolio-title">흩어진 내 종목을<br />한곳에서.</h2>
-            <p>보유한 주식과 관심 있는 회사를 모아보세요. 시세와 손익, 관련 뉴스를 오가며 지금 내 투자에 어떤 변화가 있는지 살펴볼 수 있어요.</p>
-            <ul className={styles.featureList}>
-              <li><Check size={18} aria-hidden="true" /> 한국·미국 종목을 회사 이름으로 검색</li>
-              <li><Check size={18} aria-hidden="true" /> 보유·관심 종목과 손익을 한눈에</li>
-              <li><Check size={18} aria-hidden="true" /> 관련 뉴스와 종목 상세로 자연스럽게</li>
-            </ul>
-            <Link href="/?sample=1" className={styles.textLink}>내 주식 화면 둘러보기 <ArrowRight size={18} aria-hidden="true" /></Link>
-          </div>
-          <figure className={styles.portfolioVisual}>
-            <div className={styles.portfolioPreview}>
-              <div className={styles.previewHeader}><strong>내 주식</strong><PreviewLabel /></div>
-              <div className={styles.portfolioTabs}><span className={styles.activePreviewTab}>보유 종목</span><span>관심 종목</span></div>
-              <div className={styles.stockRow}><span className={styles.companyIcon}>삼</span><div><strong>삼성전자</strong><span>한국 · 원화</span></div><span className={styles.holdingLabel}>보유</span></div>
-              <div className={styles.stockRow}><span className={styles.companyIcon}>애</span><div><strong>애플</strong><span>미국 · 달러</span></div><span className={styles.holdingLabel}>보유</span></div>
-              <div className={styles.stockRow}><span className={styles.companyIcon}>엔</span><div><strong>엔비디아</strong><span>미국 · 달러</span></div><span className={styles.holdingLabel}>보유</span></div>
-              <div className={styles.portfolioFootnote}><BookOpen size={18} aria-hidden="true" /><p>종목을 살펴보다 궁금해진 용어도<br />하나씩 알아갈 수 있어요.</p></div>
-            </div>
-            <figcaption>구성을 간추린 예시로, 종목 추천이 아니에요.</figcaption>
-          </figure>
-        </section>
-
-        <section className={`${styles.container} ${styles.featureSection} ${styles.calendarSection}`} aria-labelledby="calendar-title">
-          <div className={styles.featureCopy}>
-            <p className={styles.featureLabel}><CalendarDays size={19} aria-hidden="true" /> 경제 일정과 해설</p>
-            <h2 id="calendar-title">발표 전에도,<br />발표 후에도.</h2>
-            <p>한국 시간으로 주요 일정을 챙기고, 발표가 나오면 확인된 결과와 의미를 함께 읽어요. 숫자만 확인하고 끝나지 않도록 필요한 배경 설명도 이어져요.</p>
-            <ul className={styles.featureList}>
-              <li><Check size={18} aria-hidden="true" /> 예정된 일정과 발표 결과를 구분</li>
-              <li><Check size={18} aria-hidden="true" /> 용어의 뜻과 시장에 전해지는 과정</li>
-              <li><Check size={18} aria-hidden="true" /> 출처와 함께 확인하는 배경 설명</li>
-            </ul>
-            <Link href="/?view=insights" className={styles.textLink}>지금 발표된 소식 보기 <ArrowRight size={18} aria-hidden="true" /></Link>
-          </div>
-          <figure className={styles.calendarVisual}>
-            <div className={styles.calendarPreview}>
-              <div className={styles.previewHeader}><strong>경제 일정</strong><PreviewLabel /></div>
-              <div className={styles.eventRow}><span className={styles.eventStatus}>발표 전</span><div><h3>무엇을 발표하나요?</h3><p>미국 소비자물가지수</p><span>가계가 사는 상품과 서비스의 가격 변화예요.</span></div></div>
-              <div className={styles.eventRow}><span className={styles.eventStatus}>발표 후</span><div><h3>어떻게 달라졌나요?</h3><p>발표 결과와 이전 수치를 함께</p><span>물가의 오름세가 강해졌는지, 약해졌는지 살펴봐요.</span></div></div>
-              <div className={styles.eventRow}><span className={styles.eventStatus}>이어서</span><div><h3>무엇을 더 볼까요?</h3><p>금리와 기업의 비용에 미칠 영향</p><span>시장 예상과 기업별 차이도 함께 확인해요.</span></div></div>
-            </div>
-            <figcaption>실제 발표 결과가 아닌, 이용 흐름을 설명하는 예시예요.</figcaption>
-          </figure>
         </section>
 
         <section id="getting-started" className={styles.startSection} aria-labelledby="start-title">
           <div className={`${styles.container} ${styles.startInner}`}>
             <div className={styles.startCopy}>
-              <p className={styles.eyebrow}>천천히, 직접 써보세요</p>
-              <h2 id="start-title">첫 시작은<br />궁금한 소식 하나면 돼요.</h2>
-              <p>리포트를 읽고, 샘플로 내 주식 화면을 둘러보세요.<br className={styles.desktopBreak} /> 마음에 들면 카카오 계정으로 바로 무료로 시작할 수 있어요.</p>
+              <p className={styles.eyebrow}>써 보고 마음에 들면</p>
+              <h2 id="start-title">가입하면<br />이어서 할 수 있어요.</h2>
+              <ul className={styles.featureList}>
+                {benefits.map(item => <li key={item}><Check size={18} aria-hidden="true" /> {item}</li>)}
+              </ul>
               <div className={styles.actions}>
-                <Link href="/?view=insights" className={styles.primary}>주비 리포트 보기 <ArrowRight size={19} aria-hidden="true" /></Link>
-                <Link href="/?signup=1" className={styles.secondary}>카카오로 무료 시작하기</Link>
+                <Link href="/?signup=1" className={styles.primary}>카카오로 무료 시작하기 <ArrowRight size={19} aria-hidden="true" /></Link>
               </div>
+              <p className={styles.actionNote}>무료 · 증권사 계좌 연결 없음 · 가입할 때 성인 확인과 필수 동의를 거쳐요.</p>
             </div>
             <div className={styles.faq}>
               <h3>시작 전에 궁금한 점</h3>

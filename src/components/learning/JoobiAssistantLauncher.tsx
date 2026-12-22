@@ -13,10 +13,11 @@ import UsMarketClockNotice from '@/components/portfolio/UsMarketClockNotice';
 import { usePersonalDictionary } from './PersonalLearningProvider';
 import JoobiAvatar from './JoobiAvatar';
 import { peekPendingQuestion } from '@/lib/joobiPendingQuestion';
+import { readAskLink } from '@/lib/joobiAskLink';
 import styles from './JoobiAssistantLauncher.module.css';
 
-function AssistantDialog({ symbol, name, showUsNotice, now, onClose }: {
-  symbol?: string; name?: string; showUsNotice: boolean; now: number; onClose: () => void;
+function AssistantDialog({ symbol, name, showUsNotice, now, onClose, initialQuestion }: {
+  symbol?: string; name?: string; showUsNotice: boolean; now: number; onClose: () => void; initialQuestion?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -27,7 +28,7 @@ function AssistantDialog({ symbol, name, showUsNotice, now, onClose }: {
   return createPortal(<div ref={viewport} className={styles.overlay} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div ref={panel} className={styles.dialog} role="dialog" aria-modal="true" aria-label="주비에게 물어보기" tabIndex={-1}>
       <div className={styles.body}>
-        <DeferredJoobiChat key={`${owner}:${symbol ?? 'general'}`} symbol={symbol} name={name} onClose={onClose} embedded notice={showUsNotice ? <UsMarketClockNotice now={now} compact /> : undefined} />
+        <DeferredJoobiChat key={`${owner}:${symbol ?? 'general'}`} symbol={symbol} name={name} onClose={onClose} embedded initialQuestion={initialQuestion} notice={showUsNotice ? <UsMarketClockNotice now={now} compact /> : undefined} />
       </div>
     </div>
   </div>, document.body);
@@ -63,6 +64,19 @@ export default function JoobiAssistantLauncher({ symbol, name, inDialog = false 
     const frame = requestAnimationFrame(() => { setResumedSymbol(pending.symbol); setOpen(true); });
     return () => cancelAnimationFrame(frame);
   }, [owner, inDialog, symbol]);
+  // 소개 화면·홍보 글의 "주비에게 물어보기" 링크(/?ask=1, /?ask=질문, /?stock=종목&ask=질문)는 맞는 자리의 질문창을 바로 연다.
+  // 홈의 질문창은 종목이 없는 링크만, 종목 화면의 질문창은 그 종목 링크만 받는다. 주소에서는 한 번만 읽고 지운다.
+  const [linkedQuestion, setLinkedQuestion] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const link = readAskLink(window.location.search);
+    if (!link) return;
+    if (inDialog ? link.symbol !== symbol?.toUpperCase() : !!(link.symbol || symbol)) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('ask');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    // 주소를 이미 지웠으므로 개발 모드의 두 번째 실행에서는 열 수 없다 — 프레임을 취소하지 않는다.
+    requestAnimationFrame(() => { setLinkedQuestion(link.question); setOpen(true); });
+  }, [inDialog, symbol]);
   const now = useNow();
   const showUsNotice = usePortfolioStore(state => needsUsClockNotice(symbol, state.stocks));
   // Phones only (CSS): slide away while reading down, back on scroll up. The stock detail's docked bar takes
@@ -82,6 +96,6 @@ export default function JoobiAssistantLauncher({ symbol, name, inDialog = false 
   return <>
     {/* The dock is `display: contents` on wide screens, so the button floats there exactly as on the app shell. */}
     {inDialog ? <div className={styles.dock} data-joobi-dock>{button}</div> : button}
-    {open && <AssistantDialog symbol={symbol ?? resumedSymbol} name={symbol ? name : undefined} showUsNotice={showUsNotice} now={now} onClose={() => { setOpen(false); setResumedSymbol(undefined); }} />}
+    {open && <AssistantDialog symbol={symbol ?? resumedSymbol} name={symbol ? name : undefined} showUsNotice={showUsNotice} now={now} initialQuestion={linkedQuestion} onClose={() => { setOpen(false); setResumedSymbol(undefined); setLinkedQuestion(undefined); }} />}
   </>;
 }

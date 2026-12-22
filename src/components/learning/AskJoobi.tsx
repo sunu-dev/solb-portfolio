@@ -61,9 +61,11 @@ const samePricePreview = (a?: JoobiPricePreview | null, b?: JoobiPricePreview | 
   && a.otherWindow?.day === b.otherWindow?.day && a.otherWindow?.baselineDay === b.otherWindow?.baselineDay
   && a.otherWindow?.sessionState === b.otherWindow?.sessionState && a.otherWindow?.changePercent === b.otherWindow?.changePercent
   && a.prices.length === b.prices.length && a.prices.every((price, index) => price.symbol === b.prices[index].symbol && price.label === b.prices[index].label && price.changePercent === b.prices[index].changePercent);
-export default function AskJoobi({ symbol: initialSymbol, name: initialName, initialContext, embedded = false, notice, onClose }: {
+export default function AskJoobi({ symbol: initialSymbol, name: initialName, initialContext, embedded = false, notice, onClose, initialQuestion }: {
   symbol?: string; name?: string; initialContext?: ConversationContext;
   embedded?: boolean; notice?: ReactNode; onClose?: () => void;
+  /** 소개 화면 등에서 링크로 가져온 질문. 입력창에 채우기만 하고 보내지 않는다(쓰던 초안이 있으면 그대로 둔다). */
+  initialQuestion?: string;
 }) {
   const { owner, entries } = usePersonalDictionary();
   const stocks = usePortfolioStore(state => state.stocks);
@@ -162,6 +164,9 @@ export default function AskJoobi({ symbol: initialSymbol, name: initialName, ini
     });
     return () => cancelAnimationFrame(frame);
   }, [embedded]);
+  useEffect(() => {
+    if (initialQuestion) setQuestion(draft => draft || initialQuestion);
+  }, [initialQuestion, setQuestion]);
   useEffect(() => {
     if (owner === 'guest') return;
     const pending = takePendingQuestion();
