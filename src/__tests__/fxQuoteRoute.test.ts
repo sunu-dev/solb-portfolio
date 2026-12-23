@@ -33,7 +33,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe('FX quote API contracts', () => {
   it('keeps current KOSDAQ and WTI levels when their previous session is missing', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: string) => yahooResponse(incompleteMacro(input.includes('CL=F') ? 94.7 : 777.8))));
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => yahooResponse(incompleteMacro(decodeURIComponent(input).includes('CL=F') ? 94.7 : 777.8))));
     const response = await batchQuote(new NextRequest('http://localhost/api/quotes', {
       method: 'POST', body: JSON.stringify({ symbols: ['^KQ11', 'USOIL'] }),
     }));
@@ -51,8 +51,23 @@ describe('FX quote API contracts', () => {
     expect(await response.json()).toMatchObject({ c: price, pc: null, d: null, dp: null });
   });
 
+  it('asks for every index by its plain name, so a missing daily close is filled from the intraday chart', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input), symbol = decodeURIComponent(url.pathname.split('/').at(-1)!);
+      asked.push(symbol);
+      return yahooResponse(url.searchParams.get('interval') === '5m'
+        ? { meta: { symbol, regularMarketPrice: 100, previousClose: 95 } } : incompleteMacro(100));
+    }));
+    const symbols = ['^GSPC', '^IXIC', '^VIX', '^KS11', '^KQ11', 'USOIL'];
+    const response = await batchQuote(new NextRequest('http://localhost/api/quotes', { method: 'POST', body: JSON.stringify({ symbols }) }));
+    const { quotes } = await response.json();
+    for (const symbol of symbols) expect(quotes[symbol]).toMatchObject({ c: 100, pc: 95, dp: 5.26 });
+    expect(asked.filter(symbol => symbol.includes('%'))).toEqual([]);
+  });
+
   it('returns the current FX rate and both Korean indices through the public batch route', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: string) => yahooResponse(input.includes('USDKRW=X')
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => yahooResponse(decodeURIComponent(input).includes('USDKRW=X')
       ? missingPrevious : { meta: { regularMarketPrice: 6000, previousClose: 5900 } })));
     const response = await batchQuote(batchRequest());
     expect(response.status).toBe(200);

@@ -11,14 +11,9 @@ import {
 const FINNHUB_BASE = 'https://finnhub.io/api/v1';
 const YAHOO_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)';
 
-// Yahoo Finance symbol mapping for indices
-const YAHOO_INDEX_MAP: Record<string, string> = {
-  '^GSPC': '%5EGSPC',
-  '^IXIC': '%5EIXIC',
-  '^VIX': '%5EVIX',
-  '^KS11': '%5EKS11',
-  'USOIL': 'CL=F',
-};
+// 우리 이름과 Yahoo 이름이 다른 것만 적는다. 주소용 변환(%5E)은 요청 직전에 한 번만 한다 — 여기에 변환된 이름을
+// 적어 두면 전일 종가를 다시 찾을 때 두 번 변환돼 코스피·VIX가 '전일 대비 미확인'으로 나왔다(2026-12-23).
+const YAHOO_INDEX_MAP: Record<string, string> = { 'USOIL': 'CL=F' };
 
 interface QuoteResult {
   provider?: 'Finnhub';
@@ -36,7 +31,7 @@ async function fetchFromYahoo(symbol: string): Promise<YahooQuote | null> {
   const yahooSymbol = YAHOO_INDEX_MAP[symbol] || symbol;
   try {
     const data = await boundedFetch(
-      `https://query1.finance.yahoo.com/v8/finance/chart/${yahooSymbol}?range=5d&interval=1d`,
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=5d&interval=1d`,
       2500, response => response.json(), { headers: { 'User-Agent': YAHOO_UA } }
     );
     const result = data?.chart?.result?.[0];
