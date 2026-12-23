@@ -1,20 +1,11 @@
 /** Narrow operations for the private market-evidence pilot. Never reads user records. */
-import {execFileSync} from 'node:child_process';
+import { createRequire } from 'node:module';
+const joobiDb = createRequire(import.meta.url)('./lib/joobi-db.cjs'); // 운영 DB(db.joobi.kr) — 2026-12-18 Supabase 관리 API 대체
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-const ref='ytowigkzunbrhyucbsqu';
 const action=process.argv[2]??'inspect';
 if(!['inspect','apply','status','enable','disable'].includes(action))throw new Error('Unsupported operation');
-let token=process.env.SUPABASE_ACCESS_TOKEN??'';
-if(!token&&process.platform==='darwin')for(const account of ['supabase','access-token']){
- try{token=execFileSync('security',['find-generic-password','-s','Supabase CLI','-a',account,'-w'],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();if(token)break;}catch{}
-}
-if(!/^sbp_(?:oauth_|v0_)?[a-f0-9]{40}$/.test(token))throw new Error('Existing Supabase CLI authentication unavailable');
-async function query(sql,readOnly=true){
- const r=await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
- body:JSON.stringify({query:sql,read_only:readOnly}),signal:AbortSignal.timeout(30000)});
- if(!r.ok)throw new Error('Management operation HTTP '+r.status);return r.json();
-}
+async function query(sql, readOnly = true) { return joobiDb.query(sql, { readOnly }); }
 const inspectSQL=`select to_regnamespace('market_cause_private') is not null as installed,
  (select count(*) from information_schema.tables where table_schema='market_cause_private') as tables,
  (select count(*) from pg_proc p join pg_namespace n on p.pronamespace=n.oid where n.nspname='public' and p.proname in
@@ -52,7 +43,7 @@ else if(action==='apply'){
  if(action==='disable')await query('BEGIN;UPDATE market_cause_private.worker_control SET enabled=false WHERE id=true;UPDATE market_cause_private.budget_control SET enabled=false WHERE id=true;COMMIT;',false);
  result=await query(statusSQL);
 }
-const output={checkedAt:new Date().toISOString(),project:ref,action,hashes,result};
+const output={checkedAt:new Date().toISOString(),database:process.env.JOOBI_DB_TARGET??'production',action,hashes,result};
 mkdirSync('artifacts/market-cause-automation-20261031',{recursive:true});
 writeFileSync(`artifacts/market-cause-automation-20261031/production-pilot-${action}.json`,JSON.stringify(output,null,2)+'\n');
 console.log(JSON.stringify(output));

@@ -1,14 +1,11 @@
 /** Pinned, reviewable operations. No credentials, user rows or model calls. */
-const {execFileSync}=require('node:child_process');
+const joobiDb = require('./lib/joobi-db.cjs'); // 운영 DB(db.joobi.kr) — 2026-12-18 Supabase 관리 API 대체
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {load}=require('./check-market-cause-sec.cjs');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'artifacts/market-explanation-engine-20261031');
-const project='ytowigkzunbrhyucbsqu',action=process.argv[2]??'status';
+const action=process.argv[2]??'status';
 if(!['apply','verify','status','facts-on','facts-off','release-narratives','narratives-off','seed-facts'].includes(action))throw new Error('Unknown action');
-let token=process.env.SUPABASE_ACCESS_TOKEN??'';
-if(!token)for(const account of ['supabase','access-token'])try{token=execFileSync('security',['find-generic-password','-s','Supabase CLI','-a',account,'-w'],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();if(token)break;}catch{}
-if(!/^sbp_(?:oauth_|v0_)?[a-f0-9]{40}$/.test(token))throw new Error('Existing CLI authentication unavailable');
-async function query(sql,readOnly=true){const r=await fetch(`https://api.supabase.com/v1/projects/${project}/database/query`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({query:sql,read_only:readOnly}),signal:AbortSignal.timeout(30000)});if(!r.ok)throw new Error('Management HTTP '+r.status);return r.json();}
+async function query(sql, readOnly = true) { return joobiDb.query(sql, { readOnly }); }
 const literal=v=>"'"+String(v).replaceAll("'","''")+"'";
 const json=v=>literal(JSON.stringify(v))+'::jsonb';
 async function main(){
@@ -45,7 +42,7 @@ async function main(){
   if(rows.length!==1||rows[0].prosrc.trim()!==expected||rows[0].anon||rows[0].authenticated||!rows[0].service)throw new Error('Installed function/grants differ');
  }
  const rows=await query("select (select jsonb_build_object('facts',company_facts,'narratives',narrative_release is not null) from market_cause_private.publication_control where id=true) as publication,(select json_agg(x) from (select h.event_key,h.revision,v.created_at,jsonb_array_length(v.payload->'snapshot'->'facts') as facts from market_cause_private.shadow_heads h join market_cause_private.shadow_versions v on v.id=h.result_id where h.event_key like 'facts:%' order by h.event_key) x) as heads,(select json_agg(x) from (select period_kind,period_start,calls,spent,reserved from market_cause_private.budget_periods order by period_start desc limit 4) x) as budget");
- const result={action,checkedAt:new Date().toISOString(),project,migrationHash:crypto.createHash('sha256').update(sql).digest('hex'),...rows[0]};
+ const result={action,checkedAt:new Date().toISOString(),database:process.env.JOOBI_DB_TARGET??'production',migrationHash:crypto.createHash('sha256').update(sql).digest('hex'),...rows[0]};
  fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,`production-${action}.json`),JSON.stringify(result,null,2));console.log(JSON.stringify(result));
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -24,7 +24,7 @@ import { BUSINESS_FIELDS } from '@/lib/companyBusiness/types';
  *   [COMPANY_BUSINESS_SAMPLE_TARIFF_CLOCK=0 to keep the engine's tariff-expiry guard on the real clock]
  *   npx vitest run src/__tests__/companyBusinessSampleLive.test.ts
  * The jobs file comes from a read-only query:
- *   npx supabase db query --remote --read-only "select symbol from company_business_private.jobs order by symbol"
+ *   node scripts/db-query.mjs "select symbol from company_business_private.jobs order by symbol"
  */
 const SCRATCH = 'artifacts/company-business-sample'; // gitignored; override with COMPANY_BUSINESS_SAMPLE_OUT
 const env = process.env;

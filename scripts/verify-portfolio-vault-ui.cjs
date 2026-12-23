@@ -33,7 +33,7 @@ const modules = Object.fromEntries(['portfolioVaultCrypto', 'portfolioVaultPassk
   const server = spawn(process.execPath, [path.join(root, 'node_modules/next/dist/bin/next'), 'dev', '--webpack', '--hostname', '127.0.0.1', '--port', String(port)], {
     cwd: stage, stdio: ['ignore', log, log], env: { PATH: process.env.PATH, HOME: process.env.HOME,
       NODE_ENV: 'development', NEXT_TELEMETRY_DISABLED: '1', NEXT_PUBLIC_PORTFOLIO_VAULT_READER: 'on',
-      NEXT_PUBLIC_SUPABASE_URL: 'https://synthetic-vault.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'synthetic-public-placeholder' },
+      NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:9', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'synthetic-public-placeholder' },
   });
   let browser;
   try {
@@ -56,7 +56,7 @@ const modules = Object.fromEntries(['portfolioVaultCrypto', 'portfolioVaultPassk
       await context.route('**/*', route => {
         const url = new URL(route.request().url());
         if (modules[url.pathname]) return route.fulfill({ contentType: 'text/javascript', body: modules[url.pathname] });
-        if (url.hostname === 'synthetic-vault.supabase.co') {
+        if (url.origin === 'http://127.0.0.1:9') {
           if (url.pathname === '/rest/v1/user_portfolios' && route.request().method() === 'GET') {
             migrationReads.push(url.searchParams.get('user_id'));
             return route.fulfill({ contentType: 'application/json', body: JSON.stringify(migrationRow) });
@@ -141,7 +141,7 @@ const modules = Object.fromEntries(['portfolioVaultCrypto', 'portfolioVaultPassk
         const encode = value => btoa(JSON.stringify(value)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
         const exp = Math.floor(Date.now() / 1000) + 3600;
         const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: ownerId, exp, aud: 'authenticated' })}.synthetic`;
-        localStorage.setItem('sb-synthetic-vault-auth-token', JSON.stringify({ access_token: token,
+        localStorage.setItem('sb-127-auth-token', JSON.stringify({ access_token: token,
           refresh_token: 'synthetic-refresh', expires_at: exp, expires_in: 3600, token_type: 'bearer',
           user: { id: ownerId, aud: 'authenticated', app_metadata: { provider: 'kakao' }, user_metadata: {},
             created_at: '2026-10-30T00:00:00Z' } }));

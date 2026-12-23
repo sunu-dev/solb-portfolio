@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+// 로컬 시험 DB(scripts/local-db.sh)로 실행할 때만 그 주소를 더한다. 운영 값(https)에서는 항상 빈 문자열이다.
+const localDatabase = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '') ? ` ${process.env.NEXT_PUBLIC_SUPABASE_URL}` : '';
+
 const securityHeaders = [
   {
     key: 'X-Frame-Options',
@@ -25,7 +28,8 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
-      "connect-src 'self' https://db.joobi.kr https://*.supabase.co wss://*.supabase.co https://finnhub.io wss://ws.finnhub.io https://open.er-api.com https://news.google.com https://generativelanguage.googleapis.com",
+      // 시세·뉴스·AI는 모두 서버를 거친다. 브라우저가 직접 부르는 바깥 주소는 로그인·DB 하나뿐이다.
+      `connect-src 'self' https://db.joobi.kr${localDatabase}`,
       "frame-src 'none'",
       "frame-ancestors 'self'",
       "object-src 'none'",

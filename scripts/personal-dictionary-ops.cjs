@@ -1,22 +1,12 @@
 /** Additive migration only; no customer rows, question text or secrets in output. */
+const joobiDb = require('./lib/joobi-db.cjs'); // 운영 DB(db.joobi.kr) — 2026-12-18 Supabase 관리 API 대체
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { execFileSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const action = process.argv[2] || 'verify';
 if (!['apply', 'verify'].includes(action)) throw new Error('Unsupported operation');
-const project = 'ytowigkzunbrhyucbsqu';
-let token = process.env.SUPABASE_ACCESS_TOKEN || '';
-if (!token) for (const account of ['supabase', 'access-token']) {
-  try { token = execFileSync('security', ['find-generic-password', '-s', 'Supabase CLI', '-a', account, '-w'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); if (token) break; } catch {}
-}
-if (!/^sbp_(?:oauth_|v0_)?[a-f0-9]{40}$/.test(token)) throw new Error('Existing CLI authentication unavailable');
-async function query(sql, readOnly) {
-  const response = await fetch(`https://api.supabase.com/v1/projects/${project}/database/query`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql, read_only: readOnly }), signal: AbortSignal.timeout(30000) });
-  if (!response.ok) throw new Error(`Database management HTTP ${response.status}`);
-  return response.json();
-}
+async function query(sql, readOnly = true) { return joobiDb.query(sql, { readOnly }); }
 (async () => {
   const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261104000100_personal_dictionary.sql'), 'utf8');
   if (action === 'apply') await query(migration, false);

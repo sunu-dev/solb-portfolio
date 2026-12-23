@@ -1,0 +1,23 @@
+# 로컬 전용 입구. 경로와 사전 확인(CORS) 처리는 운영 infra/db-server/stack/Caddyfile과 같다.
+{
+	auto_https off
+}
+:8000 {
+	handle_path /auth/v1/* {
+		@preflight method OPTIONS
+		handle @preflight {
+			header Access-Control-Allow-Origin "*"
+			header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+			header Access-Control-Allow-Headers "{http.request.header.Access-Control-Request-Headers}"
+			respond 204
+		}
+		header Access-Control-Allow-Origin "*"
+		reverse_proxy auth:9999 {
+			header_down -Access-Control-Allow-Origin
+		}
+	}
+	handle_path /rest/v1/* {
+		reverse_proxy rest:3000
+	}
+	respond 404
+}

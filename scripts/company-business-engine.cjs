@@ -1,5 +1,6 @@
 /** Local/operational runner. Never prints environment variables or provider credentials. */
-const fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process');
+const joobiDb = require('./lib/joobi-db.cjs'); // 운영 DB(db.joobi.kr) — 2026-12-18 Supabase 관리 API 대체
+const fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),crypto=require('node:crypto');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'artifacts/company-business-engine-20261101');fs.mkdirSync(out,{recursive:true});
 const cache=new Map();
 function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(file).exports;
@@ -10,11 +11,7 @@ function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(
  new Function('require','module','exports',code)(req,m,m.exports);return m.exports;}
 const lib=name=>load(path.join(root,'src/lib/companyBusiness',name+'.ts'));
 const literal=value=>"'"+String(value).replaceAll("'","''")+"'",json=value=>literal(JSON.stringify(value))+'::jsonb';
-async function query(sql,write=false){let token=process.env.SUPABASE_ACCESS_TOKEN??'';
- if(!token)for(const account of ['supabase','access-token'])try{token=execFileSync('security',['find-generic-password','-s','Supabase CLI','-a',account,'-w'],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();if(token)break;}catch{}
- if(!/^sbp_(?:oauth_|v0_)?[a-f0-9]{40}$/.test(token))throw new Error('Existing Supabase CLI authentication unavailable');
- const r=await fetch('https://api.supabase.com/v1/projects/ytowigkzunbrhyucbsqu/database/query',{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({query:sql,read_only:!write}),signal:AbortSignal.timeout(30000)});
- if(!r.ok){const error=await r.json().catch(()=>({}));throw new Error('Management HTTP '+r.status+' '+String(error.message??error.error??'').slice(0,600));}return r.json();}
+async function query(sql,write=false){return joobiDb.query(sql,{readOnly:!write});}
 async function main(){const action=process.argv[2]??'status',symbol=process.argv[3];
  if(action==='dispatch-plan'||action==='progress-plan'){
   if(!symbol)throw new Error('Repair manifest required');

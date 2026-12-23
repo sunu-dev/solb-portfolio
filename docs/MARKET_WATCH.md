@@ -60,7 +60,7 @@
 
 1. `supabase/migrations/20261015000100_market_watch.sql`을 DB에 적용한다.
 2. `20261022000100_market_watch_scheduler.sql`로 pg_cron·pg_net과 관리자 전용 `enqueue_market_watch`를 설치한다. 함수는 지정된 두 범위와 `https://joobi.kr`의 두 수집 경로만 호출한다.
-3. 연결한 프로젝트의 운영 환경변수를 불러온 뒤 `node --env-file=<운영 env 파일> scripts/configure-market-watch-secret.mjs`로 기존 CRON_SECRET을 Vault에 설정한다. 키 값을 출력하지 않으며 임시 SQL은0600 권한으로 만들고 즉시 제거한다. cron 명령에는 비밀값을 넣지 않는다.
+3. 연결한 프로젝트의 운영 환경변수를 불러온 뒤 `node --env-file=<운영 env 파일> scripts/configure-market-watch-secret.mjs`로 기존 CRON_SECRET을 Vault에 설정한다. 키 값을 출력하지 않으며 SSH 표준 입력으로만 보낸다(2026-12-18부터 대상은 db.joobi.kr). cron 명령에는 비밀값을 넣지 않는다.
 4. 인증된 수집 경로와 공개 조회 경로·화면을 배포한다. Vercel의 두 잦은 예약은 vercel.json에 추가하지 않는다.
 5. 운영 도메인 전환 후 `supabase/operations/market-watch-schedule.sql`로 `joobi-market-watch`(10분)·`joobi-industry-watch`(2시간) 두 작업을 활성화한다.
 6. cron.job_run_details의 실행 성공뿐 아니라 net._http_response의 HTTP 결과와 market_watch_runs.last_run의 실제 발행 시각을 함께 확인한다. pg_net 큐 등록 성공은 자료 수집 성공과 다르다.

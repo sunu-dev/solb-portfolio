@@ -1,20 +1,12 @@
 /** Pinned existing-project ops. No user-table access or credential output. */
-import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+const joobiDb = createRequire(import.meta.url)('./lib/joobi-db.cjs'); // 운영 DB(db.joobi.kr) — 2026-12-18 Supabase 관리 API 대체
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import health from './market-cause-health.cjs';
-const project = 'ytowigkzunbrhyucbsqu';
 const action = process.argv[2] ?? 'status';
 if (!['apply', 'retry-days', 'verify', 'status', 'official-on', 'official-off'].includes(action)) throw new Error('Unsupported operation');
-let token = process.env.SUPABASE_ACCESS_TOKEN ?? '';
-if (!token && process.platform === 'darwin') for (const account of ['supabase', 'access-token']) {
-  try { token = execFileSync('security', ['find-generic-password', '-s', 'Supabase CLI', '-a', account, '-w'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); if (token) break; } catch {}
-}
-if (!/^sbp_(?:oauth_|v0_)?[a-f0-9]{40}$/.test(token)) throw new Error('Existing CLI authentication unavailable');
-async function query(sql, readOnly = true) {
-  const r = await fetch(`https://api.supabase.com/v1/projects/${project}/database/query`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql, read_only: readOnly }), signal: AbortSignal.timeout(30000) });
-  if (!r.ok) throw new Error('Management HTTP ' + r.status); return r.json();
-}
+async function query(sql, readOnly = true) { return joobiDb.query(sql, { readOnly }); }
 const exists = await query("select to_regclass('market_cause_private.publication_control') is not null as installed");
 let migrationHash;
 if (action === 'apply') {
@@ -52,7 +44,7 @@ const result = await query(`select
  (select json_agg(x) from (select day,observed_at,report from market_cause_private.daily_observations order by day desc limit 14) x) as observations,
  (select json_agg(x) from (select period_kind,period_start,calls,spent,reserved from market_cause_private.budget_periods order by period_start desc limit 4) x) as budget`);
 const observationHealth = (result[0]?.observations ?? []).map(row => ({ day: row.day, ...health.pilotHealth(row.report) }));
-const out = { checkedAt: new Date().toISOString(), project, action, migrationHash, schemaVerification, result, observationHealth };
+const out = { checkedAt: new Date().toISOString(), database: process.env.JOOBI_DB_TARGET ?? 'production', action, migrationHash, schemaVerification, result, observationHealth };
 mkdirSync('artifacts/market-cause-expansion-20261031', { recursive: true });
 writeFileSync(`artifacts/market-cause-expansion-20261031/production-${action}.json`, JSON.stringify(out, null, 2));
 console.log(JSON.stringify(out));

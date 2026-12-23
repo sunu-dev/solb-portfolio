@@ -1,5 +1,7 @@
 # SOLB PORTFOLIO — Google/Kakao 로그인 설정 가이드
 
+> 2026-12-18부터 로그인 서버는 직접 운영하는 `db.joobi.kr`이다. 아래의 'Supabase 대시보드 → Providers' 단계는 `infra/db-server/README.md`의 설정(서버 `.env`)으로 바뀌었다.
+
 ## 왜 이걸 해야 하나요?
 
 SOLB에서 "Google로 시작하기" / "카카오로 시작하기" 버튼을 누르면, Google이나 Kakao가 **"이 앱이 진짜 맞아?"**를 확인합니다.
@@ -52,7 +54,7 @@ SOLB에서 "Google로 시작하기" / "카카오로 시작하기" 버튼을 누�
 4. 이름: `SOLB Portfolio`
 5. **승인된 리디렉션 URI** (중요!):
    - **"+ URI 추가"** 클릭
-   - 입력: `https://ytowigkzunbrhyucbsqu.supabase.co/auth/v1/callback`
+   - 입력: `https://db.joobi.kr/auth/v1/callback`
 
    > **이 주소가 뭔가요?**
    > 사용자가 Google 로그인을 마치면, Google이 "로그인 성공했어!"라고
@@ -127,7 +129,7 @@ SOLB에서 "Google로 시작하기" / "카카오로 시작하기" 버튼을 누�
 2. **활성화 설정** → **ON**
 3. **Redirect URI** 설정:
    - **"+ Redirect URI 등록"** 클릭
-   - 입력: `https://ytowigkzunbrhyucbsqu.supabase.co/auth/v1/callback`
+   - 입력: `https://db.joobi.kr/auth/v1/callback`
 
    > Google과 같은 주소입니다. Supabase가 카카오 로그인도 처리합니다.
 
@@ -164,7 +166,7 @@ Vercel에 이미 추가한 환경변수가 맞는지 확인:
 
 | 변수명 | 값 |
 |--------|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | `https://ytowigkzunbrhyucbsqu.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://db.joobi.kr` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `sb_publishable_...` |
 | `GEMINI_API_KEY` | `AIzaSy...` |
 

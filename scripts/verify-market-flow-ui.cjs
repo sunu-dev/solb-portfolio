@@ -12,7 +12,7 @@ feed.briefs=JSON.parse(fs.readFileSync(path.join(out,'live-replay.json'),'utf8')
  const socket=net.createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));const port=socket.address().port;await new Promise(r=>socket.close(r));
  const origin='http://localhost:'+port,log=fs.openSync(path.join(out,'ui-next.log'),'w');
  const server=spawn(process.execPath,[path.join(root,'node_modules/next/dist/bin/next'),'dev','--webpack','--hostname','127.0.0.1','--port',String(port)],{
- cwd:stage,stdio:['ignore',log,log],env:{PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'development',NEXT_TELEMETRY_DISABLED:'1',NEXT_PUBLIC_SUPABASE_URL:'https://synthetic-flow.supabase.co',NEXT_PUBLIC_SUPABASE_ANON_KEY:'synthetic-public-key'}});
+ cwd:stage,stdio:['ignore',log,log],env:{PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'development',NEXT_TELEMETRY_DISABLED:'1',NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:9',NEXT_PUBLIC_SUPABASE_ANON_KEY:'synthetic-public-key'}});
  let browser;
  try{
   let ready=false;for(let i=0;i<90;i++){try{if((await fetch(origin+'/flow-check',{signal:AbortSignal.timeout(10000)})).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,500));}

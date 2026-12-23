@@ -8,7 +8,8 @@
  *   COMPANY_BUSINESS_PUBLISH_CONFIRM=yes node scripts/company-business-batch.cjs publish --dir <dir> [--limit N] [--retry]
  *   node scripts/company-business-batch.cjs status --dir <dir>
  */
-const fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process');
+const path = require('node:path');
+const joobiDb = require('./lib/joobi-db.cjs'); // 운영 DB(db.joobi.kr). JOOBI_DB_TARGET=local이면 로컬 시험 DB
 const { load } = require('./company-business-engine.cjs');
 const root = path.resolve(__dirname, '..');
 const lib = name => load(path.join(root, 'src/lib/companyBusiness', name + '.ts'));
@@ -30,37 +31,42 @@ function args(argv) {
   if (out.limit !== undefined && (!Number.isInteger(out.limit) || out.limit < 1)) throw new Error('--limit must be a positive integer');
   return out;
 }
-/** Read-only production query through the linked Supabase CLI; rows are untrusted data and validated by the batch. */
-function jobList(name) {
-  const stdout = execFileSync('npx', ['supabase', 'db', 'query', '--remote', '--read-only', '--output-format', 'json', LISTS[name]],
-    { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 20_000_000 });
-  const rows = JSON.parse(stdout.slice(stdout.indexOf('{'))).rows;
+/** Read-only production query; rows are untrusted data and validated by the batch. */
+async function jobList(name) {
+  const rows = await joobiDb.query(LISTS[name]);
   if (!Array.isArray(rows)) throw new Error('job_list_unreadable');
   return rows.map(r => ({ symbol: String(r.symbol), state: String(r.state) }));
 }
-/** Only the Supabase service variables are read from .env.local, and only for publish. */
-function loadSupabaseEnv() {
-  const wanted = new Set(['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SERVICE_KEY']);
-  for (const line of fs.readFileSync(path.join(root, '.env.local'), 'utf8').split('\n')) {
-    const match = line.match(/^([A-Z_]+)=(.*)$/);
-    if (match && wanted.has(match[1]) && !process.env[match[1]]) process.env[match[1]] = match[2].trim().replace(/^["']|["']$/g, '');
+const literal = value => "'" + String(value).replaceAll("'", "''") + "'", json = value => literal(JSON.stringify(value)) + '::jsonb';
+/** CLI batch publication under the 2026-12-09 AI-review policy, called over SSH: no service key on this computer, and it can only
+ * reach the DB the job list came from. The database recomputes both fingerprints and refuses on mismatch. */
+async function publish(symbol, snapshot, record) {
+  const input = { evidence: snapshot.evidence, draft: snapshot.draft, review: snapshot.review };
+  let rows;
+  try { rows = await joobiDb.query(`select public.publish_company_business_ai(${literal(symbol)}, ${json(input)}, ${json(record)}) as result`, { readOnly: false }); }
+  catch (error) {
+    const refusal = /ERROR:\s+([a-z][a-z ]{2,60})(?= \||$)/.exec(error instanceof Error ? error.message : '')?.[1];
+    throw new Error('business_publish_' + (refusal ? refusal.trim().replaceAll(' ', '_') : 'unavailable'));
   }
+  const result = rows[0]?.result;
+  if (result?.symbol !== symbol || result.draftHash !== record.draftHash || typeof result.approvedAt !== 'string') throw new Error('business_publish_unconfirmed');
+  return { approvedAt: result.approvedAt };
 }
 
 async function main() {
   const mode = process.argv[2], opts = args(process.argv.slice(3)), batch = lib('batch');
   let directory;
   const deps = { dir: path.resolve(opts.dir), env: process.env, now: () => new Date().toISOString(), log: line => console.log(line),
-    jobList: async name => jobList(name),
+    jobList,
     collect: async symbol => { const sources = lib('sources'); directory ??= await sources.secDirectory(); return sources.collectSecBusiness(symbol, directory); },
     latestAnnual: (symbol, issuerId) => lib('sources').checkSecAnnualFiling(symbol, issuerId),
-    publish: (symbol, snapshot, record) => lib('store').publishBusinessWithAiReview(symbol, snapshot, record) };
+    publish };
   if (mode === 'collect') { if (!opts.positional[0]) throw new Error('collect target required: priority-us | requeued-us | SYM1,SYM2'); await batch.collectBatch(opts.positional[0], deps, { retry: opts.retry }); }
   else if (mode === 'packets') batch.writePackets(deps);
   else if (mode === 'validate') batch.validateBatch(deps);
   else if (mode === 'publish') {
     if (deps.env[batch.PUBLISH_CONFIRM_ENV] !== 'yes') throw new Error(`publish_confirmation_required: set ${batch.PUBLISH_CONFIRM_ENV}=yes`);
-    loadSupabaseEnv(); await batch.publishBatch(deps, { retry: opts.retry, limit: opts.limit });
+    await batch.publishBatch(deps, { retry: opts.retry, limit: opts.limit });
   }
   else if (mode === 'status') batch.batchStatus(deps);
   else throw new Error('mode required: collect | packets | validate | publish | status');

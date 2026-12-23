@@ -1,6 +1,6 @@
 import { getServiceClient, requireServiceClient } from '../supabaseServer';
 import { getStoredIndustry } from '../storedIndustry';
-import type { BusinessPort, BusinessSnapshot, BusinessPublicProfile, BusinessAiReviewRecord, BusinessApprovalKind } from './types';
+import type { BusinessPort, BusinessSnapshot, BusinessPublicProfile, BusinessApprovalKind } from './types';
 import type { RecheckPort, RecheckProvider, RecheckTarget } from './recheck';
 import { evidenceHash, hash, publicProjection } from './validation';
 export function createBusinessPort(market: 'US' | 'KR' | 'all', symbol?: string): BusinessPort {
@@ -16,17 +16,6 @@ export function createBusinessPort(market: 'US' | 'KR' | 'all', symbol?: string)
       if (error) throw new Error('business_checkpoint_unavailable'); return data === true;
     },
   };
-}
-/** Database refusals are our own fixed messages ('ai review binding mismatch', …); anything else is reported generically. */
-const refusal = (message: unknown) => typeof message === 'string' && /^[a-z][a-z ]{2,60}$/.test(message) ? message.replaceAll(' ', '_') : 'unavailable';
-/** CLI batch publication under the 2026-12-09 AI-review policy. The database recomputes both fingerprints and refuses on mismatch. */
-export async function publishBusinessWithAiReview(symbol: string, snapshot: BusinessSnapshot, record: BusinessAiReviewRecord): Promise<{ approvedAt: string }> {
-  const { data, error } = await requireServiceClient().rpc('publish_company_business_ai', {
-    p_symbol: symbol, p_snapshot: { evidence: snapshot.evidence, draft: snapshot.draft, review: snapshot.review }, p_review_record: record });
-  if (error) throw new Error('business_publish_' + refusal(error.message));
-  const result = data as { symbol?: string; draftHash?: string; approvedAt?: string } | null;
-  if (result?.symbol !== symbol || result.draftHash !== record.draftHash || typeof result.approvedAt !== 'string') throw new Error('business_publish_unconfirmed');
-  return { approvedAt: result.approvedAt };
 }
 /** Daily recheck access through service-role RPCs only; the private tables stay closed to every API role.
  * Korean (DART) jobs are listed by list_company_business_dart_rechecks (migration 20261212000100). */

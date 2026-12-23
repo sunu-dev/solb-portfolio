@@ -51,10 +51,10 @@ node scripts/company-business-batch.cjs validate --dir <작업폴더>
 COMPANY_BUSINESS_PUBLISH_CONFIRM=yes node scripts/company-business-batch.cjs publish --dir <작업폴더> [--limit N] [--retry]
 node scripts/company-business-batch.cjs status --dir <작업폴더>
 ```
-- `priority-us`는 `priority=0`이고 국내 코드가 아닌 작업, `requeued-us`는 재확인으로 내려간 미국 작업이다. 운영 DB를 `npx supabase db query --remote --read-only`로 읽어 `<작업폴더>/<이름>.json`에 저장하고 다음 실행은 그 파일을 쓴다(새로 받으려면 파일 삭제).
+- `priority-us`는 `priority=0`이고 국내 코드가 아닌 작업, `requeued-us`는 재확인으로 내려간 미국 작업이다. 운영 DB를 `scripts/lib/joobi-db.cjs`(SSH, 읽기 전용)로 읽어 `<작업폴더>/<이름>.json`에 저장하고 다음 실행은 그 파일을 쓴다(새로 받으려면 파일 삭제).
 - 25곳씩 `b001`, `b002`… 폴더로 나눈다. `evidence/<SYM>.json`(공식 원문 문단, 엔진 초안 지시문·스키마) → 초안 에이전트가 `drafts/<SYM>.json` → `packets`가 유효한 초안에만 `packets/<SYM>.json`(엔진 검수 지시문·스키마) → 다른 검수 에이전트가 `reviews/<SYM>.json`, 배치마다 `agents.json`에 `{"drafter":"…","reviewer":"…"}`(서로 달라야 함).
 - `validate`는 validateDraft·validateReview·작성자≠검수자를 확인해 `progress.json`에 기업별 통과/실패와 입력 파일 지문을 남긴다. 파일이 그대로면 다시 평가하지 않는다.
-- `publish`는 `COMPANY_BUSINESS_PUBLISH_CONFIRM=yes`가 없으면 아무것도 읽지 않고 거절한다. 통과 기업만, 검증 뒤 파일이 바뀌지 않았을 때만, 공개 직전에 SEC로 최신 연차보고서를 다시 확인하고(`sourceCheckedAt` 기록) 규칙을 다시 돌린 뒤 RPC를 호출한다. 서비스 키는 `.env.local`의 Supabase 변수만 읽고 출력하지 않는다.
+- `publish`는 `COMPANY_BUSINESS_PUBLISH_CONFIRM=yes`가 없으면 아무것도 읽지 않고 거절한다. 통과 기업만, 검증 뒤 파일이 바뀌지 않았을 때만, 공개 직전에 SEC로 최신 연차보고서를 다시 확인하고(`sourceCheckedAt` 기록) 규칙을 다시 돌린 뒤 RPC를 호출한다. RPC는 `scripts/lib/joobi-db.cjs`로 운영 DB에서 직접 호출하므로 이 컴퓨터에 서비스 키가 필요 없다. `JOOBI_DB_TARGET=local`을 붙이면 로컬 시험 DB(`scripts/local-db.sh`)에만 공개한다.
 - 모든 단계는 기업마다 진행 상황을 저장한다. 공개된 기업은 다시 건드리지 않고, 수집/공개 실패는 `--retry` 때만 다시 시도한다.
 
 ## 검증
