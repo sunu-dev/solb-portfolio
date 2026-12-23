@@ -1,19 +1,26 @@
+import { previousSessionBar } from '@/utils/yahooPreviousClose';
+import { yahooIntradayChartUrl, yahooIntradayPreviousClose } from '@/utils/yahooQuote';
 import { requireServiceClient } from './supabaseServer';
 import { groundStockBrief } from './stockBriefGrounding';
 import { getAiMonthlyBudgetStatus } from './aiBudgetGuard';
 import { DAILY_BRIEF_BACKGROUND_ENABLED, BRIEF_TARGETS, BRIEF_BENCHMARKS, marketDay, priceSummary, type BriefQuote, type BriefSource, type DailyBrief } from './stockDailyBrief';
 const headers = {'User-Agent':'Mozilla/5.0'};
 async function read(url:string) { const r=await fetch(url,{headers,cache:'no-store',signal:AbortSignal.timeout(8000)}); if(!r.ok) throw new Error('source_unavailable'); return r; }
-export function parseDailyQuote(symbol:string,label:string, data:unknown, now=Date.now()):BriefQuote|null {
- const chart=(data as {chart?:{result?:Array<{meta?:{regularMarketTime?:number};timestamp?:number[];indicators?:{adjclose?:Array<{adjclose?:Array<number|null>}>;quote?:Array<{close?:Array<number|null>}>}} >}})?.chart?.result?.[0];
+/** statedPrevious: 전날 일봉이 비었을 때 장중 차트가 밝힌 전일 종가. 없으면 빈 날을 건너뛰어 이틀 전과 비교하지 않고 null. */
+export function parseDailyQuote(symbol:string,label:string, data:unknown, now=Date.now(), statedPrevious:number|null=null):BriefQuote|null {
+ const chart=(data as {chart?:{result?:Array<{meta?:{regularMarketTime?:number;gmtoffset?:number;exchangeTimezoneName?:string};timestamp?:number[];indicators?:{adjclose?:Array<{adjclose?:Array<number|null>}>;quote?:Array<{close?:Array<number|null>}>}} >}})?.chart?.result?.[0];
  const times=chart?.timestamp; const closes=chart?.indicators?.adjclose?.[0]?.adjclose ?? chart?.indicators?.quote?.[0]?.close;
  if(!times||!closes) return null;
  const rows=times.flatMap((t,i)=>typeof closes[i]==='number'&&Number.isFinite(closes[i])&&closes[i]!>0&&t*1000<=now+60000?[{t,c:closes[i]!}]:[]);
  if(rows.length<2) return null;
- const last=rows.at(-1)!; const prev=rows.at(-2)!;
+ const last=rows.at(-1)!;
+ const bar=previousSessionBar({meta:chart?.meta,timestamp:times,indicators:{quote:[{close:closes}]}});
+ const barClose=bar===null?null:closes[bar];
+ const previous=typeof barClose==='number'&&Number.isFinite(barClose)&&barClose>0?barClose:statedPrevious;
+ if(!previous) return null;
  const at=chart?.meta?.regularMarketTime;
  if(!at||marketDay(at)!==marketDay(last.t)||at*1000>now+60000||now-at*1000>7*86400000) return null;
- const change=(last.c/prev.c-1)*100;
+ const change=(last.c/previous-1)*100;
  const historical=rows.slice(1,-1).map((r,i)=>Math.abs((r.c/rows[i].c-1)*100)).slice(-60).sort((a,b)=>a-b);
  return {symbol,label,day:marketDay(last.t),at:new Date(at*1000).toISOString(),change,unusual:historical.length>=40&&Math.abs(change)>historical[Math.floor(historical.length*.95)]};
 }
@@ -33,7 +40,9 @@ export async function collectDailyBriefs(previous:Map<string,DailyBrief>, now=Da
  const targets=[...BRIEF_TARGETS.map(([symbol,label])=>[symbol,label]),...Object.entries(BRIEF_BENCHMARKS)];
  // Bounded concurrency; no client request can trigger collection or AI generation.
  for(let i=0;i<targets.length;i+=5) await Promise.all(targets.slice(i,i+5).map(async([symbol,label])=>{
- try {const data=await (await read(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d`)).json(); const q=parseDailyQuote(symbol,label,data,now); if(!q) throw new Error('quote_invalid'); quotes.set(symbol,q);} catch {failed.push(symbol);}
+ try {const data=await (await read(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d`)).json(); let q=parseDailyQuote(symbol,label,data,now);
+ if(!q) {const daily=(data as {chart?:{result?:Array<Parameters<typeof previousSessionBar>[0]>}})?.chart?.result?.[0]; const stated=daily?yahooIntradayPreviousClose(symbol,await (await read(yahooIntradayChartUrl(symbol))).json(),daily):null; if(stated!==null) q=parseDailyQuote(symbol,label,data,now,stated);}
+ if(!q) throw new Error('quote_invalid'); quotes.set(symbol,q);} catch {failed.push(symbol);}
  }));
  const briefs:DailyBrief[]=[]; let generations=0;
  const budget=DAILY_BRIEF_BACKGROUND_ENABLED ? await getAiMonthlyBudgetStatus() : { allowed: false };

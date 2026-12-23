@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { yahooPreviousClose } from '@/utils/yahooPreviousClose';
+import { completeYahooQuote } from '@/utils/yahooQuote';
 import { CHOK_UNIVERSE } from '@/config/chokUniverse';
 import { KOREAN_UNIVERSE_DEDUPED } from '@/config/koreanUniverse';
 import { getYahooSymbolCandidates } from '@/utils/stockCurrency';
@@ -72,36 +72,13 @@ async function fetchYahooQuote(symbol: string): Promise<FinnhubQuote | null> {
       );
       if (!res.ok) continue;
 
-      const json = await res.json() as {
-        chart?: {
-          result?: Array<{
-            meta?: {
-              regularMarketPrice?: number;
-              regularMarketTime?: number;
-              chartPreviousClose?: number;
-              previousClose?: number;
-            };
-            indicators?: {
-              quote?: Array<{ close?: Array<number | null> }>;
-            };
-          }>;
-        };
-      };
-      const result = json.chart?.result?.[0];
-      const price = result?.meta?.regularMarketPrice;
-      if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) continue;
-
-      const previousClose = result ? yahooPreviousClose(result) : null;
-      if (previousClose === null) continue;
-      const change = price - previousClose;
-
-      return {
-        c: price,
-        pc: previousClose,
-        d: +change.toFixed(2),
-        dp: previousClose > 0 ? +((change / previousClose) * 100).toFixed(2) : 0,
-        t: result?.meta?.regularMarketTime,
-      };
+      const result = (await res.json())?.chart?.result?.[0];
+      if (!result) continue;
+      const quote = await completeYahooQuote(candidate, result, async url => (await fetch(url, {
+        cache: 'no-store', headers: { 'User-Agent': YAHOO_UA }, signal: AbortSignal.timeout(5000),
+      })).json());
+      if (!quote || quote.pc === null) continue;
+      return { c: quote.c, pc: quote.pc, d: quote.d ?? undefined, dp: quote.dp ?? undefined, t: quote.t };
     } catch {
       // 접미사 없는 종목은 .KS 실패 뒤 .KQ 후보를 계속 조회한다.
     }

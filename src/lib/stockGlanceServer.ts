@@ -6,7 +6,7 @@ import { deliveredCompanyBusiness } from '@/lib/companyBusiness/delivery';
 import { getEarningsReports } from '@/lib/earningsEvents';
 import { newsSearchQuery, searchNews } from '@/lib/newsSearch';
 import { withDeadline } from '@/lib/withDeadline';
-import { buildYahooQuote, withIntradayPreviousClose } from '@/utils/yahooQuote';
+import { completeYahooQuote } from '@/utils/yahooQuote';
 import { getYahooSymbolCandidates } from '@/utils/stockCurrency';
 import type { StockEarningsEntry } from '@/lib/stockEarningsSchedule';
 import { firstSentence, glanceMarket, type GlanceNews, type GlanceQuote, type GlanceTerm, type StockGlance } from '@/lib/stockGlance';
@@ -40,7 +40,7 @@ async function loadQuote(symbol: string): Promise<{ quote: GlanceQuote; name?: s
       if (!response.ok) continue;
       const result = (await response.json())?.chart?.result?.[0];
       if (!result) continue;
-      const quote = await withIntradayPreviousClose(yahooSymbol, result, buildYahooQuote(result, false),
+      const quote = await completeYahooQuote(yahooSymbol, result,
         async chartUrl => (await fetch(chartUrl, { headers: UA, signal: AbortSignal.timeout(6000) })).json());
       if (!quote || !Number.isFinite(quote.c) || quote.dp === null || !Number.isFinite(quote.dp)) continue;
       return { quote: { price: quote.c, change: quote.d ?? 0, changePct: quote.dp, asOf: new Date(quote.t * 1000).toISOString() }, name: result.meta?.shortName };

@@ -200,7 +200,8 @@
   margin-top: 20px;
 }
 
-.primary {
+/* .dark button(globals)이 클래스 하나보다 세서 글자가 흰색으로 뒤집힌다. 두 겹으로 적는다. */
+.panel .primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -210,7 +211,7 @@
   border: 0;
   border-radius: 14px;
   background: var(--brand-highlight);
-  color: #191F28;
+  color: var(--text-on-highlight);
   font: inherit;
   font-size: 16px;
   font-weight: 720;
@@ -218,7 +219,7 @@
   cursor: pointer;
 }
 
-.primary:disabled {
+.panel .primary:disabled {
   background: var(--bg-subtle);
   color: var(--text-body);
   cursor: not-allowed;

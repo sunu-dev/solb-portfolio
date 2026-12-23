@@ -119,7 +119,7 @@ export function krxWatchEvents(items: RssItem[], now: number): WatchCandidate[] 
 }
 
 export interface WatchChart {
-  meta?: { symbol?: string; regularMarketPrice?: number; regularMarketTime?: number; previousClose?: number };
+  meta?: { symbol?: string; regularMarketPrice?: number; regularMarketTime?: number; previousClose?: number; gmtoffset?: number; exchangeTimezoneName?: string };
   timestamp?: number[];
   indicators?: { quote?: Array<{ close?: Array<number | null> }> };
 }

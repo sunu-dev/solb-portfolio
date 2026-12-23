@@ -1,5 +1,5 @@
 import type { QuoteData } from '@/config/constants';
-import { yahooPreviousClose } from './yahooPreviousClose';
+import { yahooPreviousClose, type YahooDailyBars } from './yahooPreviousClose';
 
 export type YahooQuote = Omit<QuoteData, 'd' | 'dp' | 'pc'> & {
   d: number | null;
@@ -7,7 +7,7 @@ export type YahooQuote = Omit<QuoteData, 'd' | 'dp' | 'pc'> & {
   pc: number | null;
 };
 
-type YahooChart = Parameters<typeof yahooPreviousClose>[0] & {
+type YahooChart = Omit<YahooDailyBars, 'indicators'> & {
   meta?: {
     regularMarketPrice?: number;
     regularMarketDayHigh?: number;
@@ -17,8 +17,7 @@ type YahooChart = Parameters<typeof yahooPreviousClose>[0] & {
     /** Exchange offset from UTC in seconds — identifies the exchange-local trading day. */
     gmtoffset?: number;
   };
-  timestamp?: Array<number | null>;
-  indicators?: { quote?: Array<{ open?: Array<number | null>; high?: Array<number | null>; low?: Array<number | null> }> };
+  indicators?: { quote?: Array<{ close?: Array<number | null>; open?: Array<number | null>; high?: Array<number | null>; low?: Array<number | null> }> };
 };
 
 function positiveNumber(value: unknown): value is number {
@@ -85,23 +84,42 @@ export function buildYahooQuote(result: YahooChart, allowMissingPreviousClose = 
   };
 }
 
-/** Intraday chart whose metadata states the previous session's close. */
+/** Two days of 5-minute bars: the metadata states the previous close and the bars show how that session ended. */
 export function yahooIntradayChartUrl(symbol: string): string {
-  return `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=5m`;
+  return `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=2d&interval=5m`;
 }
+
+type IntradayChart = { meta?: { symbol?: string; previousClose?: number }; timestamp?: Array<number | null>; indicators?: { quote?: Array<{ close?: Array<number | null> }> } };
 
 /**
  * Daily bars can lose the previous session's close (코스닥 2026-12-08 bar was null), while the intraday
  * chart still states it. Only an explicit previousClose for the same symbol counts; no bar is skipped.
+ * The stated close can itself be older: on 2026-12-23 코스닥 stated 746.92, the 12/18 close, while 12/22 closed at
+ * 744.27. For levels quoted to the decimal (indexes, yields, FX, futures) a value that repeats an older close and
+ * does not match where the previous session actually ended is refused. Share prices repeat too often for that test.
  */
-export function yahooIntradayPreviousClose(symbol: string, data: unknown): number | null {
-  const meta = (data as { chart?: { result?: Array<{ meta?: { symbol?: string; previousClose?: number } }> } } | null)
-    ?.chart?.result?.[0]?.meta;
-  const value = meta?.previousClose;
-  return meta?.symbol === symbol && typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+export function yahooIntradayPreviousClose(symbol: string, data: unknown, daily?: YahooChart): number | null {
+  const intraday = (data as { chart?: { result?: IntradayChart[] } } | null)?.chart?.result?.[0];
+  const value = intraday?.meta?.previousClose;
+  if (intraday?.meta?.symbol !== symbol || !positiveNumber(value)) return null;
+  return daily && isMacroQuoteSymbol(symbol) && repeatsOlderClose(value, intraday, daily) ? null : value;
 }
 
-/** Rebuild a macro quote that lacks yesterday's close with the intraday chart's stated close. */
+function repeatsOlderClose(value: number, intraday: IntradayChart, daily: YahooChart): boolean {
+  const time = daily.meta?.regularMarketTime, offset = daily.meta?.gmtoffset;
+  if (!positiveNumber(time) || typeof offset !== 'number' || !Number.isFinite(offset)) return false;
+  const day = (seconds: number) => Math.floor((seconds + offset) / 86400);
+  const near = (other: number) => Math.abs(other - value) <= Math.max(0.0051, value * 1e-5);
+  const before = (chart: Pick<IntradayChart, 'timestamp' | 'indicators'>) => (chart.timestamp ?? []).flatMap((stamp, index) => {
+    const close = chart.indicators?.quote?.[0]?.close?.[index];
+    return typeof stamp === 'number' && day(stamp) < day(time) && positiveNumber(close) ? [close] : [];
+  });
+  if (!before(daily).some(near)) return false;
+  const ended = before(intraday).at(-1);
+  return ended === undefined || !near(ended);
+}
+
+/** Rebuild a quote that lacks yesterday's close with the intraday chart's stated close. */
 export async function withIntradayPreviousClose(
   symbol: string,
   result: YahooChart,
@@ -109,7 +127,22 @@ export async function withIntradayPreviousClose(
   read: (url: string) => Promise<unknown>,
 ): Promise<YahooQuote | null> {
   if (!quote || quote.pc !== null) return quote;
-  const previous = await read(yahooIntradayChartUrl(symbol)).then(data => yahooIntradayPreviousClose(symbol, data), () => null);
+  const previous = await read(yahooIntradayChartUrl(symbol)).then(data => yahooIntradayPreviousClose(symbol, data, result), () => null);
   if (previous === null) return quote;
   return buildYahooQuote({ ...result, meta: { ...result.meta, previousClose: previous } }, true);
+}
+
+/**
+ * The one way to turn a daily chart into a quote. The intraday chart is asked before giving up: stocks used to be
+ * dropped first, so every US price on the intro page went blank while Yahoo's 12/22 bar was null (2026-12-23).
+ * Without a confirmed previous close a stock has no quote; a macro level may stay with the change unknown.
+ */
+export async function completeYahooQuote(
+  symbol: string,
+  result: YahooChart,
+  read: (url: string) => Promise<unknown>,
+  allowMissingPreviousClose = isMacroQuoteSymbol(symbol),
+): Promise<YahooQuote | null> {
+  const quote = await withIntradayPreviousClose(symbol, result, buildYahooQuote(result, true), read);
+  return quote && (quote.pc !== null || allowMissingPreviousClose) ? quote : null;
 }

@@ -26,7 +26,7 @@ it('일봉의 전일 종가가 비면 같은 지수의 장중 차트가 밝힌 �
   const read = async (url: string) => { urls.push(url); return { chart: { result: [{ meta: { symbol: '^KQ11', previousClose: 729.53 } }] } }; };
   const fixed = await withIntradayPreviousClose('^KQ11', daily, missing, read);
   expect(fixed).toMatchObject({ c: 725.13, pc: 729.53, dp: -0.6 });
-  expect(urls).toEqual(['https://query1.finance.yahoo.com/v8/finance/chart/%5EKQ11?range=1d&interval=5m']);
+  expect(urls).toEqual(['https://query1.finance.yahoo.com/v8/finance/chart/%5EKQ11?range=2d&interval=5m']);
   // Another symbol's close, a missing close, or a failed request keeps the comparison unknown.
   const other = async () => ({ chart: { result: [{ meta: { symbol: '^KS11', previousClose: 5328.41 } }] } });
   expect((await withIntradayPreviousClose('^KQ11', daily, missing, other))?.pc).toBeNull();

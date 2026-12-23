@@ -2,6 +2,7 @@ import { KRX_RSS_URL, WATCH_TARGETS, type WatchTarget } from '@/config/marketWat
 import { SECTORS, SECTOR_COMPANY_EVIDENCE, type SectorDefinition } from '@/lib/sectorExploration';
 import { ECON_EXPLAIN, recentResults } from '@/lib/economicEvents';
 import { getEconomicFeed, readEconomicSchedule } from '@/lib/economicFeed';
+import { yahooIntradayChartUrl, yahooIntradayPreviousClose } from '@/utils/yahooQuote';
 import { krxWatchEvents, parseWatchRss, quoteWatchEvent, sectorRotationEvent, watchDay, type RssItem, type WatchChart } from './marketWatchAnalysis';
 import type { WatchCandidate, WatchCoverage, WatchEvent, WatchScope } from './marketWatch';
 import { enrichSidecar } from './marketWatchSidecarDocument';
@@ -153,14 +154,14 @@ async function readQuote(target: WatchTarget, now: number, request: Request): Pr
   const chart = daily.chart?.result?.[0];
   if (chart?.meta?.symbol && chart.meta.symbol !== target.symbol) throw new Error('Quote symbol mismatch');
   let candidate = chart ? quoteWatchEvent(target, chart, now) : null;
-  // Daily charts can have a null preceding bar (FX, and 코스닥 on 2026-12-08). Intraday metadata supplies
-  // an explicit previous close; never skip that bar or use the three-month start.
+  // Daily charts can lack the preceding bar (FX, 코스닥 on 2026-12-08, S&P 500 on 2026-12-22). The intraday chart states
+  // that close; a stated close that is itself older is refused, so the change stays unreported rather than wrong.
   if (!candidate && chart) {
-    const intraday = await (await read(`${url}?range=1d&interval=5m`, request)).json() as { chart?: { result?: WatchChart[] } };
-    const current = intraday.chart?.result?.[0];
-    if (current?.meta?.symbol === target.symbol && typeof current.meta.previousClose === 'number'
-      && Number.isFinite(current.meta.previousClose) && current.meta.previousClose > 0) {
-      candidate = quoteWatchEvent(target, { ...chart, meta: current.meta }, now);
+    const intraday = await (await read(yahooIntradayChartUrl(target.symbol), request)).json() as { chart?: { result?: WatchChart[] } };
+    const previousClose = yahooIntradayPreviousClose(target.symbol, intraday, chart);
+    if (previousClose !== null) {
+      const current = intraday.chart?.result?.[0]?.meta;
+      candidate = quoteWatchEvent(target, { ...chart, meta: { ...chart.meta, ...current, previousClose } }, now);
     }
   }
   if (!candidate) throw new Error('Missing dated quote or previous close');
