@@ -6,7 +6,10 @@
  * - 열쇠는 DB와 다른 곳(Vercel 환경변수 PORTFOLIO_DATA_KEY)에 둔다. DB나 백업만 유출되면 금액을 읽을 수 없다.
  *   DB와 서버 설정을 함께 빼앗기면 막지 못한다(서버가 알림을 계산하려면 열 수 있어야 한다).
  * - 암호문은 사용자 id를 추가 인증 데이터로 묶어, 다른 계정의 행으로 옮겨 붙이면 열리지 않는다.
- * - 열쇠 교체: 새 열쇠를 PORTFOLIO_DATA_KEY, 이전 열쇠를 PORTFOLIO_DATA_KEY_PREVIOUS에 두면 둘 다로 열고 새 열쇠로 저장한다.
+ * - 열쇠 교체(2026-12-23): PORTFOLIO_DATA_KEY_CURRENT가 있으면 그 열쇠로 저장하고, PORTFOLIO_DATA_KEY·_PREVIOUS는 예전 기록과
+ *   백업을 여는 데만 쓴다. 처음 열쇠(PORTFOLIO_DATA_KEY)는 Vercel에서 다시 꺼내 볼 수 없는 값이라 다른 칸으로 옮길 수 없어서,
+ *   새 열쇠를 따로 두는 방식으로 바꾼다. 예전 열쇠로 잠긴 행은 cleanup-pii가 새 열쇠로 다시 잠근다.
+ *   예전 열쇠 칸은 그 열쇠로 만든 백업이 모두 지워진 뒤(교체 후 약 197일)에만 지운다.
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import type { PortfolioStocks, StockItem } from '@/config/constants';
@@ -24,14 +27,17 @@ function readKey(value: string | undefined): DataKey | null {
   if (key.length !== 32) throw new Error('PORTFOLIO_DATA_KEY must be 32 bytes in base64');
   return { id: createHash('sha256').update(key).digest('hex').slice(0, 8), key };
 }
+/** 첫 번째가 저장에 쓰는 열쇠, 나머지는 열기만 하는 열쇠. */
 function dataKeys(): DataKey[] {
-  return [readKey(process.env.PORTFOLIO_DATA_KEY), readKey(process.env.PORTFOLIO_DATA_KEY_PREVIOUS)].filter((key): key is DataKey => !!key);
+  const keys = [process.env.PORTFOLIO_DATA_KEY_CURRENT, process.env.PORTFOLIO_DATA_KEY, process.env.PORTFOLIO_DATA_KEY_PREVIOUS]
+    .map(readKey).filter((key): key is DataKey => !!key);
+  return keys.filter((key, index) => keys.findIndex(other => other.id === key.id) === index);
 }
 
 /** 저장에 쓸 열쇠가 설정돼 있는지. 없으면 저장하지 않는다(평문으로 되돌아가지 않는다). */
 export function portfolioSealConfigured(): boolean {
   assertServer();
-  try { return !!readKey(process.env.PORTFOLIO_DATA_KEY); } catch { return false; }
+  try { return dataKeys().length > 0; } catch { return false; }
 }
 
 export interface SealedPortfolio {
@@ -116,11 +122,11 @@ type SealDb = {
   rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 };
 /**
- * 아직 평문으로 남은 행을 암호문으로 옮긴다(매일 cleanup-pii가 부른다). updated_at이 그대로일 때만 바꿔
+ * 아직 평문으로 남은 행을 암호문으로 옮긴다(매주 일요일 04시 KST에 cleanup-pii가 부른다). updated_at이 그대로일 때만 바꿔
  * 같은 시각에 사용자가 저장한 내용을 덮어쓰지 않는다. 열쇠가 없으면 아무것도 하지 않는다.
  */
-export async function sealPendingPortfolios(db: SealDb, limit = 200): Promise<{ sealed: number; skipped: number; errors: string[] }> {
-  const result = { sealed: 0, skipped: 0, errors: [] as string[] };
+export async function sealPendingPortfolios(db: SealDb, limit = 200): Promise<{ sealed: number; resealed: number; skipped: number; errors: string[] }> {
+  const result = { sealed: 0, resealed: 0, skipped: 0, errors: [] as string[] };
   if (!portfolioSealConfigured()) { result.errors.push('PORTFOLIO_DATA_KEY missing'); return result; }
   const { data, error } = await db.from('user_portfolios')
     .select('user_id, stocks, daily_snapshots, portfolio_history, updated_at')
@@ -133,6 +139,24 @@ export async function sealPendingPortfolios(db: SealDb, limit = 200): Promise<{ 
     if (saved.error) result.errors.push(saved.error.message);
     else if (status?.save_status === 'ok') result.sealed += 1;
     else result.skipped += 1; // 그 사이 사용자가 저장함 — 그 저장이 이미 암호문으로 들어갔다
+  }
+  // 열쇠를 바꾼 뒤: 예전 열쇠로 잠긴 행을 지금 열쇠로 다시 잠근다. 열지 못한 행은 건드리지 않고 오류로 남긴다.
+  const [current] = dataKeys();
+  const old = await db.from('user_portfolios')
+    .select('user_id, sealed_data, updated_at')
+    .not('sealed_data', 'is', null).not('sealed_data', 'like', `${FORMAT}.${current.id}.%`).limit(limit);
+  if (old.error) { result.errors.push(old.error.message); return result; }
+  for (const row of (old.data ?? []) as { user_id: string; sealed_data: string; updated_at: string }[]) {
+    try {
+      const data = openPortfolio(row.user_id, row.sealed_data);
+      const saved = await db.rpc('save_user_portfolio_sealed', { p_user_id: row.user_id, p_stocks: publicStocks(data.stocks), p_sealed_data: sealPortfolio(row.user_id, data), p_expected_updated_at: row.updated_at });
+      const status = (Array.isArray(saved.data) ? saved.data[0] : saved.data) as { save_status?: string } | null;
+      if (saved.error) result.errors.push(saved.error.message);
+      else if (status?.save_status === 'ok') result.resealed += 1;
+      else result.skipped += 1;
+    } catch (error) {
+      result.errors.push(error instanceof Error ? error.message : 'portfolio_reseal_failed');
+    }
   }
   return result;
 }

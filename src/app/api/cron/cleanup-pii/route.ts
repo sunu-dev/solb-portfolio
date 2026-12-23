@@ -140,6 +140,7 @@ export const GET = defineRoute({
     // 7. 투자 기록 암호화(2026-12-14 A안): 아직 평문으로 남은 행을 암호문으로 옮긴다. 열쇠는 운영 서버에만 있다.
     const sealing = await sealPendingPortfolios(supabase);
     (stats as Record<string, unknown>).portfolios_sealed = sealing.sealed;
+    (stats as Record<string, unknown>).portfolios_resealed = sealing.resealed; // 열쇠 교체 뒤 새 열쇠로 다시 잠근 행
     (stats as Record<string, unknown>).portfolios_seal_skipped = sealing.skipped;
     for (const message of sealing.errors) stats.errors.push(`portfolio seal: ${message}`);
 

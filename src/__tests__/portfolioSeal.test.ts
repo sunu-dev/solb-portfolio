@@ -11,7 +11,7 @@ const data = {
   portfolio_history: [{ at: '2026-12-13', note: '추가' }],
 };
 
-beforeEach(() => { vi.stubEnv('PORTFOLIO_DATA_KEY', keyA); vi.stubEnv('PORTFOLIO_DATA_KEY_PREVIOUS', ''); });
+beforeEach(() => { vi.stubEnv('PORTFOLIO_DATA_KEY_CURRENT', ''); vi.stubEnv('PORTFOLIO_DATA_KEY', keyA); vi.stubEnv('PORTFOLIO_DATA_KEY_PREVIOUS', ''); });
 afterEach(() => vi.unstubAllEnvs());
 
 describe('투자 기록 서버 쪽 암호화', () => {
@@ -36,6 +36,20 @@ describe('투자 기록 서버 쪽 암호화', () => {
     expect(openPortfolio('user-1', old)).toEqual(data);
     expect(sealedWithPreviousKey(old)).toBe(true);
     expect(sealedWithPreviousKey(sealPortfolio('user-1', data))).toBe(false);
+  });
+
+  it('새 열쇠 칸(CURRENT)이 있으면 그 열쇠로 잠그고, 처음 열쇠로 잠긴 기록도 계속 연다', () => {
+    const old = sealPortfolio('user-1', data);
+    vi.stubEnv('PORTFOLIO_DATA_KEY_CURRENT', keyB);
+    expect(openPortfolio('user-1', old)).toEqual(data);
+    expect(sealedWithPreviousKey(old)).toBe(true);
+    const fresh = sealPortfolio('user-1', data);
+    expect(sealedWithPreviousKey(fresh)).toBe(false);
+    // 예전 열쇠가 사라져도 새 열쇠만으로 열린다(따로 보관한 열쇠로 되살릴 수 있어야 한다)
+    vi.stubEnv('PORTFOLIO_DATA_KEY', '');
+    expect(portfolioSealConfigured()).toBe(true);
+    expect(openPortfolio('user-1', fresh)).toEqual(data);
+    expect(() => openPortfolio('user-1', old)).toThrow('portfolio_seal_key_unknown');
   });
 
   it('열쇠가 없으면 저장하지 않는다(평문으로 되돌아가지 않는다)', () => {
@@ -65,10 +79,11 @@ describe('투자 기록 서버 쪽 암호화', () => {
 });
 
 describe('남은 평문 행 옮기기(매일 cleanup-pii)', () => {
-  const makeDb = (rows: unknown[], statuses: string[]) => {
+  const makeDb = (rows: unknown[], statuses: string[], oldKeyRows: unknown[] = []) => {
     const rpc = vi.fn(async () => ({ data: [{ save_status: statuses.shift() ?? 'ok' }], error: null }));
     const is = vi.fn(() => ({ limit: async () => ({ data: rows, error: null }) }));
-    return { db: { from: () => ({ select: () => ({ is }) }), rpc }, rpc, is };
+    const not = vi.fn((): unknown => ({ not, limit: async () => ({ data: oldKeyRows, error: null }) }));
+    return { db: { from: () => ({ select: () => ({ is, not }) }), rpc }, rpc, is, not };
   };
   it('평문 행을 같은 updated_at 조건으로 암호문으로 옮기고, 그사이 사용자가 저장했으면 건너뛴다', async () => {
     const { sealPendingPortfolios } = await import('@/lib/portfolioSeal');
@@ -76,7 +91,7 @@ describe('남은 평문 행 옮기기(매일 cleanup-pii)', () => {
       { user_id: 'user-1', stocks: data.stocks, daily_snapshots: data.daily_snapshots, portfolio_history: [], updated_at: 't1' },
       { user_id: 'user-2', stocks: {}, daily_snapshots: [], portfolio_history: [], updated_at: 't2' },
     ], ['ok', 'conflict']);
-    await expect(sealPendingPortfolios(db)).resolves.toEqual({ sealed: 1, skipped: 1, errors: [] });
+    await expect(sealPendingPortfolios(db)).resolves.toEqual({ sealed: 1, resealed: 0, skipped: 1, errors: [] });
     expect(is).toHaveBeenCalledWith('sealed_data', null);
     const args = (rpc.mock.calls[0] as unknown as [string, Record<string, unknown>])[1];
     expect(args.p_expected_updated_at).toBe('t1');
@@ -87,7 +102,27 @@ describe('남은 평문 행 옮기기(매일 cleanup-pii)', () => {
     vi.stubEnv('PORTFOLIO_DATA_KEY', '');
     const { sealPendingPortfolios } = await import('@/lib/portfolioSeal');
     const { db, rpc } = makeDb([{ user_id: 'user-1', stocks: {}, updated_at: 't1' }], []);
-    await expect(sealPendingPortfolios(db)).resolves.toEqual({ sealed: 0, skipped: 0, errors: ['PORTFOLIO_DATA_KEY missing'] });
+    await expect(sealPendingPortfolios(db)).resolves.toEqual({ sealed: 0, resealed: 0, skipped: 0, errors: ['PORTFOLIO_DATA_KEY missing'] });
     expect(rpc).not.toHaveBeenCalled();
+  });
+  it('열쇠를 바꾼 뒤 예전 열쇠로 잠긴 행을 새 열쇠로 다시 잠그고, 열 수 없는 행은 그대로 둔 채 오류로 남긴다', async () => {
+    const { sealPendingPortfolios } = await import('@/lib/portfolioSeal');
+    const old = sealPortfolio('user-1', data);
+    vi.stubEnv('PORTFOLIO_DATA_KEY', randomBytes(32).toString('base64'));
+    const lost = sealPortfolio('user-2', data);
+    vi.stubEnv('PORTFOLIO_DATA_KEY', keyA); vi.stubEnv('PORTFOLIO_DATA_KEY_CURRENT', keyB);
+    const { db, rpc, not } = makeDb([], ['ok'], [
+      { user_id: 'user-1', sealed_data: old, updated_at: 't1' },
+      { user_id: 'user-2', sealed_data: lost, updated_at: 't2' },
+    ]);
+    await expect(sealPendingPortfolios(db)).resolves.toEqual({ sealed: 0, resealed: 1, skipped: 0, errors: ['portfolio_seal_key_unknown'] });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    const args = (rpc.mock.calls[0] as unknown as [string, Record<string, unknown>])[1];
+    expect(args).toMatchObject({ p_user_id: 'user-1', p_expected_updated_at: 't1' });
+    const currentId = (args.p_sealed_data as string).split('.')[1];
+    expect(not).toHaveBeenCalledWith('sealed_data', 'like', `pd1.${currentId}.%`);
+    expect(JSON.stringify(args.p_stocks)).not.toMatch(/avgCost|182/);
+    vi.stubEnv('PORTFOLIO_DATA_KEY', '');
+    expect(openPortfolio('user-1', args.p_sealed_data as string)).toEqual(data);
   });
 });
