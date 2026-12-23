@@ -47,7 +47,7 @@ const MobileSidebar = dynamic(() => import('@/components/layout/MobileSidebar'))
 const MobileAlertSheet = dynamic(() => import('@/components/layout/MobileAlertSheet'));
 const EditStockModal = dynamic(() => import('@/components/common/EditStockModal'));
 const LoginModal = dynamic(() => import('@/components/auth/LoginModal'));
-const OnboardingFlow = dynamic(() => import('@/components/onboarding/OnboardingFlow'));
+const OnboardingStart = dynamic(() => import('@/components/onboarding/OnboardingStart'));
 const GuestWatchlistOffer = dynamic(() => import('@/components/portfolio/GuestWatchlistOffer'));
 
 const AnalysisSection = dynamic(() => import('@/components/analysis/AnalysisSection'), { loading: () => <p role="status">화면을 불러오고 있어요…</p> });
@@ -75,6 +75,8 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
   const [showOnboarding, setShowOnboarding] = useState(false);
   // 첫 안내를 띄울지 정해진 계정. 정해지기 전에 브리핑이 먼저 열려 안내 화면을 덮던 문제를 막는다(2026-12-23).
   const [onboardingDecidedFor, setOnboardingDecidedFor] = useState<string | null>(null);
+  // 이번 방문에 첫 안내를 마친 계정. 막 담은 종목을 볼 차례이므로 자동 브리핑과 관심 종목 옮기기 질문은 다음 방문으로 미룬다.
+  const [onboardedNowFor, setOnboardedNowFor] = useState<string | null>(null);
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
   const [showMobileAlerts, setShowMobileAlerts] = useState(false);
   // 로그인 전에 담은 비로그인 관심 종목이 이 브라우저에 남아 있을 때만 선택 창 코드를 불러온다.
@@ -259,8 +261,10 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
 
   const handleOnboardingComplete = () => {
     localStorage.setItem('solb_onboarded', 'true');
+    setOnboardedNowFor(user?.id ?? null);
     setShowOnboarding(false);
   };
+  const justOnboarded = !!user && onboardedNowFor === user.id;
 
   // Apply dark class to html element
   useEffect(() => {
@@ -328,7 +332,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
       <BriefingDialog
         userId={user?.id}
         signedInAt={user?.last_sign_in_at}
-        ready={!showOnboarding && !!user && onboardingDecidedFor === user.id && dbPortfolioStatus !== 'unknown'}
+        ready={!showOnboarding && !justOnboarded && !!user && onboardingDecidedFor === user.id && dbPortfolioStatus !== 'unknown'}
       />
 
       {/* Overlays */}
@@ -353,16 +357,16 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
 
       {/* Onboarding overlay */}
       {showOnboarding && (
-        <OnboardingFlow
+        <OnboardingStart
           userName={userName}
           onComplete={handleOnboardingComplete}
         />
       )}
 
-      {/* 로그인 전에 이 브라우저에 담은 관심 종목을 계정에 넣을지 한 번 묻는다(자동 합치기 없음). */}
-      {user && hasGuestWatchlist && !showOnboarding && <GuestWatchlistOffer key={user.id} />}
+      {/* 로그인 전에 이 브라우저에 담은 관심 종목을 계정에 넣을지 한 번 묻는다(자동 합치기 없음). 새 회원은 첫 안내에서 같은 것을 고른다. */}
+      {user && hasGuestWatchlist && !showOnboarding && !justOnboarded && <GuestWatchlistOffer key={user.id} />}
 
-      {/* Coach mark tour — 본 화면 첫 진입 시 자동 시작 + 'open-tour' 이벤트로 재시작 */}
+      {/* Coach mark tour — 더보기의 '둘러보기'와 도움말에서 시작한다. 가입 직후에는 저절로 시작하지 않는다(2026-12-24). */}
       {!showOnboarding && <CoachMark />}
 
       {/* 둘러보기 챕터 선택 시트 — 메뉴 '둘러보기'(open-tour)로 열림, 챕터 선택 시 CoachMark 실행 */}

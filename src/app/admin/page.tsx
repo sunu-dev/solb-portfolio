@@ -901,7 +901,7 @@ interface GrowthData {
   checks: { id: string; label: string; target: number; current: number; unit: string; done: boolean }[];
   readinessPct: number;
   // P0-6 신규 KPI
-  onboardingFunnel?: { view: number; complete: number; skip: number; samplePortfolio: number; stockAdd: number };
+  onboardingFunnel?: { pick: number; today: number; price: number; market: number; complete: number; skip: number };
   tourFunnel?: { started: number; step: number; completed: number; skipped: number; anchorMissing?: number };
   featureAdoption?: Record<string, number>;
   adoptionCohort?: { tourWatched: { users: number; avgFeatures: number }; notWatched: { users: number; avgFeatures: number } };
@@ -1089,11 +1089,12 @@ function GrowthPanel() {
             <div style={{ padding: 14, background: 'var(--bg-subtle)', borderRadius: 12 }}>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 700, marginBottom: 10 }}>온보딩</div>
               <FunnelRow label="가입 (총)" value={data.totalUsers} max={data.totalUsers || 1} />
-              <FunnelRow label="step view (모든 단계 합산)" value={data.onboardingFunnel.view} max={Math.max(data.onboardingFunnel.view, data.totalUsers, 1)} />
-              <FunnelRow label="샘플 사용" value={data.onboardingFunnel.samplePortfolio} max={data.totalUsers || 1} />
-              <FunnelRow label="종목 추가" value={data.onboardingFunnel.stockAdd} max={data.totalUsers || 1} />
-              <FunnelRow label="완료" value={data.onboardingFunnel.complete} max={data.totalUsers || 1} highlight />
-              <FunnelRow label="스킵" value={data.onboardingFunnel.skip} max={data.totalUsers || 1} muted />
+              <FunnelRow label="종목 고르기 봄" value={data.onboardingFunnel.pick} max={data.totalUsers || 1} />
+              <FunnelRow label="고른 종목 소식 봄" value={data.onboardingFunnel.today} max={data.totalUsers || 1} />
+              <FunnelRow label="산 가격 적기 봄" value={data.onboardingFunnel.price} max={data.totalUsers || 1} />
+              <FunnelRow label="시장 이야기 봄" value={data.onboardingFunnel.market} max={data.totalUsers || 1} />
+              <FunnelRow label="시작함" value={data.onboardingFunnel.complete} max={data.totalUsers || 1} highlight />
+              <FunnelRow label="나중에·담지 않음" value={data.onboardingFunnel.skip} max={data.totalUsers || 1} muted />
             </div>
 
             {/* 본 화면 투어 */}

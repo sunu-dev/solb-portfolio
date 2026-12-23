@@ -112,14 +112,14 @@ export const GET = defineRoute({
     const readinessPct = Math.round((checks.filter(c => c.done).length / checks.length) * 100);
 
     // ── 온보딩 funnel (P0-6) ──────────────────────────────────
-    // 각 단계 진입 / 완료 / 스킵 카운트
+    // 첫 안내(OnboardingStart)의 화면별 본 횟수 / 시작 / 나중에. 2026-12-24 전의 4단계 안내 기록은 세지 않는다.
     const onboardingFunnel = {
-      step0: actionCount['onboarding_step_view'] ? 0 : 0,  // detail은 metadata에 있음 — 일단 step별 분리 못함
-      view: actionCount['onboarding_step_view'] || 0,
+      pick: actionCount['onboarding_pick'] || 0,
+      today: actionCount['onboarding_today'] || 0,
+      price: actionCount['onboarding_price'] || 0,
+      market: actionCount['onboarding_market'] || 0,
       complete: actionCount['onboarding_complete'] || 0,
       skip: actionCount['onboarding_skip'] || 0,
-      samplePortfolio: actionCount['onboarding_sample_portfolio'] || 0,
-      stockAdd: actionCount['onboarding_stock_add'] || 0,
     };
 
     // ── 본 화면 투어 funnel ────────────────────────────────────

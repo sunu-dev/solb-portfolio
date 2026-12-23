@@ -4,6 +4,7 @@ import { storedIndustryFields } from '@/lib/storedIndustry';
 import { readPublishedBusiness } from '@/lib/companyBusiness/store';
 import { deliveredCompanyBusiness } from '@/lib/companyBusiness/delivery';
 import { getEarningsReports } from '@/lib/earningsEvents';
+import { orderHeadlines } from '@/lib/headlineOrder';
 import { newsSearchQuery, searchNews } from '@/lib/newsSearch';
 import { withDeadline } from '@/lib/withDeadline';
 import { completeYahooQuote } from '@/utils/yahooQuote';
@@ -53,10 +54,8 @@ async function loadNews(symbol: string): Promise<{ news: GlanceNews[]; status: S
   if (!newsSearchQuery({ symbol }).query) return { news: [], status: 'empty' };
   try {
     const result = await searchNews({ symbol, maxHours: 72 });
-    // 한국어 검색에도 영문판 기사가 섞여 온다. 처음 보는 사람에게는 한글 제목을 먼저 보인다(순서는 그대로 유지).
-    const hangul = (title: string) => /[가-힣]/.test(title) ? 0 : 1;
-    const ordered = [...result.items].sort((a, b) => hangul(a.title) - hangul(b.title));
-    const news = ordered.slice(0, 3).map(item => ({
+    // 한국어 검색에도 영문판 기사가 섞여 온다. 한글 제목을 먼저, 그 안에서는 전망·목표주가보다 있었던 일을 먼저 보인다.
+    const news = orderHeadlines(result.items).slice(0, 3).map(item => ({
       title: item.title, source: item.source, at: new Date(Date.parse(item.pubDate)).toISOString(), url: item.link, terms: termsInHeadline(item.title),
     }));
     return { news, status: news.length ? 'ok' : 'empty' };

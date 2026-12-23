@@ -24,7 +24,6 @@ import BenchmarkCompare from './BenchmarkCompare';
 import GoalProgress from './GoalProgress';
 import PortfolioHealth from './PortfolioHealth';
 import Dashboard from './Dashboard';
-import GettingStartedChecklist from '@/components/onboarding/GettingStartedChecklist';
 import BrokerSummaryCard from './BrokerSummaryCard';
 import BrokerHoldingsFilter from './BrokerHoldingsFilter';
 import MergedHoldingsCard from './MergedHoldingsCard';
@@ -1227,7 +1226,6 @@ export default function PortfolioSection() {
           ocrEnabled={OCR_UI_ENABLED}
           onOpenOcr={openOcr}
         />
-        <GettingStartedChecklist />
       </div>
 
       {/* 시점성 리추얼 — 챕터 키워드(월 1~3일 시즌 시드)는 하단 유지. 노출 조건 자체 판단.

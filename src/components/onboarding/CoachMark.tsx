@@ -10,7 +10,7 @@ import { usePortfolioStore, type MainSection } from '@/store/portfolioStore';
  * 챕터형 멀티섹션 코치마크 투어.
  *
  * 시작:
- * - localStorage 'solb_tour_pending'(온보딩 직후) → 'home' core 챕터 자동.
+ * - localStorage 'solb_tour_pending'(도움말 '화면 둘러보기 다시 시작') → 'home' core 챕터 자동.
  * - window 'solb-tour-run' {chapter}(둘러보기 시트 선택) → 해당 챕터 재생.
  *   (둘러보기 메뉴의 'open-tour'는 TourChapterSheet가 받아 챕터 선택 시트를 띄움)
  *
@@ -89,7 +89,7 @@ export default function CoachMark() {
     else finish();
   }, [stepIdx, steps.length, finish]);
 
-  // 온보딩 직후·도움말 '화면 둘러보기 다시 시작' 후 자동 시작 (home core 챕터).
+  // 도움말 '화면 둘러보기 다시 시작' 후 자동 시작 (home core 챕터). 가입 직후에는 시작하지 않는다(2026-12-24).
   // The flag is removed only when the tour actually starts. It used to be removed first; when the home
   // re-mounted inside the 600ms wait (login status resolving), the timer was cleared and the request was
   // lost, so the help page button did nothing (2026-12-08).

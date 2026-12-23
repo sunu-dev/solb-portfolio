@@ -364,8 +364,8 @@ export default function Dashboard() {
             </div>
           </div>
         ) : (
-          <div style={{ textAlign: 'center', padding: '16px 0', color: 'var(--text-tertiary, #B0B8C1)', fontSize: 13 }}>
-            종목을 추가하면 수익 현황이 여기에 표시돼요.
+          <div style={{ textAlign: 'center', padding: '16px 0', color: 'var(--text-tertiary, #B0B8C1)', fontSize: 13, lineHeight: 1.6, wordBreak: 'keep-all', textWrap: 'balance' }}>
+            갖고 있는 종목의 산 가격과 수량을 적으면 수익 현황이 여기에 표시돼요.
           </div>
         )}
         {data.hasInvestment && <>

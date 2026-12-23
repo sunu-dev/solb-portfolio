@@ -1,45 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Search } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import StockChooser, { changeTone } from '@/components/stocks/StockChooser';
+import { useMarketToday, useStockGlances, type LoadedGlance } from '@/hooks/useStockGlances';
 import { addGuestWatchEntry } from '@/lib/guestWatchlist';
 import { askLinkHref } from '@/lib/joobiAskLink';
 import { usageEvent } from '@/lib/usageTelemetry';
-import { marketTodayLabel, type MarketTodayItem } from '@/lib/marketToday';
+import { marketTodayLabel } from '@/lib/marketToday';
 import { describeEarnings, selectEarningsDisplay } from '@/lib/stockEarningsSchedule';
 import {
-  GLANCE_SYMBOL, changeText, glanceQuestion, koreanDayLabel, newsAgeLabel, priceText, quoteTimeLabel, sharedStory,
-  type GlanceTerm, type StockGlance,
+  changeText, glanceQuestion, koreanDayLabel, newsAgeLabel, priceText, quoteTimeLabel, sharedStory, type GlanceTerm,
 } from '@/lib/stockGlance';
+import { hasPick, togglePick, type StockPick } from '@/lib/stockPicks';
 import styles from './StockPicker.module.css';
-
-type Pick = { symbol: string; name: string };
-type Loaded = { status: 'loading' } | { status: 'ready'; data: StockGlance } | { status: 'failed' };
-
-/** 처음 보는 사람도 아는 종목. 추천이 아니라 고르기 쉬운 예시다(화면에 그렇게 적는다). */
-const DEFAULT_PICKS: Pick[] = [
-  { symbol: '005930.KS', name: '삼성전자' }, { symbol: '000660.KS', name: 'SK하이닉스' }, { symbol: '005380.KS', name: '현대차' },
-  { symbol: 'NVDA', name: '엔비디아' }, { symbol: 'TSLA', name: '테슬라' }, { symbol: 'AAPL', name: '애플' },
-];
-const MAX_PICKS = 4;
-
-async function fetchJson<T>(url: string, ms: number): Promise<T> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), ms);
-  try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) throw new Error(String(response.status));
-    return await response.json() as T;
-  } finally { window.clearTimeout(timer); }
-}
-
-function changeClass(changePct: number | undefined) {
-  if (!changePct) return styles.flat;
-  return changePct > 0 ? styles.up : styles.down;
-}
 
 function TermChips({ terms }: { terms: GlanceTerm[] }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -54,7 +31,7 @@ function TermChips({ terms }: { terms: GlanceTerm[] }) {
   </div>;
 }
 
-function GlanceCard({ pick, loaded, now, onRetry }: { pick: Pick; loaded: Loaded | undefined; now: number; onRetry: () => void }) {
+function GlanceCard({ pick, loaded, now, onRetry }: { pick: StockPick; loaded: LoadedGlance | undefined; now: number; onRetry: () => void }) {
   if (!loaded || loaded.status === 'loading') return <li className={styles.card} aria-busy="true">
     <div className={styles.cardHead}><h3>{pick.name}</h3></div>
     <span className={styles.skeleton} /><span className={styles.skeletonWide} /><span className={styles.skeletonWide} />
@@ -77,7 +54,7 @@ function GlanceCard({ pick, loaded, now, onRetry }: { pick: Pick; loaded: Loaded
     <div className={styles.cardHead}>
       <h3>{glance.name}<small>{glance.market === 'kr' ? '국내' : '미국'}</small></h3>
       {glance.quote && <p className={styles.price}>{priceText(glance.quote, glance.market)}
-        <span className={changeClass(glance.quote.changePct)}>{changeText(glance.quote.changePct)}</span></p>}
+        <span className={changeTone(glance.quote.changePct)}>{changeText(glance.quote.changePct)}</span></p>}
     </div>
     {glance.quote && <p className={styles.asOf}>{quoteTimeLabel(glance.quote.asOf, glance.market)} · 전날 마감 대비</p>}
     {glance.summary && <><h4>무슨 회사예요?</h4><p>{glance.summary}</p></>}
@@ -105,67 +82,29 @@ function GlanceCard({ pick, loaded, now, onRetry }: { pick: Pick; loaded: Loaded
  */
 export default function StockPicker() {
   const router = useRouter();
-  const [picks, setPicks] = useState<Pick[]>([]);
+  const [picks, setPicks] = useState<StockPick[]>([]);
   const [view, setView] = useState<'pick' | 'brief'>('pick');
-  const [loaded, setLoaded] = useState<Record<string, Loaded>>({});
-  const [market, setMarket] = useState<MarketTodayItem[]>([]);
+  const { loaded, load } = useStockGlances();
+  const market = useMarketToday();
   const [now, setNow] = useState<number | null>(null);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<Pick[]>([]);
-  const [searching, setSearching] = useState(false);
-  const requested = useRef(new Set<string>());
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  const load = useCallback((symbol: string) => {
-    if (requested.current.has(symbol)) return;
-    requested.current.add(symbol);
-    setLoaded(current => ({ ...current, [symbol]: { status: 'loading' } }));
-    void fetchJson<StockGlance>(`/api/stock-glance?symbol=${encodeURIComponent(symbol)}`, 14000)
-      .then(data => {
-        // 시세·설명·기사가 모두 비면 공급원이 잠시 막힌 것 — 빈 카드 대신 다시 불러오기를 보인다.
-        if (!data.quote && !data.summary && !data.news.length) throw new Error('empty');
-        setLoaded(current => ({ ...current, [symbol]: { status: 'ready', data } }));
-      })
-      .catch(() => { requested.current.delete(symbol); setLoaded(current => ({ ...current, [symbol]: { status: 'failed' } })); });
-  }, []);
-
-  // 처음 고를 수 있는 종목은 미리 불러와, 고르는 순간 바로 보이게 한다(종목별 CDN 5분 캐시).
   useEffect(() => {
     const frame = requestAnimationFrame(() => setNow(Date.now()));
-    DEFAULT_PICKS.forEach(pick => load(pick.symbol));
-    void fetchJson<{ items?: MarketTodayItem[] }>('/api/market-today', 8000)
-      .then(body => setMarket(Array.isArray(body.items) ? body.items : [])).catch(() => setMarket([]));
     return () => cancelAnimationFrame(frame);
-  }, [load]);
-
-  useEffect(() => {
-    const text = query.trim();
-    if (text.length < 1) { const frame = requestAnimationFrame(() => setResults([])); return () => cancelAnimationFrame(frame); }
-    const timer = window.setTimeout(() => {
-      setSearching(true);
-      void fetchJson<{ result?: { symbol: string; description: string; isEtp?: boolean; isLeverage?: boolean }[] }>(`/api/search?q=${encodeURIComponent(text)}`, 6000)
-        .then(body => setResults((body.result ?? [])
-          // 상품(ETF·ETN)과 레버리지는 여기서 고르지 않는다 — 주비 안에서 위험 안내와 함께 담는다.
-          .filter(item => !item.isEtp && !item.isLeverage && GLANCE_SYMBOL.test(item.symbol))
-          .slice(0, 5).map(item => ({ symbol: item.symbol, name: item.description }))))
-        .catch(() => setResults([]))
-        .finally(() => setSearching(false));
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [query]);
+  }, []);
 
   // 이용 기록: 처음 고른 순간만 한 번(어떤 종목인지는 남기지 않는다).
   const picked = useRef(false);
   const notePick = () => { if (!picked.current) { picked.current = true; usageEvent('about_pick'); } };
-  const toggle = (pick: Pick) => { notePick(); setPicks(current => current.some(item => item.symbol === pick.symbol)
-    ? current.filter(item => item.symbol !== pick.symbol)
-    : current.length >= MAX_PICKS ? current : [...current, pick]); };
+  const toggle = (pick: StockPick) => { notePick(); setPicks(current => togglePick(current, pick)); };
 
-  const addFromSearch = (pick: Pick) => {
+  const addFromSearch = (pick: StockPick) => {
     notePick();
     load(pick.symbol);
-    setPicks(current => current.some(item => item.symbol === pick.symbol) || current.length >= MAX_PICKS ? current : [...current, pick]);
+    setPicks(current => hasPick(current, pick.symbol) ? current : togglePick(current, pick));
     setQuery('');
   };
 
@@ -191,8 +130,6 @@ export default function StockPicker() {
     router.push('/');
   };
 
-  const extraPicks = picks.filter(pick => !DEFAULT_PICKS.some(item => item.symbol === pick.symbol));
-
   return <section ref={panel} className={styles.panel} aria-labelledby={view === 'pick' ? 'picker-title' : 'brief-title'}>
     {view === 'pick' ? <>
       <div className={styles.hello}>
@@ -201,34 +138,11 @@ export default function StockPicker() {
       </div>
       <h2 id="picker-title" ref={heading} tabIndex={-1} className={styles.question}>어떤 주식이 궁금하세요?</h2>
       <p className={styles.lead}>갖고 있거나 눈여겨본 종목을 골라 보세요. 오늘 무슨 일이 있었는지 제가 챙겨 볼게요.</p>
-      <div className={styles.chips} role="group" aria-label="종목 고르기">
-        {[...DEFAULT_PICKS, ...extraPicks].map(pick => {
-          const item = loaded[pick.symbol];
-          const quote = item?.status === 'ready' ? item.data.quote : null;
-          const selected = picks.some(p => p.symbol === pick.symbol);
-          return <button key={pick.symbol} type="button" className={styles.chip} aria-pressed={selected} onClick={() => toggle(pick)}
-            disabled={!selected && picks.length >= MAX_PICKS}>
-            <b>{pick.name}</b>
-            <span>{/\.K[SQ]$/.test(pick.symbol) ? '국내' : '미국'}{quote && <> · <span className={changeClass(quote.changePct)}>{changeText(quote.changePct)}</span></>}</span>
-          </button>;
-        })}
-      </div>
-      <p className={styles.note}>고르기 쉬운 예시 종목이에요. 추천이 아니에요.</p>
-      <div className={styles.search}>
-        <label htmlFor="picker-search" className="sr-only">다른 회사 이름으로 찾기</label>
-        <Search size={18} aria-hidden="true" />
-        <input id="picker-search" type="search" autoComplete="off" placeholder="다른 회사 이름으로 찾기" value={query} onChange={event => setQuery(event.target.value)} />
-      </div>
-      {query.trim() && <ul className={styles.results} aria-live="polite">
-        {results.map(result => <li key={result.symbol}><button type="button" onClick={() => addFromSearch(result)} disabled={picks.length >= MAX_PICKS}>
-          <b>{result.name}</b><span>{/\.K[SQ]$/.test(result.symbol) ? '국내' : '미국'} · 고르기</span></button></li>)}
-        {!searching && !results.length && <li className={styles.muted}>찾는 회사가 없어요. 이름을 조금 다르게 적어 보세요.</li>}
-      </ul>}
+      <StockChooser picks={picks} loaded={loaded} load={load} query={query} onQuery={setQuery} onToggle={toggle} onFound={addFromSearch} />
       <div className={styles.footer}>
         <button type="button" className={styles.primary} disabled={!picks.length} onClick={() => switchView('brief')}>
           {picks.length ? `${picks.length}개 종목, 오늘 무슨 일 있었는지 보기` : '종목을 골라 주세요'}
         </button>
-        {picks.length >= MAX_PICKS && <p className={styles.note}>한 번에 {MAX_PICKS}개까지 볼 수 있어요.</p>}
       </div>
     </> : <>
       <p className={styles.day}>주비가 챙긴 오늘{now ? ` · ${koreanDayLabel(now)}` : ''}</p>

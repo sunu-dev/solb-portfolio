@@ -44,7 +44,7 @@
 | 통계·리스트 줄 분리 | ✅ 유지 | OCR done 화면, 증권사 리스트 |
 | 강조 fragment 끝 | ✅ 유지 | InvestorTypeQuiz 카드 |
 | 분석 결과 시각 분리 | ✅ 유지 | AnalysisPanel 결과 사이 |
-| 온보딩·랜딩 슬로건 | ✅ 유지 | OnboardingFlow, landing/page |
+| 온보딩·랜딩 슬로건 | ✅ 유지 | OnboardingStart, landing/page |
 | **두 문장 안내 카피** | ❌ 제거 | "현재 베타 테스터만...<br />초대 코드를 입력..." → 한 단락 자연 위임 |
 | **인라인 `wordBreak: 'keep-all'` 중복** | ❌ 제거 | 글로벌 적용 후 인라인 중복 |
 
