@@ -44,6 +44,8 @@ export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
   const unreadCount = useUnreadAlertCount();
   const [showSearch, setShowSearch] = useState(false);
   const [searchOpened, setSearchOpened] = useState(false);
+  // '내 종목 등록하기'로 연 검색이면 추가한 종목의 입력 창을 '투자 중'으로 연다.
+  const [searchAddTo, setSearchAddTo] = useState<'investing' | undefined>();
   const searchVisible = showSearch && !analysisSymbol;
   const searchRef = useRef<HTMLDivElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
@@ -53,7 +55,7 @@ export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
     const active = document.activeElement;
     searchOpenerRef.current = active instanceof HTMLElement && active !== document.body && !searchRef.current?.contains(active) ? active : null;
   };
-  const openSearch = () => { rememberSearchOpener(); setSearchOpened(true); setShowSearch(true); };
+  const openSearch = (addTo?: 'investing') => { rememberSearchOpener(); setSearchAddTo(addTo); setSearchOpened(true); setShowSearch(true); };
   useModalViewport(searchVisible, searchRef, { lockScroll: false });
   const closeSearch = () => {
     if (searchRef.current?.contains(document.activeElement)) {
@@ -81,7 +83,7 @@ export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
         openSearchRef.current();
       }
     };
-    const openSearch = () => openSearchRef.current();
+    const openSearch = (event: Event) => openSearchRef.current((event as CustomEvent<{ addTo?: string } | null>).detail?.addTo === 'investing' ? 'investing' : undefined);
     window.addEventListener('keydown', handler);
     window.addEventListener('open-search', openSearch);
     return () => { window.removeEventListener('keydown', handler); window.removeEventListener('open-search', openSearch); };
@@ -128,7 +130,7 @@ export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
           {searchOpened && <div id="stock-search-dialog" hidden={!searchVisible} ref={searchRef} role="dialog" aria-label="종목 검색" tabIndex={-1}
             onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeSearch(); } }}
             className={`stock-search-popover ${styles.popover}`}>
-            <SearchBar active={searchVisible} onExplore={() => { /* Keep the search session while detail is open. */ }} onClose={closeSearch} />
+            <SearchBar active={searchVisible} addTo={searchAddTo} onExplore={() => { /* Keep the search session while detail is open. */ }} onClose={closeSearch} />
           </div>}
         </div>
         {user ? <UserMenu user={user} onSignOut={onSignOut || (() => {})} /> : <>

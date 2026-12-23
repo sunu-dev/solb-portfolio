@@ -138,6 +138,8 @@ interface PortfolioState {
 
   // Edit modal state
   editingCat: StockCategoryKey | '';
+  /** 편집 창을 저장된 분류와 다른 분류로 열 때만. 저장해야 옮겨지고, 취소하면 원래 분류에 남는다. */
+  editingOpenAs: StockCategoryKey | null;
   editingIdx: number;
 
   // Actions
@@ -159,7 +161,7 @@ interface PortfolioState {
   setRefreshInterval: (ms: number) => void;
   setLastUpdate: (time: string | null) => void;
   setQuotesSettledAt: (time: number) => void;
-  setEditingCat: (cat: StockCategoryKey | '') => void;
+  setEditingCat: (cat: StockCategoryKey | '', openAs?: StockCategoryKey) => void;
   setEditingIdx: (idx: number) => void;
   setAlerts: (alerts: Alert[]) => void;
   dismissAlert: (alertId: string) => void;
@@ -284,6 +286,7 @@ export const usePortfolioStore = create<PortfolioState>()(
       networkError: null,
 
       editingCat: '',
+      editingOpenAs: null,
       editingIdx: -1,
 
       // --- Setters ---
@@ -336,7 +339,7 @@ export const usePortfolioStore = create<PortfolioState>()(
       setRefreshInterval: (ms) => set({ refreshInterval: ms }),
       setLastUpdate: (time) => set({ lastUpdate: time }),
       setQuotesSettledAt: (time) => set({ quotesSettledAt: time }),
-      setEditingCat: (cat) => set({ editingCat: cat }),
+      setEditingCat: (cat, openAs) => set({ editingCat: cat, editingOpenAs: openAs ?? null }),
       setEditingIdx: (idx) => set({ editingIdx: idx }),
       setAlerts: (alerts) => set({ alerts }),
       setNetworkError: (err) => set({ networkError: err }),

@@ -89,6 +89,9 @@ export default function OnboardingFlow({ userName, onComplete }: OnboardingFlowP
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="주비 시작 안내"
       style={{
         position: 'fixed',
         inset: 0,

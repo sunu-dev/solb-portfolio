@@ -51,6 +51,8 @@ interface SearchBarProps {
   onClose?: () => void;
   onExplore?: () => void;
   active?: boolean;
+  /** '내 종목 등록하기'로 열었으면 'investing' — 추가한 종목의 입력 창을 '투자 중'으로 연다. */
+  addTo?: 'investing';
 }
 
 // 방금 추가한 종목의 첫 시세는 서버 라우트로 받는다.
@@ -74,7 +76,7 @@ async function fetchFirstQuote(sym: string, updateMacroEntry: (key: string, val:
   } catch { /* silent */ }
 }
 
-export default function SearchBar({ onClose, onExplore, active = true }: SearchBarProps) {
+export default function SearchBar({ onClose, onExplore, active = true, addTo }: SearchBarProps) {
   const { user } = useAuth();
   const { stocks, currentTab, addStock, updateMacroEntry, setEditingCat, setEditingIdx, setAnalysisSymbol, setCurrentTab } = usePortfolioStore(useShallow(state => ({
     stocks: state.stocks,
@@ -247,7 +249,8 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
     logFeatureFirstUse('stock-add');
 
     const newIdx = (stocks[targetCat] || []).length;
-    setEditingCat(targetCat);
+    // 관심으로 담아 두고 창만 '투자 중'으로 연다. 매수가·수량을 저장해야 보유로 옮겨져, 취소해도 0주짜리 보유가 남지 않는다.
+    setEditingCat(targetCat, targetCat === 'watching' ? addTo : undefined);
     setEditingIdx(newIdx);
 
     setQuery('');
@@ -259,7 +262,7 @@ export default function SearchBar({ onClose, onExplore, active = true }: SearchB
     // Close search before mounting the editor; a slow quote must not keep two panels open.
     onClose?.();
     await fetchFirstQuote(sym, updateMacroEntry);
-  }, [stocks, currentTab, addStock, updateMacroEntry, setEditingCat, setEditingIdx, setCurrentTab, onClose, user]);
+  }, [stocks, currentTab, addStock, updateMacroEntry, setEditingCat, setEditingIdx, setCurrentTab, onClose, user, addTo]);
 
   // 등록 진입점 — 단일종목 레버리지면 위험 동의 게이트를 먼저 띄우고,
   // 통과 후 doAdd로 실제 등록 ('중간 옵션': 신규 추천 X, 보유 등록은 게이트 후 허용).

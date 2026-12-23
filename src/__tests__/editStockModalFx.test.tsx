@@ -49,7 +49,7 @@ describe('edit modal purchase FX field', () => {
 // 2026-12-15: 보유 수량은 1주 단위가 기본, 소수점 거래로 산 경우만 '소수점 수량'을 켠다.
 describe('edit modal share quantity step', () => {
   const sharesInput = (html: string) => html.match(/<input[^>]*aria-label="보유 수량 \(주\)"[^>]*>/)?.[0] ?? '';
-  const fractionalBox = (html: string) => html.match(/<input type="checkbox"[^>]*>(?=소수점 수량)/)?.[0] ?? '';
+  const fractionalBox = (html: string) => html.match(/<input type="checkbox"[^>]*>(?=<span>소수점 수량)/)?.[0] ?? '';
   it('steps by whole shares and leaves the decimal option off for whole holdings', () => {
     const html = render({ symbol: 'AAPL', avgCost: 178, shares: 5, targetReturn: 0 });
     expect(sharesInput(html)).toContain('step="1"');
@@ -60,5 +60,24 @@ describe('edit modal share quantity step', () => {
     const html = render({ symbol: 'AAPL', avgCost: 178, shares: 0.5234, targetReturn: 0 });
     expect(sharesInput(html)).toContain('step="0.0001"');
     expect(fractionalBox(html)).toContain('checked');
+  });
+});
+
+// 2026-12-23: '내 종목 등록하기'로 추가하면 관심에 담긴 채 창만 '투자 중'으로 열린다.
+describe('edit modal opened as a holding', () => {
+  const open = (openAs?: 'investing') => {
+    usePortfolioStore.setState({ stocks: { investing: [], watching: [{ symbol: 'AAPL', avgCost: 0, shares: 0, targetReturn: 0 }], sold: [] }, editingIdx: 0, macroData: {} });
+    usePortfolioStore.getState().setEditingCat('watching', openAs);
+    return renderToStaticMarkup(<EditStockModal />);
+  };
+  it('asks for the purchase price and quantity first, while the stock is still only watched', () => {
+    expect(open('investing')).toContain('aria-label="보유 수량 (주)"');
+    expect(usePortfolioStore.getState().stocks.watching).toHaveLength(1);
+    expect(usePortfolioStore.getState().stocks.investing).toHaveLength(0);
+  });
+  it('opens a watched stock as watched the next time', () => {
+    open('investing');
+    expect(open()).toContain('목표 매수가');
+    expect(open()).not.toContain('aria-label="보유 수량 (주)"');
   });
 });

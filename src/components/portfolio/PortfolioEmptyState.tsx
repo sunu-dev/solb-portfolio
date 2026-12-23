@@ -12,6 +12,8 @@ type Props = {
   // A short business line per company; looking it up from the exploration library pulled ~120KB into the home page (2026-12-09).
   suggestions: readonly { symbol: string; label: string; description: string }[];
   onSearch: () => void;
+  /** 보유 종목 등록. 찾은 종목을 '투자 중'으로 열어 매수가·수량부터 묻는다. */
+  onRegister: () => void;
   onStock: (symbol: string) => void;
   onSample: () => void;
   onReport?: () => void;
@@ -19,7 +21,7 @@ type Props = {
   onBriefing?: () => void;
   onImport?: () => void;
 };
-export default function PortfolioEmptyState({ title, suggestions, onSearch, onStock, onSample, onReport, onBriefing, onImport }: Props) {
+export default function PortfolioEmptyState({ title, suggestions, onSearch, onRegister, onStock, onSample, onReport, onBriefing, onImport }: Props) {
   return <section className={styles.empty} aria-label="내 투자 시작하기">
     <header className={styles.intro}>
       <div><h1>{onReport ? '내 투자' : title}</h1>
@@ -40,8 +42,8 @@ export default function PortfolioEmptyState({ title, suggestions, onSearch, onSt
         <div className={styles.startActions}>
           {onImport ? <>
             <button type="button" className={appUI.accentButton} onClick={onImport}>캡처 한 장으로 가져오기 <ArrowRight size={16} aria-hidden="true" /></button>
-            <button type="button" className={appUI.textButton} onClick={onSearch}>직접 등록하기</button>
-          </> : <button type="button" className={appUI.accentButton} onClick={onSearch}>내 종목 등록하기 <ArrowRight size={16} aria-hidden="true" /></button>}
+            <button type="button" className={appUI.textButton} onClick={onRegister}>직접 등록하기</button>
+          </> : <button type="button" className={appUI.accentButton} onClick={onRegister}>내 종목 등록하기 <ArrowRight size={16} aria-hidden="true" /></button>}
           {/* 예시 체험 입구는 여기 하나다. 위쪽 '샘플로 주비 둘러보기' 배너는 빈 홈에서 숨긴다(2026-12-11). */}
           <button type="button" className={`${appUI.textButton} ${styles.sample}`} onClick={onSample}>예시로 먼저 둘러보기</button>
         </div>

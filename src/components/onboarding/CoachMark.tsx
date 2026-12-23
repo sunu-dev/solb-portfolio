@@ -30,6 +30,7 @@ function isHiddenAnchor(anchor: string): boolean {
 const POLL_INTERVAL = 120;
 const POLL_MAX_TRIES = 24;   // ~2.9s — 탭 전환 + lazy 마운트 여유
 const SCROLL_SETTLE = 350;   // scrollIntoView 후 위치 측정 지연
+const TALL_ANCHOR_TOP = 136; // 고정 헤더와 지수 띠 아래
 
 export default function CoachMark() {
   const [active, setActive] = useState(false);
@@ -96,10 +97,15 @@ export default function CoachMark() {
     let pending = false;
     try { pending = !!localStorage.getItem('solb_tour_pending'); } catch { /* ignore */ }
     if (!pending) return;
-    const t = setTimeout(() => {
+    // 로그인 전에 담은 관심 종목을 옮길지 묻는 창처럼 답을 기다리는 창이 있으면 닫힌 뒤에 시작한다.
+    // 전에는 둘러보기가 그 질문 위를 덮었다(2026-12-23).
+    let t: ReturnType<typeof setTimeout>;
+    const begin = () => {
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) { t = setTimeout(begin, 400); return; }
       try { localStorage.removeItem('solb_tour_pending'); } catch { /* ignore */ }
       start('home');
-    }, 600);
+    };
+    t = setTimeout(begin, 600);
     return () => clearTimeout(t);
   }, [start]);
 
@@ -140,7 +146,9 @@ export default function CoachMark() {
       // would put the tooltip in the top-left corner.
       const rect = el?.getBoundingClientRect();
       if (el && rect && rect.width > 0 && rect.height > 0) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        // 화면보다 긴 구역을 가운데로 맞추면 설명과 상관없는 중간이 보인다. 긴 구역은 첫머리를 헤더 아래에 둔다.
+        if (rect.height > window.innerHeight * 0.6) window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - TALL_ANCHOR_TOP), behavior: 'smooth' });
+        else el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
         timer = setTimeout(() => { if (!cancelled) setBox(el.getBoundingClientRect()); }, SCROLL_SETTLE);
         return;
       }

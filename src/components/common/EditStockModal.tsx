@@ -65,7 +65,7 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
   const currentRateText = formatKrw(currentUsdKrw, { prefix: false, suffix: '원', short: false });
 
   // 편집 대상을 key로 remount해 파생 상태를 effect 없이 한 번만 초기화한다.
-  const [draftCategory,setDraftCategory] = useState(editingCat);
+  const [draftCategory,setDraftCategory] = useState(() => usePortfolioStore.getState().editingOpenAs ?? editingCat);
   const [validationError,setValidationError] = useState('');
   const [avgCost, setAvgCost] = useState(() => initialStock.avgCost ? String(initialStock.avgCost) : '');
   const [shares, setShares] = useState(() => initialStock.shares ? String(initialStock.shares) : '');
@@ -334,7 +334,7 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
 
           {/* 투자 중 / 매도 완료: 평균 매수 단가 + 수량 + 환율 */}
           {draftCategory !== 'watching' && (<>
-          <div className="edit-purchase-fields" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+          <div className="edit-purchase-fields" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 4 }}>
             <div>
               <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary, #4E5968)', display: 'block', marginBottom: 6 }}>평균 매수 단가 ({unit}) <span style={{ fontWeight: 400, color: 'var(--text-tertiary, #B0B8C1)' }}>— 종목을 산 가격</span></label>
               <input className={appUI.field} aria-label={`평균 매수 단가 (${unit})`} type="number" step="0.01" value={avgCost} onChange={(e) => setAvgCost(e.target.value)} placeholder="0.00"
@@ -345,12 +345,13 @@ function EditStockModalContent({ initialStock }: { initialStock: StockItem }) {
               <input className={appUI.field} aria-label="보유 수량 (주)" type="number" min="0" step={fractionalShares ? '0.0001' : '1'} inputMode={fractionalShares ? 'decimal' : 'numeric'}
                 value={shares} onChange={(e) => setShares(e.target.value)} placeholder="0"
                 style={{ width: '100%', boxSizing: 'border-box' }} />
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, fontSize: 13, color: 'var(--text-secondary, #4E5968)', cursor: 'pointer' }}>
-                <input type="checkbox" checked={fractionalShares} onChange={(e) => setFractionalShares(e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--brand-fill)' }} />
-                소수점 수량 <span style={{ color: 'var(--text-tertiary, #8B95A1)' }}>(소수점 거래로 산 경우)</span>
-              </label>
             </div>
           </div>
+          {/* 두 입력칸 아래 한 줄로 둔다. 수량 칸 안에 두면 단가 칸과 높이가 어긋난다(2026-12-23). */}
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, marginBottom: 8, fontSize: 13, color: 'var(--text-secondary, #4E5968)', cursor: 'pointer' }}>
+            <input type="checkbox" checked={fractionalShares} onChange={(e) => setFractionalShares(e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--brand-fill)' }} />
+            <span>소수점 수량 <span style={{ color: 'var(--text-tertiary, #8B95A1)' }}>(소수점 거래로 산 경우)</span></span>
+          </label>
 
           {/* 증권사 선택 (선택) — Phase B-1. 한국 증권사 15개 + 기타 */}
           <div style={{ marginBottom: 12 }}>

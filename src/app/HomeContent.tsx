@@ -73,6 +73,8 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
   const [loginInitialMode, setLoginInitialMode] = useState<'login' | 'signup'>('login');
   const [oauthReturnError, setOAuthReturnError] = useState<OAuthReturnFailure | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // 첫 안내를 띄울지 정해진 계정. 정해지기 전에 브리핑이 먼저 열려 안내 화면을 덮던 문제를 막는다(2026-12-23).
+  const [onboardingDecidedFor, setOnboardingDecidedFor] = useState<string | null>(null);
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
   const [showMobileAlerts, setShowMobileAlerts] = useState(false);
   // 로그인 전에 담은 비로그인 관심 종목이 이 브라우저에 남아 있을 때만 선택 창 코드를 불러온다.
@@ -238,6 +240,8 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
   useEffect(() => {
     if (!user || authLoading) return;
     if (dbPortfolioStatus === 'unknown') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- onboarding depends on saved browser state and the server portfolio status, both known only after mount
+    setOnboardingDecidedFor(user.id);
     if (localStorage.getItem('solb_onboarded')) return;
     if (dbPortfolioStatus === 'ok') {
       localStorage.setItem('solb_onboarded', 'true');
@@ -250,7 +254,6 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
       localStorage.setItem('solb_onboarded', 'true');
       return;
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- onboarding depends on saved browser state and the server portfolio status, both known only after mount
     setShowOnboarding(true);
   }, [user, authLoading, dbPortfolioStatus]);
 
@@ -325,7 +328,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
       <BriefingDialog
         userId={user?.id}
         signedInAt={user?.last_sign_in_at}
-        ready={!showOnboarding && dbPortfolioStatus !== 'unknown'}
+        ready={!showOnboarding && !!user && onboardingDecidedFor === user.id && dbPortfolioStatus !== 'unknown'}
       />
 
       {/* Overlays */}

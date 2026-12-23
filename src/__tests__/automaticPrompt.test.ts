@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { canShowAutomaticPrompt } from '@/lib/automaticPrompt';
 
-function page({ hidden = false, modal = false, editing = false, sidecar = '' } = {}) {
+function page({ hidden = false, modal = false, editing = false, sidecar = '', tourPending = false } = {}) {
   return {
     visibilityState: hidden ? 'hidden' : 'visible',
     querySelector: (selector: string) => modal || sidecar && selector.includes(`[data-sidecar-state="${sidecar}"]`) ? {} : null,
     activeElement: { closest: () => editing ? {} : null },
+    defaultView: { localStorage: { getItem: (key: string) => tourPending && key === 'solb_tour_pending' ? '1' : null } },
   } as unknown as Document;
 }
 
@@ -25,5 +26,8 @@ describe('automatic prompts preserve the current task', () => {
   });
   it('does not open a notice in a background tab', () => {
     expect(canShowAutomaticPrompt(page({ hidden: true }))).toBe(false);
+  });
+  it('waits while the first-time screen tour is about to start', () => {
+    expect(canShowAutomaticPrompt(page({ tourPending: true }))).toBe(false);
   });
 });

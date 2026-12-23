@@ -716,6 +716,7 @@ export default function PortfolioSection() {
             title={allStocksList.length === 0 ? '내 주식부터 살펴볼까요?' : currentTab === 'watching' ? '관심 종목을 추가해볼까요?' : currentTab === 'sold' ? '매도한 종목이 아직 없어요' : '보유 종목을 추가해볼까요?'}
             suggestions={QUICK_ADD_STOCKS}
             onSearch={() => window.dispatchEvent(new CustomEvent('open-search'))}
+            onRegister={() => window.dispatchEvent(new CustomEvent('open-search', { detail: { addTo: allStocksList.length > 0 && currentTab === 'watching' ? undefined : 'investing' } }))}
             onStock={setAnalysisSymbol}
             onReport={allStocksList.length === 0 ? () => usePortfolioStore.getState().setCurrentSection('insights') : undefined}
             onBriefing={() => window.dispatchEvent(new CustomEvent('open-briefing'))}
