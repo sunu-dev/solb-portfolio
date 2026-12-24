@@ -4,8 +4,8 @@ import { loadFeed, type NewsItem } from '@/lib/serverNewsFeed';
 
 /**
  * 뉴스 검색 — /api/news와 소개 화면의 종목 한눈 보기(/api/stock-glance)가 같은 규칙으로 기사를 찾는다.
- * 종목이면 회사 이름 규칙(companyNewsRule)으로 제목을 거르고 다른 회사가 주인공인 기사는 뒤로 보낸다. 한국어 기사가 없으면 미국 회사는 영어,
- * 한국 회사는 다른 지역 한국어 검색을 한 번 더 한다. 공급자가 실패했는데 빈 결과로 보이지 않게 예외를 던진다.
+ * 종목이면 회사 이름 규칙(companyNewsRule)으로 제목을 거르고 다른 회사나 개인이 주인공인 기사는 뒤로 보낸다. 이 회사가 주인공인 한국어 기사가 없으면
+ * 미국 회사는 영어, 한국 회사는 다른 지역 한국어로 이름만 찾는 검색을 한 번 더 하고, 먼저 찾은 기사는 그 뒤에 둔다. 공급자가 실패했는데 빈 결과로 보이지 않게 예외를 던진다.
  */
 export type NewsAttempt = { locale: string; status: 'ok' | 'empty' | 'unavailable'; count: number };
 export interface NewsSearchRequest { query?: string; symbol?: string; topic?: string; isEn?: boolean; maxHours: number }
@@ -52,7 +52,7 @@ export async function searchNews(request: NewsSearchRequest): Promise<NewsSearch
   };
   let recent: NewsSearchResult['items'] = items ? select(items) : [];
   attempts.push({ locale: isEn ? 'en-US' : 'ko-KR', status: items ? recent.length ? 'ok' : 'empty' : 'unavailable', count: recent.length });
-  if (!isEn && !topic && (!items || recent.length === 0)) {
+  if (!isEn && !topic && !recent.some(item => !item.aboutOther)) {
     try {
       const fallback = rule?.queries[1] || query!;
       // US companies may have no Korean-language coverage. Search their
@@ -60,8 +60,9 @@ export async function searchNews(request: NewsSearchRequest): Promise<NewsSearch
       const english = !!symbol && !/(?:\.KS|\.KQ)$/.test(symbol) && !/^[0-9][A-Z0-9]{5}$/.test(symbol);
       const fallbackLocale = english ? 'hl=en&gl=US&ceid=US:en' : 'hl=ko&gl=US&ceid=US:ko';
       const feed = await loadFeed(`https://news.google.com/rss/search?q=${encodeURIComponent(boundedQuery(fallback))}&${fallbackLocale}`, 3500);
-      recent = select(feed); items = feed;
-      attempts.push({ locale: english ? 'en-US' : 'ko-US', status: recent.length ? 'ok' : 'empty', count: recent.length });
+      const found = select(feed), titles = new Set(found.map(item => item.title));
+      recent = [...found, ...recent.filter(item => !titles.has(item.title))].slice(0, 15); items = feed;
+      attempts.push({ locale: english ? 'en-US' : 'ko-US', status: found.length ? 'ok' : 'empty', count: found.length });
     } catch { attempts.push({ locale: 'fallback', status: 'unavailable', count: 0 }); }
   }
   // An empty primary response followed by an outage is an incomplete search,

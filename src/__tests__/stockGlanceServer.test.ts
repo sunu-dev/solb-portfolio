@@ -27,3 +27,15 @@ it('등록 이름이 케이티인 회사는 KT로 찾고 KT로 부른다', async
   expect(glance.news.map(item => item.title)).toEqual(['KT, 요금제 개편']);
   expect(new URL(fetcher.mock.calls.map(([url]) => url).find(url => url.includes('news.google'))!).searchParams.get('q')).toBe('KT 주가 when:3d');
 });
+
+it('개인 사생활 기사는 남은 것이 그것뿐이어도 카드에 쓰지 않는다', async () => {
+  answerWith(['SOOP 방송인 실물 얼굴 관심']);
+  expect(await loadStockGlance('067160.KQ')).toMatchObject({ news: [], newsStatus: 'empty' });
+});
+
+it('이름만으로 한 번 더 찾는 검색이 실패하면 기사가 없다고 하지 않는다', async () => {
+  const fetcher = answerWith(['SOOP 방송인 실물 얼굴 관심']);
+  const answer = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async url => url.includes('news.google') && url.includes(encodeURIComponent('"SOOP"')) ? new Response('', { status: 503 }) : answer(url));
+  expect(await loadStockGlance('067160.KQ')).toMatchObject({ news: [], newsStatus: 'unavailable' });
+});

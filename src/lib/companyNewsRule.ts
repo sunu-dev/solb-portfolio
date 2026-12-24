@@ -113,12 +113,19 @@ const issuer = (symbol: string) => isKorean(symbol) ? symbol.slice(0, 5) : symbo
 const REPORTERS = new Set(['GS', 'MS', 'JPM', 'C', 'BAC', 'WFC']);
 const RATES_OTHERS = /목표\s?주가|목표가|투자\s?의견|선호주|선호\s?종목|꼽은|(?:이|가) 선정한|추천/;
 /** 같은 이름의 야구·농구·배구단이 있는 회사. 선수 계약과 경기 기사는 회사 소식이 아니다("NC 김주원, 10년 310억...KBO 최고액 새로 썼다"). */
-const HAS_TEAM = new Set(['036570.KS', '030200.KS', '003550.KS', '034730.KS', '000880.KS', '000150.KS', '002380.KS', '012030.KS', '012330.KS', '003490.KS', '000810.KS', '015760.KS', '036460.KS', '000720.KS', '024110.KS']);
+const HAS_TEAM = new Set(['036570.KS', '030200.KS', '003550.KS', '034730.KS', '000880.KS', '000150.KS', '002380.KS', '012030.KS', '012330.KS', '003490.KS', '000810.KS', '015760.KS', '036460.KS', '000720.KS', '024110.KS', '067160.KQ']);
 /**
- * 운동 기사 제목에 나오는 말. 2026-12-24에 이 회사들의 운동 기사 831개 중 71%를 잡고 경제 기사 304개는 하나도 잡지 않았다('주가'를 붙여 찾는 검색이 나머지를 대부분 거른다).
- * 경제 기사에도 쓰는 말(외인, 꺾고, 선발, 유니폼, 감독, 10년 310억)은 넣지 않는다. 지배구조·선수금·넥스트레이드·FA-50에도 걸리지 않아야 한다.
+ * 운동 기사 제목에 나오는 말. 2026-12-24에 이 회사들의 운동 기사 830개 중 75%를 잡고 경제 기사 304개는 하나도 잡지 않았다('주가'를 붙여 찾는 검색이 나머지를 대부분 거른다).
+ * 경제 기사에도 쓰는 말(외인, 꺾고, 선발, 유니폼, 10년 310억)은 넣지 않는다. 감독은 말을 옮기거나 사진에 나온 제목(감독 "…", 감독 [포토])만 본다. 지배구조·선수금·넥스트레이드·FA-50에도 걸리지 않아야 한다.
  */
-const SPORTS = /KBO|KBL|MLB|WBC|LCK|V-?리그|빅리그|야구|농구|(?<!지)배구|올스타|트리플더블|역전승|연승|연패|득점|투수|(?<![가-힣])(?:포수|세터|트레이드(?!마크))|치어리더|구단|선수(?!금)|\bFA\b(?!-)/;
+const SPORTS = /KBO|KBL|MLB|WBC|LCK|V-?리그|빅리그|야구|농구|(?<!지)배구|올스타|트리플더블|역전승|연승|연패|득점|투수|(?<![가-힣])(?:포수|세터|트레이드(?!마크)|감독\s?["“”'‘’[])|범실|셧아웃|[0-3]-[0-3]\s?(?:패|승(?!인)|완[승패파]|역전|제압)|치어리더|구단|선수(?!금)|\bFA\b(?!-)/;
+/**
+ * 개인의 외모·연애·결혼·신상을 다룬 제목. 회사 이름이 들어 있어도 회사 소식이 아니다(SOOP 방송인의 '실물 얼굴', '삼성전자 부장♥' 방송인).
+ * 경영자의 이혼·불륜은 회사에 영향을 주므로 넣지 않는다(SK 재산분할 판결, 엔비디아 신용등급 강등).
+ * 2026-12-24에 회사 이름으로 찾은 제목 6,953개에서 7개가 걸렸고 모두 사생활 기사였다. 한파경보·알파경제·고막남친에 걸리지 않아야 한다.
+ */
+const PRIVATE_LIFE = /실물\s?얼굴|빨간약|사생활\s?(?:폭로|루머)|(?<![가-힣])(?:열애|파경|전?[남여]친)|전\s?[남여]자\s?친구|(?:결별|결혼|이혼|동거)설(?![계명])|혼전\s?임신|(?<![가-힣])미모(?!사)|몸매|각선미|비키니|노출\s?(?:드레스|의상)|♥/;
+export const isPrivateLife = (title: string) => PRIVATE_LIFE.test(title);
 /** 제목은 이만큼만 읽는다. 실제 제목은 가장 긴 것이 166자다(2026-12-24, 6,424개). */
 const TITLE_LIMIT = 300;
 const TAGS = /^(?:\s*(?:\[[^\]]*\]|\([^)]*\)))+\s*/;
@@ -148,7 +155,7 @@ export function companyNewsRule(symbol: string, requestedQuery?: string) {
     }) };
   };
   /**
-   * 이 회사 이름이 나오지만 다른 회사가 주인공인 제목인가. 우리말 제목은 주인공을 앞에 둔다("비에이치 주가 22% 급등…삼성전자 고객사 확대 기대").
+   * 이 회사 이름이 나오지만 다른 회사나 개인이 주인공인 제목인가. 우리말 제목은 주인공을 앞에 둔다("비에이치 주가 22% 급등…삼성전자 고객사 확대 기대").
    * 상장사가 처음 나오는 마디에 이 회사가 없으면 다른 회사 이야기로 본다. 함께 나열한 제목(삼성전자·SK하이닉스)은 이 회사 기사다.
    */
   const aboutOther = (fullTitle: string) => {
@@ -156,7 +163,7 @@ export function companyNewsRule(symbol: string, requestedQuery?: string) {
     const { own, listed } = read(title);
     // 합병은 두 회사 모두의 일이다.
     if (!own.length || /합병/.test(title)) return false;
-    if (HAS_TEAM.has(symbol) && SPORTS.test(title)) return true;
+    if (isPrivateLife(title) || HAS_TEAM.has(symbol) && SPORTS.test(title)) return true;
     if (isReporter && (RATES_OTHERS.test(title) || own.some(span => /^\s*[,:]?\s*["'“‘]/.test(title.slice(span.end)) || /[-–—|]\s*$/.test(title.slice(0, span.start))))) return true;
     if (POINTS_ELSEWHERE.test(title) && !own.some(span => /^(?:,|(?:은|는|이|가)\s)/.test(title.slice(span.end)))) return true;
     const parts = clauses(title);
@@ -186,7 +193,7 @@ export function companyNewsRule(symbol: string, requestedQuery?: string) {
   const matches = (title: string) => identity.hasTicker(title) || read(title.slice(0, TITLE_LIMIT)).own.length > 0;
   return {
     queries: identity.queries, matches, aboutOther,
-    /** 이 회사 기사만 남기고, 다른 회사가 주인공인 기사는 맨 뒤로 보낸다. 숨기지는 않는다. */
+    /** 이 회사 기사만 남기고, 다른 회사나 개인이 주인공인 기사는 맨 뒤로 보낸다. 숨기지는 않는다. */
     select<T extends { title: string }>(items: readonly T[]): (T & { aboutOther?: true })[] {
       const own = items.filter(item => matches(item.title));
       const others = own.filter(item => aboutOther(item.title));

@@ -63,7 +63,7 @@ function GlanceCard({ pick, loaded, news, now, onRetry }: { pick: StockPick; loa
         <span className={styles.source}> {news.source} · {newsAgeLabel(news.at, now)}</span></p>
       <TermChips terms={news.terms} />
     </>}
-    {!news && glance.newsStatus === 'empty' && <><h4>최근 보도</h4><p className={styles.muted}>최근 3일 동안 이 회사 이름이 들어간 기사를 찾지 못했어요.</p></>}
+    {!news && glance.newsStatus === 'empty' && <><h4>최근 보도</h4><p className={styles.muted}>최근 3일 동안 이 회사를 다룬 기사를 찾지 못했어요.</p></>}
     {earningsCopy && <><h4>{earningsCopy.headline}</h4><p>{earningsCopy.timing}</p>
       {earningsCopy.results?.map(line => <p key={line} className={styles.result}>{line}</p>)}</>}
     <div className={styles.actions}>

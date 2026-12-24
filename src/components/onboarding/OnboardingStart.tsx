@@ -41,7 +41,7 @@ function Story({ pick, loaded, now, held, onHeld, onRetry }: {
         <a href={news.url} target="_blank" rel="noopener noreferrer">{news.title}<span className="sr-only"> (새 창)</span></a>
         <span>{news.source} · {newsAgeLabel(news.at, now)}</span>
         {term && <p><strong>{term.title}</strong> {term.meaning}</p>}
-      </div> : <p className={styles.muted}>{glance.newsStatus === 'unavailable' ? '지금은 기사를 불러오지 못했어요.' : '최근 3일 동안 이 회사 이름이 들어간 기사를 찾지 못했어요.'}</p>}
+      </div> : <p className={styles.muted}>{glance.newsStatus === 'unavailable' ? '지금은 기사를 불러오지 못했어요.' : '최근 3일 동안 이 회사를 다룬 기사를 찾지 못했어요.'}</p>}
     </>}
     <div className={styles.own}><span id={`${titleId}-own`}>이 종목, 갖고 있나요?</span>
       <div className={styles.segments} role="group" aria-labelledby={`${titleId} ${titleId}-own`}>

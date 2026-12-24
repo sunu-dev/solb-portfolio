@@ -3,7 +3,7 @@ import { storedIndustryFields } from '@/lib/storedIndustry';
 import { readPublishedBusiness } from '@/lib/companyBusiness/store';
 import { deliveredCompanyBusiness } from '@/lib/companyBusiness/delivery';
 import { getEarningsReports } from '@/lib/earningsEvents';
-import { companyName } from '@/lib/companyNewsRule';
+import { companyName, isPrivateLife } from '@/lib/companyNewsRule';
 import { headlineTier, orderHeadlines } from '@/lib/headlineOrder';
 import { newsSearchQuery, searchNews } from '@/lib/newsSearch';
 import { withDeadline } from '@/lib/withDeadline';
@@ -55,11 +55,12 @@ async function loadNews(symbol: string): Promise<{ news: GlanceNews[]; status: S
   try {
     const result = await searchNews({ symbol, maxHours: 72 });
     // 한국어 검색에도 영문판 기사가 섞여 온다. 한글 제목을 먼저, 그 안에서는 전망·목표주가보다 있었던 일을 먼저 보인다. 이름만 나온 다른 회사 기사는 맨 뒤다.
-    const news = orderHeadlines(result.items).slice(0, 3).map(item => ({
+    // 카드는 맨 앞 기사 하나를 보이므로, 개인 사생활 기사는 남은 것이 그것뿐이어도 쓰지 않는다.
+    const news = orderHeadlines(result.items.filter(item => !isPrivateLife(item.title))).slice(0, 3).map(item => ({
       title: item.title, source: item.source, at: new Date(Date.parse(item.pubDate)).toISOString(), url: item.link, terms: termsInHeadline(item.title),
       event: !item.aboutOther && /[가-힣]/.test(item.title) && headlineTier(item.title) === 0,
     }));
-    return { news, status: news.length ? 'ok' : 'empty' };
+    return { news, status: news.length ? 'ok' : result.attempts.some(attempt => attempt.status === 'unavailable') ? 'unavailable' : 'empty' };
   } catch { return { news: [], status: 'unavailable' }; }
 }
 

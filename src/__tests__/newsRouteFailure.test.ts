@@ -90,6 +90,19 @@ describe('company feed window and identity', () => {
   expect(new URL(request.mock.calls[0][0]).searchParams.get('q')).toBe('KT 주가 when:7d');
   expect((await response.json()).items.map((row:{title:string;aboutOther?:true})=>[row.title,!!row.aboutOther])).toEqual([['KT, AI 경쟁자도 고객으로 동맹 전환',false],['LG유플러스 급등…KT 고객 이동 기대',true]]);
  });
+ it('searches by name once more when the first results are only about a person, and keeps them last',async()=>{
+  const now=new Date().toUTCString(),gossip=item('SOOP 방송인 실물 얼굴 관심',now);
+  request.mockResolvedValueOnce(feed(gossip)).mockResolvedValueOnce(feed(gossip+item('SOOP, 스트리머 대상 개최',now)));
+  const body=await (await load('symbol=067160.KQ&maxHours=168')).json();
+  expect(request.mock.calls.map(([url])=>new URL(url).searchParams.get('q'))).toEqual(['SOOP 주가 when:7d','"SOOP" when:7d']);
+  expect(body.items.map((row:{title:string;aboutOther?:true})=>[row.title,!!row.aboutOther])).toEqual([['SOOP, 스트리머 대상 개최',false],['SOOP 방송인 실물 얼굴 관심',true]]);
+ });
+ it('keeps the first results when that second search fails',async()=>{
+  request.mockResolvedValueOnce(feed(item('LG유플러스 급등…KT 고객 이동 기대',new Date().toUTCString()))).mockRejectedValueOnce(Error('timeout'));
+  const response=await load('symbol=030200.KS&maxHours=168');
+  expect(response.status).toBe(200);
+  expect((await response.json()).items).toMatchObject([{title:'LG유플러스 급등…KT 고객 이동 기대',aboutOther:true}]);
+ });
  it('tries an exact alias after an empty primary query, without accepting a different company',async()=>{
   request.mockResolvedValueOnce(feed()).mockResolvedValueOnce(feed(item('Samsung Electronics expands chip production',new Date().toUTCString())+item('Samsung SDI battery contract',new Date().toUTCString())));
   const response=await load('symbol=005930.KS&q=삼성전자&maxHours=168');

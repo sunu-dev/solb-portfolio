@@ -212,3 +212,18 @@ it('searches a Korean company by its press name, calls it that, and keeps its ow
   expect(new URL(search).searchParams.get('q')).toContain('KT 주가');
   expect(packet.evidence.filter(item => item.url.startsWith('https://example.com/')).map(item => item.title)).toEqual(['KT, 요금제 개편', 'LG유플러스 급등…KT 고객 이동 기대']);
 });
+
+it('never uses a story about a person\'s private life as evidence and searches by name instead', async () => {
+  vi.useFakeTimers(); const now = Date.parse('2026-12-24T07:00:00Z'); vi.setSystemTime(now);
+  state.companies.mockResolvedValue({ cards: [], warnings: [] }); state.policies.mockResolvedValue({ cards: [], warnings: [] });
+  state.market.mockResolvedValue({ servedAt: new Date(now).toISOString(), runs: [], events: [] });
+  const row = (title: string, id: number) => `<item><title>${title} - 매체</title><link>https://example.com/${id}</link><pubDate>${new Date(now - 7200000).toUTCString()}</pubDate><source>매체</source></item>`;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (!url.includes('news.google')) return Response.json({ chart: { result: [{ meta: { regularMarketTime: Date.parse('2026-12-24T06:30:00Z') / 1000, currency: 'KRW', exchangeTimezoneName: 'Asia/Seoul' },
+      timestamp: ['2026-12-23', '2026-12-24'].map(d => Date.parse(d + 'T00:00:00Z') / 1000), indicators: { quote: [{ close: [50000, 51000] }] } }] } });
+    const byName = new URL(url).searchParams.get('q')!.startsWith('"SOOP"');
+    return new Response(`<rss><channel>${['SOOP 방송인 실물 얼굴 관심', ...(byName ? ['SOOP, 스트리머 대상 개최'] : [])].map(row).join('')}</channel></rss>`);
+  }));
+  const packet = await collectAssistantEvidence('067160.KQ', '1d');
+  expect(packet.evidence.filter(item => item.url.startsWith('https://example.com/')).map(item => item.title)).toEqual(['SOOP, 스트리머 대상 개최']);
+});

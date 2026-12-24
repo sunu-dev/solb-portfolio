@@ -4,7 +4,7 @@ import { readMarketWatch } from './marketWatchStore';
 import { readOfficialPolicies } from './marketCause/officialPublication';
 import { getStoredIndustry } from './storedIndustry';
 import { industryGroup } from './industryRegistry';
-import { companyName, companyNewsRule } from './companyNewsRule';
+import { companyName, companyNewsRule, isPrivateLife } from './companyNewsRule';
 import { fundProfile } from './fundExploration';
 import { loadFeed } from './serverNewsFeed';
 import { readCompanyExplanations } from './marketCause/companyPublication';
@@ -94,7 +94,8 @@ async function companyNews(symbol: string, days: number) {
       const korean = /(?:\.KS|\.KQ)$/.test(symbol) || i === 0;
       const locale = korean ? 'hl=ko&gl=KR&ceid=KR:ko' : 'hl=en&gl=US&ceid=US:en';
       const feed = await loadFeed(`https://news.google.com/rss/search?q=${encodeURIComponent(`${rule.queries[i]} when:${days}d`)}&${locale}`, 3000);
-      const items = rule.select(feed.filter(item => /^https:\/\//.test(item.link)));
+      // 개인 사생활 기사는 답변의 근거로 쓰지 않는다. 그것뿐이면 이름만으로 한 번 더 찾는다.
+      const items = rule.select(feed.filter(item => /^https:\/\//.test(item.link) && !isPrivateLife(item.title)));
       if (items.length) return { items, unavailable: false };
     } catch { hadFailure = true; }
   }
