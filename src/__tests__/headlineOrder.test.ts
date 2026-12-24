@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headlineTier, orderHeadlines } from '@/lib/headlineOrder';
+import { headlineTier, orderHeadlines, saysOnlyPrice } from '@/lib/headlineOrder';
 
 const titles = (list: string[]) => orderHeadlines(list.map(title => ({ title }))).map(item => item.title);
 
@@ -30,5 +30,44 @@ describe('첫 기사 고르기', () => {
   it('가격만 적거나 묻기만 하는 제목은 가운데에 둔다', () => {
     expect(headlineTier('테슬라, 왜 이러나?')).toBe(1);
     expect(headlineTier('삼성전자 주가 1.06% 상승')).toBe(1);
+  });
+
+  // 2026-12-24 종목별 첫 기사로 실제로 나오던 제목
+  it('표현이 달라도 가격만 말하는 제목은 가운데에 둔다', () => {
+    for (const title of [
+      '삼성전자, 18만 2800원 기록하며 1.11% 상승세', '[특징주] SK하이닉스, 장중 118만원선 보합권 등락', '[특징주] 현대차, 3.63% 상승한 328,000원에 거래',
+      'NAVER, 16만 1100원에 거래 중… 전일 대비 2.74% 상승', '[특징주] KB금융, 뚜렷한 개별 공시 없이 장중 소폭 강세', '[특징주] 한화에어로스페이스 장중 소폭 상승세 유지',
+      '현대차그룹주 연일 강세…현대차 0.6% 오르고 기아 3.7% 급등(종합)', '[마감분석] 현대차, 31만 6500원에 거래 마쳐… 0.16% 상승', '마이크로소프트 주가, 저항선 아래에서 주춤: 주간 분석',
+      '메타 플랫폼스($META), 종가 732달러·약 98만원', '[개장시황] 하이닉스·삼성전자 1%대 올랐다… 크리스마스 앞둔 코스피', '코스트코 홀세일 뉴욕 증시서 1.66% 상승 마감', 'Advanced Micro Devices 주가 반등하며 480달러선 안착', '엔비디아, 테슬라, 디즈니',
+    ]) expect(headlineTier(title), title).toBe(1);
+  });
+
+  it('가격이 함께 적혀 있어도 있었던 일이 남으면 먼저 둔다', () => {
+    for (const title of [
+      "카카오엔터, '카카오페이지' 물적분할해 픽코마에 3,100억 전량 매각…카카오 주가 0.99% 상승", '셀트리온 21만5500원…자사주 활용 방안 내년 주총으로',
+      '삼성바이오로직스 1.82% 하락…아시아 고객사 위탁생산 계약 정정', 'POSCO홀딩스 27만4000원 강보합…2500억원 자사주 취득 결정', '인텔($INTC), 장전 1.8% 하락…수출통제법 서명 대기',
+      '[특징주] 삼성전자·SK하이닉스, 美 반도체주 반등에 \'강세\'', '테슬라, EMAG 자산 인수 독일 승인 획득: TSLA, $389.44 지지선 부근에서 횡보', '애플, 액면분할에 3% 상승', '삼성생명 거래 정지', '두산에너빌리티 수주 6195억원, 매출 대비 3.6%',
+    ]) expect(headlineTier(title), title).toBe(0);
+  });
+
+  it('이름 목록에 없는 회사도 맨 앞 말을 이름으로 보고 가린다', () => {
+    expect(saysOnlyPrice('가나다전자, 3만 2000원에 마감… 전일 대비 1.2% 하락')).toBe(true);
+    expect(saysOnlyPrice('가나다전자, 신공장 착공에 1.2% 상승')).toBe(false);
+  });
+
+  it('사 보라고 권하는 제목은 가격만 말하는 제목보다도 뒤에 둔다', () => {
+    expect(titles(['AI 전력망 투자에 구리 수요 급증…고려아연·LS에코에너지 눈여겨 볼까', '고려아연 100만원선 하회, 장중 6.54% 하락세']))
+      .toEqual(['고려아연 100만원선 하회, 장중 6.54% 하락세', 'AI 전력망 투자에 구리 수요 급증…고려아연·LS에코에너지 눈여겨 볼까']);
+  });
+
+  it('비정상적으로 긴 제목도 바로 끝난다', () => {
+    const started = performance.now();
+    for (const title of [`삼성전자 ${'장중장전장초반'.repeat(400)}x`, `${'A'.repeat(5000)}!`, '1,'.repeat(3000), `삼성전자 ${'('.repeat(3000)}`, `삼성전자 ${'['.repeat(3000)}`]) headlineTier(title);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('선물로 시초가 방향을 맞힌다는 제목과 공정가치 제목은 전망으로 본다', () => {
+    expect(headlineTier('[개장 전 시그널] 삼성전자, 24일 무기한 선물 1.70% 상승…시초가 방향 적중률 86%')).toBe(2);
+    expect(headlineTier('일라이 릴리(LLY) 주가가 공정가치보다 낮은 수준에서 거래될 수 있다')).toBe(2);
   });
 });
