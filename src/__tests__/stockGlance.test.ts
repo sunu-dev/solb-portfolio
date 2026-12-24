@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeText, firstSentence, glanceQuestion, priceText, quoteTimeLabel, sharedStory, type GlanceNews } from '@/lib/stockGlance';
+import { cardStories, changeText, firstSentence, glanceQuestion, priceText, quoteTimeLabel, sharedStory, type GlanceNews } from '@/lib/stockGlance';
 import { askLinkHref, readAskLink } from '@/lib/joobiAskLink';
 import { termsInHeadline } from '@/lib/stockGlanceServer';
 
@@ -23,6 +23,21 @@ describe('소개 화면 종목 한 장', () => {
       { symbol: 'NVDA', name: '엔비디아', news: [news('엔비디아 소식')] },
       { symbol: 'TSLA', name: '테슬라', news: [news('테슬라 소식')] },
     ])).toBeNull();
+  });
+
+  it('묶음 칸에 나온 기사는 종목 카드에서 되풀이하지 않고 다음 있었던 일을 보인다 (2026-12-24 삼성전자·SK하이닉스)', () => {
+    const both = "[특징주] 삼성전자·SK하이닉스, 美 반도체주 반등에 '강세'";
+    const event = (title: string) => ({ ...news(title), event: true });
+    const samsung = { symbol: '005930.KS', news: [event(both), event('삼성전자 55조~75조원 추가 환원 예고')] };
+    const hynix = { symbol: '000660.KS', news: [event('SK하이닉스, AI·반도체에 13조 쏟는다'), event(both)] };
+    const shown = (glances: Parameters<typeof cardStories>[0], title?: string) => Object.values(cardStories(glances, title)).map(item => item?.title);
+    expect(shown([samsung, hynix], both)).toEqual(['삼성전자 55조~75조원 추가 환원 예고', 'SK하이닉스, AI·반도체에 13조 쏟는다']);
+    // 묶음 칸이 없으면 첫 기사 그대로, 앞 카드와 같은 기사면 다음 것.
+    expect(shown([samsung])).toEqual([both]);
+    expect(shown([samsung, { symbol: 'X', news: [event(both), event('다른 소식')] }])).toEqual([both, '다른 소식']);
+    // 남은 기사가 가격·권유뿐이거나 없으면 바꾸지 않는다. 기사가 없는 종목은 비워 둔다.
+    expect(shown([{ symbol: 'X', news: [event(both), { ...news('삼성전자 1% 상승'), event: false }] }], both)).toEqual([both]);
+    expect(shown([{ symbol: 'X', news: [event(both)] }, { symbol: 'Y', news: [] }], both)).toEqual([both, undefined]);
   });
 
   it('질문은 움직임 → 실적 → 돈 버는 방법 순서로 고르고 조사를 맞춘다', () => {

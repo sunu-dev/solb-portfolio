@@ -13,7 +13,7 @@ import { usageEvent } from '@/lib/usageTelemetry';
 import { marketTodayLabel } from '@/lib/marketToday';
 import { describeEarnings, selectEarningsDisplay } from '@/lib/stockEarningsSchedule';
 import {
-  changeText, glanceQuestion, koreanDayLabel, newsAgeLabel, priceText, quoteTimeLabel, sharedStory, type GlanceTerm,
+  cardStories, changeText, glanceQuestion, koreanDayLabel, newsAgeLabel, priceText, quoteTimeLabel, sharedStory, type GlanceNews, type GlanceTerm,
 } from '@/lib/stockGlance';
 import { hasPick, togglePick, type StockPick } from '@/lib/stockPicks';
 import styles from './StockPicker.module.css';
@@ -31,7 +31,7 @@ function TermChips({ terms }: { terms: GlanceTerm[] }) {
   </div>;
 }
 
-function GlanceCard({ pick, loaded, now, onRetry }: { pick: StockPick; loaded: LoadedGlance | undefined; now: number; onRetry: () => void }) {
+function GlanceCard({ pick, loaded, news, now, onRetry }: { pick: StockPick; loaded: LoadedGlance | undefined; news: GlanceNews | undefined; now: number; onRetry: () => void }) {
   if (!loaded || loaded.status === 'loading') return <li className={styles.card} aria-busy="true">
     <div className={styles.cardHead}><h3>{pick.name}</h3></div>
     <span className={styles.skeleton} /><span className={styles.skeletonWide} /><span className={styles.skeletonWide} />
@@ -45,7 +45,6 @@ function GlanceCard({ pick, loaded, now, onRetry }: { pick: StockPick; loaded: L
     </div>
   </li>;
   const glance = { ...loaded.data, name: pick.name || loaded.data.name };
-  const news = glance.news[0];
   const earnings = selectEarningsDisplay(glance.earnings, now);
   const earningsCopy = earnings ? describeEarnings(earnings, now) : null;
   const question = glanceQuestion(glance, now);
@@ -120,6 +119,7 @@ export default function StockPicker() {
 
   const ready = picks.map(pick => loaded[pick.symbol]).flatMap(item => item?.status === 'ready' ? [item.data] : []);
   const shared = sharedStory(ready.map(glance => ({ ...glance, name: picks.find(pick => pick.symbol === glance.symbol)?.name || glance.name })));
+  const stories = cardStories(ready, shared?.news.title);
   const markets = new Set(picks.map(pick => (/\.K[SQ]$/.test(pick.symbol) ? 'kr' : 'us')));
   const marketLines = market.filter(item => markets.has(item.market));
 
@@ -158,7 +158,7 @@ export default function StockPicker() {
         <Link className={styles.more} href={askLinkHref(`“${shared.news.title}” 이 기사 무슨 말이야? 쉽게 풀어 줘`)}>주비에게 이 기사 풀어 달라고 하기 <ArrowRight size={16} aria-hidden="true" /></Link>
       </section>}
       <ul className={styles.cards}>
-        {now !== null && picks.map(pick => <GlanceCard key={pick.symbol} pick={pick} loaded={loaded[pick.symbol]} now={now} onRetry={() => load(pick.symbol)} />)}
+        {now !== null && picks.map(pick => <GlanceCard key={pick.symbol} pick={pick} loaded={loaded[pick.symbol]} news={stories[pick.symbol]} now={now} onRetry={() => load(pick.symbol)} />)}
       </ul>
       <p className={styles.note}>주비는 오늘 있었던 일과 출처를 모아 보여 줘요. 사고팔 종목을 추천하지 않아요.</p>
       <button type="button" className={styles.back} onClick={() => switchView('pick')}>← 종목 다시 고르기</button>

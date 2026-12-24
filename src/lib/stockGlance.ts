@@ -9,7 +9,11 @@ import { withEunNeun } from '@/utils/koreanJosa';
  * "○○이 보도했어요"로 남긴다. 사고팔 종목을 권하지 않는다(§6).
  */
 export interface GlanceTerm { id: string; title: string; meaning: string }
-export interface GlanceNews { title: string; source: string; at: string; url: string; terms: GlanceTerm[] }
+export interface GlanceNews {
+  title: string; source: string; at: string; url: string; terms: GlanceTerm[];
+  /** 회사에 있었던 일을 말하는 한글 제목(가격·전망·권유만 말하는 제목이 아님). 서버가 정한다. */
+  event?: boolean;
+}
 export interface GlanceQuote { price: number; change: number; changePct: number; asOf: string }
 export interface StockGlance {
   symbol: string;
@@ -53,6 +57,19 @@ export function sharedStory(glances: readonly Pick<StockGlance, 'symbol' | 'name
     if (!best || symbols.length > best.symbols.length || (symbols.length === best.symbols.length && Date.parse(item.at) > Date.parse(best.news.at))) best = { news: item, symbols };
   }
   return best;
+}
+
+/**
+ * 종목 카드마다 보일 기사. 묶음 칸(shownTitle)이나 앞 카드에 이미 나온 기사는 건너뛰고 다음 '있었던 일' 기사를 고른다.
+ * 남은 기사가 가격·전망뿐이면 바꾸지 않는다 — 같은 기사를 한 번 더 보는 편이 낫다.
+ */
+export function cardStories(glances: readonly Pick<StockGlance, 'symbol' | 'news'>[], shownTitle?: string): Record<string, GlanceNews | undefined> {
+  const shown = new Set(shownTitle ? [shownTitle] : []);
+  return Object.fromEntries(glances.map(({ symbol, news }) => {
+    const story = news[0] && shown.has(news[0].title) ? news.find(item => item.event && !shown.has(item.title)) ?? news[0] : news[0];
+    if (story) shown.add(story.title);
+    return [symbol, story];
+  }));
 }
 
 /** 카드의 "주비에게 물어보기" 질문. 크게 움직였으면 이유를, 실적이 가까우면 볼 점을, 아니면 돈 버는 방법을 묻는다. */
