@@ -43,6 +43,14 @@ describe('바로 앞 거래일의 종가', () => {
     expect(yahooPreviousClose(daily)).toBeNull();
     expect(yahooIntradayPreviousClose('USDKRW=X', intraday('USDKRW=X', 1336.6, 1336.97, kr(22, 23, 55)), daily)).toBe(1336.6);
   });
+  it('야후가 줄임 이름 KRW=X로 답해도 같은 환율로 받는다 (2026-12-24 홈에서 미확인으로 보이던 것)', async () => {
+    const daily = chart('KRW=X', { gmtoffset: 0, exchangeTimezoneName: 'Europe/London' }, kr, [[22, 1331.51], [23, 1336.33], [24, 1335.68]], kr(24, 1, 47), 1335.68);
+    const quote = (name: string) => completeYahooQuote('USDKRW=X', daily, async () => intraday(name, 1336.89, 1337.12, kr(23, 23, 55)));
+    expect(await quote('KRW=X')).toMatchObject({ pc: 1336.89, d: -1.21, dp: -0.09 });
+    expect(await quote('USDKRW=X')).toMatchObject({ pc: 1336.89, dp: -0.09 });
+    expect(await quote('JPY=X')).toMatchObject({ c: 1335.68, pc: null, dp: null });
+    expect(await quote('EURKRW=X')).toMatchObject({ pc: null, dp: null });
+  });
 });
 
 describe('장중 차트가 밝힌 전일 종가', () => {

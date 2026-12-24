@@ -89,6 +89,9 @@ export function yahooIntradayChartUrl(symbol: string): string {
   return `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=2d&interval=5m`;
 }
 
+/** Asked for USDKRW=X, Yahoo sometimes answers under the short name KRW=X. It is the same dollar pair; other pairs still differ. */
+const pairName = (symbol: string | undefined) => symbol?.replace(/^USD([A-Z]{3}=X)$/, '$1');
+
 type IntradayChart = { meta?: { symbol?: string; previousClose?: number }; timestamp?: Array<number | null>; indicators?: { quote?: Array<{ close?: Array<number | null> }> } };
 
 /**
@@ -101,7 +104,7 @@ type IntradayChart = { meta?: { symbol?: string; previousClose?: number }; times
 export function yahooIntradayPreviousClose(symbol: string, data: unknown, daily?: YahooChart): number | null {
   const intraday = (data as { chart?: { result?: IntradayChart[] } } | null)?.chart?.result?.[0];
   const value = intraday?.meta?.previousClose;
-  if (intraday?.meta?.symbol !== symbol || !positiveNumber(value)) return null;
+  if (!intraday || pairName(intraday.meta?.symbol) !== pairName(symbol) || !positiveNumber(value)) return null;
   return daily && isMacroQuoteSymbol(symbol) && repeatsOlderClose(value, intraday, daily) ? null : value;
 }
 
