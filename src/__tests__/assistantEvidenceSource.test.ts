@@ -195,3 +195,20 @@ it('fetches the outlook follow-up ETF for the selected country and period', asyn
     expect(fetcher.mock.calls.some(([url]) => url.includes('/' + symbol + '?'))).toBe(true);
   }
 });
+
+it('searches a Korean company by its press name, calls it that, and keeps its own stories ahead of another company\'s', async () => {
+  vi.useFakeTimers(); const now = Date.parse('2026-12-24T07:00:00Z'); vi.setSystemTime(now);
+  state.companies.mockResolvedValue({ cards: [], warnings: [] }); state.policies.mockResolvedValue({ cards: [], warnings: [] });
+  state.market.mockResolvedValue({ servedAt: new Date(now).toISOString(), runs: [], events: [] });
+  const row = (title: string, id: number) => `<item><title>${title} - 매체</title><link>https://example.com/${id}</link><pubDate>${new Date(now - 7200000).toUTCString()}</pubDate><source>매체</source></item>`;
+  const fetcher = vi.fn(async (url: string) => url.includes('news.google')
+    ? new Response(`<rss><channel>${['LG유플러스 급등…KT 고객 이동 기대', 'KT&amp;G, 출소자 사회 복귀 돕는다', '좌완 박성웅 KT 위즈행', 'KT, 요금제 개편'].map(row).join('')}</channel></rss>`)
+    : Response.json({ chart: { result: [{ meta: { regularMarketTime: Date.parse('2026-12-24T06:30:00Z') / 1000, currency: 'KRW', exchangeTimezoneName: 'Asia/Seoul' },
+      timestamp: ['2026-12-23', '2026-12-24'].map(d => Date.parse(d + 'T00:00:00Z') / 1000), indicators: { quote: [{ close: [50000, 51000] }] } }] } }));
+  vi.stubGlobal('fetch', fetcher);
+  const packet = await collectAssistantEvidence('030200.KS', '1d');
+  expect(packet.subjectName).toBe('KT');
+  const search = fetcher.mock.calls.map(([url]) => url).find(url => url.includes('news.google'))!;
+  expect(new URL(search).searchParams.get('q')).toContain('KT 주가');
+  expect(packet.evidence.filter(item => item.url.startsWith('https://example.com/')).map(item => item.title)).toEqual(['KT, 요금제 개편', 'LG유플러스 급등…KT 고객 이동 기대']);
+});

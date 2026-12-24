@@ -189,6 +189,8 @@ export interface NewsItem {
   pubDate: string;
   source: string;
   description: string;
+  /** 이 회사 이름은 나오지만 다른 회사가 주인공인 기사(companyNewsRule). */
+  aboutOther?: true;
 }
 
 export interface NewsTag {

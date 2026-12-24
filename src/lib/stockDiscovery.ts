@@ -108,7 +108,8 @@ export function recentDiscoveryNews(
       seen.add(key);
       return true;
     })
-    .sort((a, b) => Date.parse(b.pubDate) - Date.parse(a.pubDate))
+    // 다른 회사가 주인공인 기사는 최신이어도 뒤에 둔다.
+    .sort((a, b) => Number(!!a.aboutOther) - Number(!!b.aboutOther) || Date.parse(b.pubDate) - Date.parse(a.pubDate))
     .slice(0, 12);
 }
 export function publicQuestionNews(

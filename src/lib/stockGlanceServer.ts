@@ -1,9 +1,9 @@
-import { STOCK_KR } from '@/config/constants';
 import { FINANCIAL_TERMS } from '@/lib/financialTerms';
 import { storedIndustryFields } from '@/lib/storedIndustry';
 import { readPublishedBusiness } from '@/lib/companyBusiness/store';
 import { deliveredCompanyBusiness } from '@/lib/companyBusiness/delivery';
 import { getEarningsReports } from '@/lib/earningsEvents';
+import { companyName } from '@/lib/companyNewsRule';
 import { headlineTier, orderHeadlines } from '@/lib/headlineOrder';
 import { newsSearchQuery, searchNews } from '@/lib/newsSearch';
 import { withDeadline } from '@/lib/withDeadline';
@@ -54,10 +54,10 @@ async function loadNews(symbol: string): Promise<{ news: GlanceNews[]; status: S
   if (!newsSearchQuery({ symbol }).query) return { news: [], status: 'empty' };
   try {
     const result = await searchNews({ symbol, maxHours: 72 });
-    // 한국어 검색에도 영문판 기사가 섞여 온다. 한글 제목을 먼저, 그 안에서는 전망·목표주가보다 있었던 일을 먼저 보인다.
+    // 한국어 검색에도 영문판 기사가 섞여 온다. 한글 제목을 먼저, 그 안에서는 전망·목표주가보다 있었던 일을 먼저 보인다. 이름만 나온 다른 회사 기사는 맨 뒤다.
     const news = orderHeadlines(result.items).slice(0, 3).map(item => ({
       title: item.title, source: item.source, at: new Date(Date.parse(item.pubDate)).toISOString(), url: item.link, terms: termsInHeadline(item.title),
-      event: /[가-힣]/.test(item.title) && headlineTier(item.title) === 0,
+      event: !item.aboutOther && /[가-힣]/.test(item.title) && headlineTier(item.title) === 0,
     }));
     return { news, status: news.length ? 'ok' : 'empty' };
   } catch { return { news: [], status: 'unavailable' }; }
@@ -73,10 +73,10 @@ async function loadEarnings(symbol: string): Promise<StockEarningsEntry[]> {
   }));
 }
 
-async function loadSummary(symbol: string): Promise<{ summary: string | null; name?: string }> {
+async function loadSummary(symbol: string): Promise<string | null> {
   const profile = storedIndustryFields(symbol);
   const business = deliveredCompanyBusiness(symbol, profile.classification, await readPublishedBusiness(symbol));
-  return { summary: firstSentence(business.summary), name: profile.classification.name };
+  return firstSentence(business.summary);
 }
 
 /** 한 종목의 오늘 한눈 보기. 부분 실패는 빈 칸으로 남기고 전체를 실패시키지 않는다. */
@@ -85,13 +85,13 @@ export async function loadStockGlance(symbol: string): Promise<StockGlance> {
     withDeadline(loadQuote(symbol), 7000), withDeadline(loadSummary(symbol), 6000), withDeadline(loadNews(symbol), 9000), withDeadline(loadEarnings(symbol), 5500),
   ]);
   const value = <T,>(result: PromiseSettledResult<T>) => result.status === 'fulfilled' ? result.value : undefined;
-  const storedName = value(summary)?.name;
+  const name = companyName(symbol);
   return {
     symbol,
-    name: STOCK_KR[symbol] || (glanceMarket(symbol) === 'kr' && storedName) || storedName || value(quote)?.name || symbol,
+    name: name !== symbol ? name : value(quote)?.name || symbol,
     market: glanceMarket(symbol),
     quote: value(quote)?.quote ?? null,
-    summary: value(summary)?.summary ?? null,
+    summary: value(summary) ?? null,
     news: value(news)?.news ?? [],
     newsStatus: value(news)?.status ?? 'unavailable',
     earnings: value(earnings) ?? [],

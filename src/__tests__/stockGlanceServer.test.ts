@@ -1,0 +1,29 @@
+import { afterEach, expect, it, vi } from 'vitest';
+vi.mock('@/lib/companyBusiness/store', () => ({ readPublishedBusiness: vi.fn(async () => ({ status: 'missing' })) }));
+import { loadStockGlance } from '@/lib/stockGlanceServer';
+
+afterEach(() => vi.unstubAllGlobals());
+const answerWith = (titles: string[]) => {
+  const at = new Date(Date.now() - 3600000).toUTCString();
+  const fetcher = vi.fn(async (url: string) => url.includes('news.google')
+    ? new Response(`<rss><channel>${titles.map((title, id) => `<item><title>${title} - 매체</title><link>https://example.com/${id}</link><pubDate>${at}</pubDate><source>매체</source></item>`).join('')}</channel></rss>`)
+    : new Response('', { status: 503 }));
+  vi.stubGlobal('fetch', fetcher);
+  return fetcher;
+};
+
+it('종목 카드는 이 회사 기사를 먼저 보이고, 이름만 나온 다른 회사 기사는 뒤에 둔다', async () => {
+  answerWith(['비에이치 주가 22% 급등…삼성전자·북미 로봇 고객사 확대 기대', '삼성전자서비스 채용', '삼성전자 주가 1.06% 상승', '삼성전자, 평택 공장 착공']);
+  const glance = await loadStockGlance('005930.KS');
+  expect(glance.news.map(item => [item.title, item.event])).toEqual([
+    ['삼성전자, 평택 공장 착공', true], ['삼성전자 주가 1.06% 상승', false], ['비에이치 주가 22% 급등…삼성전자·북미 로봇 고객사 확대 기대', false],
+  ]);
+});
+
+it('등록 이름이 케이티인 회사는 KT로 찾고 KT로 부른다', async () => {
+  const fetcher = answerWith(['KT&amp;G, 출소자 사회 복귀 돕는다', 'KT, 요금제 개편']);
+  const glance = await loadStockGlance('030200.KS');
+  expect(glance.name).toBe('KT');
+  expect(glance.news.map(item => item.title)).toEqual(['KT, 요금제 개편']);
+  expect(new URL(fetcher.mock.calls.map(([url]) => url).find(url => url.includes('news.google'))!).searchParams.get('q')).toBe('KT 주가 when:3d');
+});

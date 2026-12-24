@@ -6,7 +6,7 @@ import { KOREAN_UNIVERSE_DEDUPED } from '@/config/koreanUniverse';
  * 0 = 회사에 있었던 일, 1 = 가격만 말하거나 묻기만 하는 제목, 2 = 전망·목표주가·평가·매매를 앞세운 제목.
  * 숨기지 않고 순서만 바꾼다. 2026-12-23에는 삼성전자의 첫 기사가 "28일까지 사야 받는다… 지금 주가는 적정할까"였다.
  */
-const OUTLOOK = /전망|예측|시나리오|목표\s?주가|목표가|적정|적중률|공정\s?가치|저평가|고평가|밸류에이션|투자\s?의견|추천|유망|불기둥|대박|(?<![순공])매수|(?<![순공])매도|사야|살까|팔까|담아야|눈여겨|볼까|올라탈까|관심\s?가져라|(?:될|오를|내릴|회복할|적정할|이을)까|살아나나|커지나|\b(?:buy|sell|overvalued|undervalued|price target|forecast|prediction|upside)\b/i;
+const OUTLOOK = /전망|예측|시나리오|목표\s?주가|목표[가價]|적정|적중률|공정\s?가치|저평가|고평가|밸류에이션|투자\s?의견|추천|유망|불기둥|대박|(?<![순공])매수|(?<![순공])매도|사야|팔아야|살까|팔까|담아야|눈여겨|볼까|올라탈까|관심\s?가져라|(?:될|오를|내릴|회복할|적정할|이을)까|살아나나|커지나|\b(?:buy|sell|overvalued|undervalued|price target|forecast|prediction|upside)\b/i;
 const ASKS_OR_FLOW = /수급포착|\[마감\s?분석\]|[?？]/;
 
 /*
@@ -43,9 +43,9 @@ export function headlineTier(title: string): 0 | 1 | 2 {
   return ASKS_OR_FLOW.test(title) || saysOnlyPrice(title) ? 1 : 0;
 }
 
-/** 한글 제목 먼저, 그 안에서 있었던 일 먼저. 같은 묶음 안에서는 받은 순서를 지킨다. */
-export function orderHeadlines<T extends { title: string }>(items: readonly T[]): T[] {
-  const weight = (title: string) => (/[가-힣]/.test(title) ? 0 : 3) + headlineTier(title);
-  return items.map((item, index) => ({ item, index, weight: weight(item.title) }))
+/** 다른 회사가 주인공인 기사는 맨 뒤, 그 앞에서는 한글 제목 먼저, 그 안에서 있었던 일 먼저. 같은 묶음 안에서는 받은 순서를 지킨다. */
+export function orderHeadlines<T extends { title: string; aboutOther?: true }>(items: readonly T[]): T[] {
+  const weight = ({ title, aboutOther }: T) => (aboutOther ? 6 : 0) + (/[가-힣]/.test(title) ? 0 : 3) + headlineTier(title);
+  return items.map((item, index) => ({ item, index, weight: weight(item) }))
     .sort((a, b) => a.weight - b.weight || a.index - b.index).map(({ item }) => item);
 }

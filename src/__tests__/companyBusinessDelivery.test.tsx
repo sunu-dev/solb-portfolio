@@ -30,6 +30,11 @@ describe('business engine delivery',()=>{
      expect(readDetailCompanyProfile('340810', status, { ...data, resolvedSymbol: '340810.KS' }).identityName).toBeUndefined();
    }
  });
+ it.each([['030200.KS', 'KT'], ['030200', 'KT'], ['005930.KS', '삼성전자']])('names %s the way the search list and the press do', async (symbol, name) => {
+   reader.mockResolvedValue({ status: 'unavailable' });
+   const { data } = await (await GET(new NextRequest('https://joobi.kr/api/company-profile?symbol=' + symbol))).json();
+   expect(data.classification.name).toBe(name);
+ });
  it('retains only a verified ETP identity on 503, including bare Korean listing codes', async () => {
    reader.mockResolvedValue({ status: 'unavailable' });
    const response = await GET(new NextRequest('https://joobi.kr/api/company-profile?symbol=069500'));

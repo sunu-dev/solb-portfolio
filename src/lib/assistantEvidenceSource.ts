@@ -2,10 +2,9 @@ import { assistantPricePremise, assistantSectorOutlook, assistantSectorPriceQues
 import { questionPriceWindows, type PriceWindow } from './assistantPeriod';
 import { readMarketWatch } from './marketWatchStore';
 import { readOfficialPolicies } from './marketCause/officialPublication';
-import { STOCK_KR } from '@/config/constants';
 import { getStoredIndustry } from './storedIndustry';
 import { industryGroup } from './industryRegistry';
-import { companyNewsIdentity } from './companyNewsIdentity';
+import { companyName, companyNewsRule } from './companyNewsRule';
 import { fundProfile } from './fundExploration';
 import { loadFeed } from './serverNewsFeed';
 import { readCompanyExplanations } from './marketCause/companyPublication';
@@ -87,15 +86,15 @@ async function chart(symbol: string): Promise<unknown> {
     return response.ok ? await response.json() : null;
   } catch { return null; }
 }
-async function companyNews(symbol: string, name: string, days: number) {
-  const identity = companyNewsIdentity(symbol, name);
+async function companyNews(symbol: string, days: number) {
+  const rule = companyNewsRule(symbol);
   let hadFailure = false;
   for (let i = 0; i < 2; i++) {
     try {
       const korean = /(?:\.KS|\.KQ)$/.test(symbol) || i === 0;
       const locale = korean ? 'hl=ko&gl=KR&ceid=KR:ko' : 'hl=en&gl=US&ceid=US:en';
-      const feed = await loadFeed(`https://news.google.com/rss/search?q=${encodeURIComponent(`${identity.queries[i]} when:${days}d`)}&${locale}`, 3000);
-      const items = feed.filter(item => identity.matches(item.title) && /^https:\/\//.test(item.link));
+      const feed = await loadFeed(`https://news.google.com/rss/search?q=${encodeURIComponent(`${rule.queries[i]} when:${days}d`)}&${locale}`, 3000);
+      const items = rule.select(feed.filter(item => /^https:\/\//.test(item.link)));
       if (items.length) return { items, unavailable: false };
     } catch { hadFailure = true; }
   }
@@ -114,14 +113,14 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   const industryBenchmarks = industryFocus.map(industry => (kr ? KR_INDUSTRY_BENCHMARKS : ASSISTANT_INDUSTRY_BENCHMARKS)[industry]);
   const primarySector = industryBenchmarks[0];
   const primarySymbol = primarySector?.[0] ?? canonical;
-  const targets = [...new Map([underlying ? [underlying, STOCK_KR[underlying] || company.name || underlying] : undefined, ...industryBenchmarks, benchmark, sector].filter((v): v is [string, string] => !!v && v[0] !== primarySymbol).map(target => [target[0], target])).values()];
-  const label = primarySector?.[1] ?? (({ '^KS11': '코스피', '^KQ11': '코스닥', '^GSPC': '미국 대형주 시장(S&P 500)', '^IXIC': '나스닥 종합지수' } as Record<string, string>)[canonical] || STOCK_KR[canonical] || stored.name || canonical);
+  const targets = [...new Map([underlying ? [underlying, companyName(underlying)] : undefined, ...industryBenchmarks, benchmark, sector].filter((v): v is [string, string] => !!v && v[0] !== primarySymbol).map(target => [target[0], target])).values()];
+  const label = primarySector?.[1] ?? (({ '^KS11': '코스피', '^KQ11': '코스닥', '^GSPC': '미국 대형주 시장(S&P 500)', '^IXIC': '나스닥 종합지수' } as Record<string, string>)[canonical] || companyName(canonical));
   // 미국 개별 종목만: 최근 실적 발표 결과와 다음 발표일(종목 상세 카드와 같은 Finnhub 자료). 상품·지수·국내는 없다.
   const earningsSymbol = us && !fund && !underlying && !canonical.startsWith('^') ? canonical : undefined;
   const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   const [chartData, comparisonCharts, news, publications, marketFeed, policies, earnings] = await Promise.all([
     chart(primarySymbol), Promise.all(targets.map(([ticker]) => chart(ticker))),
-    canonical.startsWith('^') ? Promise.resolve({ items: [], unavailable: false }) : companyNews(newsSymbol, company.name, session?.fromDay
+    canonical.startsWith('^') ? Promise.resolve({ items: [], unavailable: false }) : companyNews(newsSymbol, session?.fromDay
       ? Math.min(70, Math.ceil((now - Date.parse(`${session.fromDay}T00:00:00+09:00`)) / 86400_000) + 3) : period === '1d' ? 7 : period === '5d' ? 14 : 35),
     // Reuse only the already-published projection; never launch collection or another model.
     bounded(readCompanyExplanations(), { cards: [], warnings: [] }),
@@ -152,7 +151,7 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
     }
   }
   const others = targets.map(([ticker, name], index) => parseAssistantPrice(ticker, name, comparisonCharts[index], period, now, session?.throughDay, session?.fromDay));
-  const packet: AssistantEvidencePacket = { version: 1, symbol: canonical, subjectName: STOCK_KR[newsSymbol] || company.name || newsSymbol, period, checkedAt: new Date(now).toISOString(),
+  const packet: AssistantEvidencePacket = { version: 1, symbol: canonical, subjectName: companyName(newsSymbol), period, checkedAt: new Date(now).toISOString(),
     ...(price ? { price } : {}), ...(otherWindow ? { otherWindow } : {}), ...(session ? { session } : {}), ...(industryFocus.length ? { industryFocus } : {}), comparisons: [], evidence: [], gaps: [] };
   if (!price) packet.gaps.push(differentSessions && reference === 'latest'
     ? '오늘 날짜의 가격을 확인하지 못했어요. 전 거래일의 등락은 비교 자료로만 사용하세요.'

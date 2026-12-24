@@ -47,6 +47,11 @@ describe("return visit evidence", () => {
     expect(news).toHaveLength(1);
     expect(news[0].title).toBe("실적 발표");
   });
+  it("puts another company's story after this company's own, even when it is newer", () => {
+    const other: NewsItem = { ...article("비에이치 급등…삼성전자 고객사 확대 기대", now - 60000), aboutOther: true };
+    const news = recentDiscoveryNews([other, article("삼성전자 공매도 감소", now - 7200000), article("삼성전자, 공장 착공", now - 3600000)], now);
+    expect(news.map((item) => item.title)).toEqual(["삼성전자, 공장 착공", "삼성전자 공매도 감소", other.title]);
+  });
   it("only labels articles published after the acknowledged visit as new", () => {
     const previous = {
       viewedAt: now - 7200000,

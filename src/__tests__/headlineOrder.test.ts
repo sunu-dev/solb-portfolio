@@ -18,8 +18,23 @@ describe('첫 기사 고르기', () => {
     expect(titles(list)).toHaveLength(list.length);
   });
 
+  it('다른 회사가 주인공인 기사는 있었던 일이라도 맨 뒤에 둔다 (2026-12-24 삼성전자·비에이치)', () => {
+    const other = { title: '비에이치 주가 22% 급등…삼성전자·북미 로봇 고객사 확대 기대', aboutOther: true as const };
+    const price = { title: '삼성전자 주가 1.06% 상승' }, english = { title: 'Samsung Electronics opens a new plant' }, own = { title: '삼성전자, 평택 공장 착공' };
+    expect(orderHeadlines([other, price, english, own])).toEqual([own, price, english, other]);
+  });
+
   it('한글 제목은 전망 기사라도 영문 제목보다 먼저 보인다', () => {
     expect(titles(['Apple opens a new plant', '애플 주가 전망'])).toEqual(['애플 주가 전망', 'Apple opens a new plant']);
+  });
+
+  it('목표주가를 한자로 줄여 써도 뒤에 둔다', () => {
+    expect(headlineTier('[분석] 순현금 1.2조 품은 LG…"목표價 12만6000원"')).toBe(2);
+  });
+
+  it('언제 팔지를 다루는 제목도 뒤에 두고, 투자자들이 판 결과는 있었던 일로 본다', () => {
+    expect(headlineTier('삼성전자 주식 팔고 배당금도 받고 싶은데…언제 팔아야 받을 수 있을까')).toBe(2);
+    expect(headlineTier("코스피 5200선 반납…외국인은 13일째 '팔자'")).toBe(0);
   });
 
   it('순매수·순매도·공매도는 있었던 일로 본다', () => {

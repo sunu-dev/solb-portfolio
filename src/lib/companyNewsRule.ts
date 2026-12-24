@@ -1,0 +1,188 @@
+/** Server-side only: 거래소 종목 목록 전체를 읽는다. 브라우저 묶음에 넣지 않는다. */
+import snapshot from '../../public/stock-catalog.json';
+import { STOCK_KR } from '@/config/constants';
+import { EXTRA_ALIASES } from '@/config/stockSearchAliases';
+import { COMPANY_NEWS_ALIASES, PRESS_NAMES, companyNewsIdentity, nameTail, readsAsCompany } from './companyNewsIdentity';
+import { getStoredIndustry } from './storedIndustry';
+
+const compact = (name: string) => name.replace(/\s+/g, '').toLowerCase();
+const korean = snapshot.stocks.filter(stock => /\.K[SQ]$/.test(stock.symbol) && !('isEtp' in stock && stock.isEtp));
+const exchangeNames = new Map(korean.map(stock => [stock.symbol, stock.description]));
+
+/**
+ * 기사에서 이 회사를 찾을 때 쓰는 이름. 국내는 거래소의 짧은 이름이 언론이 쓰는 이름이라 먼저 둔다(케이티 → KT, 한국전력공사 → 한국전력).
+ * 등록 이름은 뒤에 두되, 짧은 이름의 앞부분이거나 세 글자 이하면 뺀다: '케이티'는 야구단·사람 이름, '유나이티드'는 항공사·축구단과 겹친다.
+ */
+export function newsNames(symbol: string): string[] {
+  const listed = exchangeNames.get(symbol);
+  const registered = getStoredIndustry(symbol).name;
+  if (!listed || listed.length < 2) return registered === symbol ? [] : [registered];
+  const distinct = registered !== symbol && registered.length > 3 && !compact(listed).startsWith(compact(registered));
+  return distinct ? [listed, registered] : [listed];
+}
+
+/** 화면과 주비가 부르는 이름: 우리말로 정한 이름 → 언론이 쓰는 이름 → 종목 코드. */
+export const companyName = (symbol: string) => STOCK_KR[symbol] || newsNames(symbol)[0] || symbol;
+
+/** 이름이 같은 다른 회사·상품. 이 말이 함께 나오면 그 회사 기사가 아니다(2026-12-24에 한 달 치 제목에서 확인한 것만). */
+const SAME_NAME: Record<string, RegExp> = {
+  '035420.KS': /: 네이버 블로그$/, CSCO: /\bSYY\b|Sysco|Restaurant Depot/i, V: /유학|이민|입국|체류|취업|영주권|무비자|비자\s?발급|H-1B/i, '250060.KQ': /현대|기아/, '238490.KQ': /허스|허즈|Hims/i,
+  '217500.KQ': /지수|편입/, '313760.KQ': /머라이어/, '079370.KQ': /컴투스|오만의 신/, '000910.KS': /퍼시픽|웨스턴|유럽 유니온/, '034310.KS': /Nice SpA/i,
+};
+
+interface ListedName { key: string; tail: RegExp; symbols: string[] }
+const HANGUL_TAIL = new RegExp(`^${nameTail('가')}`), LATIN_TAIL = new RegExp(`^${nameTail('A')}`, 'i');
+const byStart = new Map<string, ListedName[]>();
+{
+  const names = new Map<string, ListedName>();
+  const add = (symbol: string, name: string) => {
+    const key = compact(name);
+    if (key.length < 2) return;
+    const entry = names.get(key);
+    if (!entry) names.set(key, { key, tail: /[가-힣]/.test(name) ? HANGUL_TAIL : LATIN_TAIL, symbols: [symbol] });
+    else if (!entry.symbols.includes(symbol)) entry.symbols.push(symbol);
+  };
+  for (const { symbol } of korean) for (const name of newsNames(symbol)) add(symbol, name);
+  for (const [symbol, name] of Object.entries(STOCK_KR)) add(symbol, name);
+  for (const table of [COMPANY_NEWS_ALIASES, PRESS_NAMES, EXTRA_ALIASES])
+    for (const [symbol, aliases] of Object.entries(table)) for (const name of aliases) add(symbol, name);
+  for (const entry of names.values()) {
+    const start = entry.key.slice(0, 2);
+    byStart.set(start, [...(byStart.get(start) ?? []), entry]);
+  }
+  for (const entries of byStart.values()) entries.sort((a, b) => b.key.length - a.key.length);
+}
+
+export interface ListedMention { symbols: readonly string[]; key: string; start: number; end: number }
+
+/** 제목에 적힌 상장사를 앞에서부터 찾는다. 같은 자리에서는 가장 긴 이름이 맞다: 'LS ELECTRIC'은 LS가 아니고 'SK 하이닉스'는 SK가 아니다. */
+export function listedMentions(title: string): ListedMention[] {
+  const at: number[] = [];
+  let text = '';
+  for (let index = 0; index < title.length; index++) if (!/\s/.test(title[index])) {
+    const lower = title[index].toLowerCase();
+    at.push(index);
+    text += lower.length === 1 ? lower : title[index];
+  }
+  const found: ListedMention[] = [];
+  for (let index = 0; index < text.length - 1; index++) {
+    if (at[index] > 0 && /[가-힣A-Za-z0-9&]/.test(title[at[index] - 1])) continue;
+    const hit = byStart.get(text.slice(index, index + 2))?.find(({ key, tail }) => {
+      if (!text.startsWith(key, index)) return false;
+      const last = at[index + key.length - 1];
+      // 짧은 이름은 붙여 쓴 것만 인정한다('5대 상'은 대상이 아니다).
+      if (key.length < 4 && last - at[index] !== key.length - 1) return false;
+      return tail.test(title.slice(last + 1)) && readsAsCompany(key, title, at[index], last + 1);
+    });
+    if (!hit) continue;
+    found.push({ symbols: hit.symbols, key: hit.key, start: at[index], end: at[index + hit.key.length - 1] + 1 });
+    index += hit.key.length - 1;
+  }
+  return found;
+}
+
+interface Span { start: number; end: number }
+
+/** 나열은 끝말을 함께 쓴다: "KB·한화·삼성·유진투자증권"의 한화는 한화투자증권이고 "LG·삼성전자"의 LG는 LG전자다. 그렇게 가리킨 회사의 종목 코드를 돌려준다. */
+function sharedEnding(title: string, span: Span): readonly string[] {
+  const last = title.slice(span.end).match(/^(?:[·ㆍ][가-힣A-Za-z&]+)+/)?.[0].split(/[·ㆍ]/).at(-1) ?? '';
+  const name = compact(title.slice(span.start, span.end));
+  for (let cut = 1; cut < last.length - 1; cut++) {
+    const key = name + compact(last.slice(cut));
+    const hit = byStart.get(key.slice(0, 2))?.find(entry => entry.key === key);
+    if (hit) return hit.symbols;
+  }
+  return [];
+}
+
+/** 제목을 '…'와 쉼표에서 마디로 나눈다. 숫자 안의 쉼표(3,100억)에서는 나누지 않는다. */
+function clauses(title: string): Span[] {
+  const parts: Span[] = [];
+  let start = 0;
+  for (const cut of title.matchAll(/…|⋯|·{3}|\.{2,}|(?<!\d),|,(?!\d)|\s[-–—|]\s/g)) {
+    parts.push({ start, end: cut.index });
+    start = cut.index + cut[0].length;
+  }
+  return [...parts, { start, end: title.length }].filter(part => title.slice(part.start, part.end).trim());
+}
+
+const isKorean = (symbol: string) => /\.K[SQ]$/.test(symbol);
+/** 보통주와 우선주는 종목 코드의 끝 글자만 다르다(001520 동양, 001525 동양우). 알파벳 A주와 C주도 한 회사다. */
+const issuer = (symbol: string) => isKorean(symbol) ? symbol.slice(0, 5) : symbol === 'GOOG' ? 'GOOGL' : symbol;
+/** 남의 회사 의견을 전하는 쪽. "NH투자증권 "현대모비스, …""의 주인공은 현대모비스다. */
+const REPORTERS = new Set(['GS', 'MS', 'JPM', 'C', 'BAC', 'WFC']);
+const RATES_OTHERS = /목표\s?주가|목표가|투자\s?의견|선호주|선호\s?종목|꼽은|(?:이|가) 선정한|추천/;
+/** 제목은 이만큼만 읽는다. 실제 제목은 가장 긴 것이 166자다(2026-12-24, 6,424개). */
+const TITLE_LIMIT = 300;
+const TAGS = /^(?:\s*(?:\[[^\]]*\]|\([^)]*\)))+\s*/;
+/** 이름은 나오지만 다른 종목을 궁금하게 하는 제목: "애플·삼성에 부품 팔더니…19% 껑충 뛴 회사", "삼성전자·삼성전기 뒤에 숨은 탄력주". */
+const POINTS_ELSEWHERE = /(?:회사|기업|종목|수혜주|관련주|탄력주|부품주|소재주|협력사)(?:은|는)?[\s?!"'”’]*(?:\[[^\]]*\]\s*)?$/;
+/** 이름 바로 뒤가 이러면 상대로 나온 회사다: "KT에 밀리고…SK텔레콤", "우버와 계약을 체결한 후 리비안". '이마트의 해법'은 이마트 이야기라 '의'는 넣지 않는다. */
+const COUNTERPART = /^(?:에|에서|에게|을|를|와|과|보다|로|으로)(?:\s|$)/;
+/** 이름이 든 마디가 까닭으로 끝난다: "삼성생명 지분 팔라는 요구에…", "LG 양산 승부수 꺼내자 …". '투자·적자·관리자'는 까닭이 아니다. */
+const CAUSE = /^[^,]*?(?:[가-힣](?<!만)에도?|\s속|덕에?|탓에?|(?:하|되|르|(?<!관)리|(?<!지)지|뛰|오|서|히|내|솟)자(?:마자)?)["'”’]*(?:\s|$)/;
+
+export type CompanyNewsRule = ReturnType<typeof companyNewsRule>;
+
+/** 종목 카드·종목 화면·주비 답변이 함께 쓰는 규칙: 무엇으로 검색하고, 어떤 제목이 이 회사 기사이며, 그중 다른 회사가 주인공인 것은 무엇인가. */
+export function companyNewsRule(symbol: string, requestedQuery?: string) {
+  const identity = companyNewsIdentity(symbol, newsNames(symbol), requestedQuery);
+  const isThis = (name: { symbols: readonly string[] }) => name.symbols.some(code => issuer(code) === issuer(symbol));
+  const isReporter = REPORTERS.has(symbol) || /증권$/.test(exchangeNames.get(symbol) ?? '');
+  /** 이 회사 이름이 적힌 자리. 띄어 쓴 이름(버크셔 해서웨이)도 찾고, 다른 회사 이름의 일부(SK 하이닉스의 SK, LG·삼성전자의 LG)는 뺀다. */
+  const read = (title: string) => {
+    if (SAME_NAME[symbol]?.test(title)) return { own: [], listed: [] };
+    const listed = listedMentions(title);
+    const spans: Span[] = [...identity.mentions(title), ...listed.filter(name => isThis(name) && identity.keys.includes(name.key))];
+    return { listed, own: spans.filter(span => {
+      const meant = sharedEnding(title, span);
+      return (!meant.length || isThis({ symbols: meant })) && !listed.some(name => !isThis(name)
+        && name.start <= span.start && name.end >= span.end && name.end - name.start > span.end - span.start);
+    }) };
+  };
+  /**
+   * 이 회사 이름이 나오지만 다른 회사가 주인공인 제목인가. 우리말 제목은 주인공을 앞에 둔다("비에이치 주가 22% 급등…삼성전자 고객사 확대 기대").
+   * 상장사가 처음 나오는 마디에 이 회사가 없으면 다른 회사 이야기로 본다. 함께 나열한 제목(삼성전자·SK하이닉스)은 이 회사 기사다.
+   */
+  const aboutOther = (fullTitle: string) => {
+    const title = fullTitle.slice(0, TITLE_LIMIT);
+    const { own, listed } = read(title);
+    // 합병은 두 회사 모두의 일이다.
+    if (!own.length || /합병/.test(title)) return false;
+    if (isReporter && (RATES_OTHERS.test(title) || own.some(span => /^\s*[,:]?\s*["'“‘]/.test(title.slice(span.end)) || /[-–—|]\s*$/.test(title.slice(0, span.start))))) return true;
+    if (POINTS_ELSEWHERE.test(title) && !own.some(span => /^(?:,|(?:은|는|이|가)\s)/.test(title.slice(span.end)))) return true;
+    const parts = clauses(title);
+    const inside = (part: Span) => (span: Span) => span.start >= part.start && span.start < part.end;
+    const inPassing = (span: Span, part: Span) => COUNTERPART.test(title.slice(span.end)) || CAUSE.test(title.slice(span.end, part.end));
+    for (const [index, part] of parts.entries()) {
+      // '삼전'처럼 줄여 부른 이름도 이 회사다.
+      const here = [...own, ...listed.filter(isThis)].filter(inside(part));
+      if (here.some(span => !inPassing(span, part))) return false;
+      const lead = listed.find(name => inside(part)(name) && !isThis(name) && !inPassing(name, part)
+        // "삼성전자와 SK하이닉스", "…에 SKIET도"는 함께 다룬 기사다.
+        && here.every(span => span.end <= name.start && !/^[와과]\s*$/.test(title.slice(span.end, name.start))) && !/^도(?:\s|$)/.test(title.slice(name.end))
+        // 그룹 이름(LG전자 카드의 LG)과 의견을 전하는 증권사는 주인공으로 세지 않는다.
+        && !identity.keys.some(key => key !== name.key && key.startsWith(name.key))
+        && !name.symbols.some(code => REPORTERS.has(code)) && !/증권$/.test(name.key)
+        // 미국 회사가 먼저 나오는 국내 회사 기사는 해외 소식이 이 회사에 미친 영향을 다룬다("엔비디아 'GPU 직접 소유' 선언…NHN 수혜 기대").
+        && !(isKorean(symbol) && !name.symbols.some(isKorean)));
+      if (!lead) continue;
+      // "엔비디아, 브로드컴, 애플"처럼 쉼표로 나열한 제목.
+      const bare = (piece: Span, span: Span) => !/[가-힣A-Za-z0-9]/.test((title.slice(piece.start, span.start) + title.slice(span.end, piece.end)).replace(TAGS, ''));
+      const next = parts.slice(index + 1).find(piece => own.some(inside(piece)));
+      const span = next && own.find(inside(next));
+      return !(next && span && bare(part, lead) && bare(next, span));
+    }
+    return false;
+  };
+  const matches = (title: string) => identity.hasTicker(title) || read(title.slice(0, TITLE_LIMIT)).own.length > 0;
+  return {
+    queries: identity.queries, matches, aboutOther,
+    /** 이 회사 기사만 남기고, 다른 회사가 주인공인 기사는 맨 뒤로 보낸다. 숨기지는 않는다. */
+    select<T extends { title: string }>(items: readonly T[]): (T & { aboutOther?: true })[] {
+      const own = items.filter(item => matches(item.title));
+      const others = own.filter(item => aboutOther(item.title));
+      return [...own.filter(item => !others.includes(item)), ...others.map(item => ({ ...item, aboutOther: true as const }))];
+    },
+  };
+}

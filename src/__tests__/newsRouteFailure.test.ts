@@ -83,6 +83,13 @@ describe('company feed window and identity', () => {
   const response=await load('symbol=005930.KS&q=삼성전자&maxHours=168');
   expect((await response.json()).items.map((row:{title:string})=>row.title)).toEqual(['삼성전자 실적']);
  });
+ it('searches by the name the press uses and moves stories about another company to the end',async()=>{
+  const now=new Date().toUTCString();
+  request.mockResolvedValue(feed(['KT&amp;G, 출소자 사회 복귀 돕는다','LG유플러스 급등…KT 고객 이동 기대','좌완 박성웅 KT 위즈행','KT, AI 경쟁자도 고객으로 동맹 전환'].map(title=>item(title,now)).join('')));
+  const response=await load('symbol=030200.KS&q=케이티&maxHours=168');
+  expect(new URL(request.mock.calls[0][0]).searchParams.get('q')).toBe('KT 주가 when:7d');
+  expect((await response.json()).items.map((row:{title:string;aboutOther?:true})=>[row.title,!!row.aboutOther])).toEqual([['KT, AI 경쟁자도 고객으로 동맹 전환',false],['LG유플러스 급등…KT 고객 이동 기대',true]]);
+ });
  it('tries an exact alias after an empty primary query, without accepting a different company',async()=>{
   request.mockResolvedValueOnce(feed()).mockResolvedValueOnce(feed(item('Samsung Electronics expands chip production',new Date().toUTCString())+item('Samsung SDI battery contract',new Date().toUTCString())));
   const response=await load('symbol=005930.KS&q=삼성전자&maxHours=168');
