@@ -90,6 +90,24 @@ describe('particles follow how the word is read aloud', () => {
     expect(hasJongseong('주비')).toBe(false);
   });
 
+  it('reads names written in Latin letters the way people say them, not by their last letter', () => {
+    const read = (...words: string[]) => words.map(word => `${word}${eunNeun(word)}`);
+    // 국내 이름: 네이버는·숲은·일렉트릭은·심팩은·엔터는·팩트셋은·탑은·셀렉트는
+    expect(read('NAVER', 'SOOP', 'LS ELECTRIC', 'SIMPAC', 'JYP Ent.', 'TIGER 일본반도체FACTSET', 'KODEX 200exTOP', 'KODEX Top5PlusTR', 'HANARO 원자력iSelect'))
+      .toEqual(['NAVER는', 'SOOP은', 'LS ELECTRIC은', 'SIMPAC은', 'JYP Ent.는', 'TIGER 일본반도체FACTSET은', 'KODEX 200exTOP은', 'KODEX Top5PlusTR은', 'HANARO 원자력iSelect는']);
+    // 받침이 되는 끝소리: 모음 뒤의 p·t·k·b·c·q, 소리 없는 e, ng·le
+    expect(read('LARGE CAP', 'BLUE CHIP', 'BOND MARKET', '40 STOCK', 'CLUB', 'PACIFIC', 'NASDAQ', 'INCOME', 'EUROZONE', 'COMPUTING', 'AUTOCALLABLE', 'OUTLOOK', 'Buyout', 'Quick', 'Health Group', 'EUROPE'))
+      .toEqual(['LARGE CAP은', 'BLUE CHIP은', 'BOND MARKET은', '40 STOCK은', 'CLUB은', 'PACIFIC은', 'NASDAQ은', 'INCOME은', 'EUROZONE은', 'COMPUTING은', 'AUTOCALLABLE은', 'OUTLOOK은', 'Buyout은', 'Quick은', 'Health Group은', 'EUROPE은']);
+    // 받침이 없는 끝소리: r, 자음이나 겹모음 뒤의 p·t·k, 그 밖의 e
+    expect(read('FACTOR', 'BUFFER', 'Properties Trust', 'Marin Bancorp', 'VersaBank', 'Street', 'MOAT', 'VALUE', 'de Chile', 'SECTOR SPDR', 'GLOBAL SUKUK'))
+      .toEqual(['FACTOR는', 'BUFFER는', 'Properties Trust는', 'Marin Bancorp는', 'VersaBank는', 'Street는', 'MOAT는', 'VALUE는', 'de Chile는', 'SECTOR SPDR는', 'GLOBAL SUKUK는']);
+    // 약어는 그대로 글자 이름으로 읽는다.
+    expect(read('PER', 'ADR', 'DSR', 'KODEX 200TR', 'AETR', 'HMM', 'YTN', 'GKL', 'KT', 'SK', 'KEC', 'RFHIC', 'DKME', 'HPSP', 'KT&G', 'F&F'))
+      .toEqual(['PER은', 'ADR은', 'DSR은', 'KODEX 200TR은', 'AETR은', 'HMM은', 'YTN은', 'GKL은', 'KT는', 'SK는', 'KEC는', 'RFHIC는', 'DKME는', 'HPSP는', 'KT&G는', 'F&F는']);
+    expect([`NAVER${euroRo('NAVER')}`, `INCOME${euroRo('INCOME')}`, `Google${euroRo('Google')}`, `SOOP${ieyoYeyo('SOOP')}`, `NAVER${iGa('NAVER')}`])
+      .toEqual(['NAVER로', 'INCOME으로', 'Google로', 'SOOP이에요', 'NAVER가']);
+  });
+
   it('writes and serves market-measure notices with correct particles, including copy stored by older versions', () => {
     const now = Date.parse('2026-11-30T03:00:00Z');
     const [halt] = krxWatchEvents([{ title: '[코스피] 서킷브레이커(CB) 발동', at: '2026-11-30T02:50:00Z', publisher: '유가증권시장', category: '시장조치',

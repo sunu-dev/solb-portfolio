@@ -26,9 +26,12 @@ export const companyName = (symbol: string) => STOCK_KR[symbol] || newsNames(sym
 
 /** 이름이 같은 다른 회사·상품. 이 말이 함께 나오면 그 회사 기사가 아니다(2026-12-24에 한 달 치 제목에서 확인한 것만). */
 const SAME_NAME: Record<string, RegExp> = {
-  '035420.KS': /: 네이버 블로그$/, CSCO: /\bSYY\b|Sysco|Restaurant Depot/i, V: /유학|이민|입국|체류|취업|영주권|무비자|비자\s?발급|H-1B/i, '250060.KQ': /현대|기아/, '238490.KQ': /허스|허즈|Hims/i,
+  CSCO: /\bSYY\b|Sysco|Restaurant Depot/i, V: /유학|이민|입국|체류|취업|영주권|무비자|비자\s?발급|H-1B/i, '250060.KQ': /현대|기아/, '238490.KQ': /허스|허즈|Hims/i,
   '217500.KQ': /지수|편입/, '313760.KQ': /머라이어/, '079370.KQ': /컴투스|오만의 신/, '000910.KS': /퍼시픽|웨스턴|유럽 유니온/, '034310.KS': /Nice SpA/i,
 };
+
+/** 기사가 아닌 제목: 기사를 옮긴 블로그 글("…20억 더 줬다 : 네이버 블로그")과 사진 설명("사진=FNC엔터테인먼트"). */
+const NOT_ARTICLE = /: 네이버 블로그$|^\s*사진\s?=/;
 
 interface ListedName { key: string; tail: RegExp; symbols: string[] }
 const HANGUL_TAIL = new RegExp(`^${nameTail('가')}`), LATIN_TAIL = new RegExp(`^${nameTail('A')}`, 'i');
@@ -190,7 +193,7 @@ export function companyNewsRule(symbol: string, requestedQuery?: string) {
     }
     return false;
   };
-  const matches = (title: string) => identity.hasTicker(title) || read(title.slice(0, TITLE_LIMIT)).own.length > 0;
+  const matches = (title: string) => !NOT_ARTICLE.test(title) && (identity.hasTicker(title) || read(title.slice(0, TITLE_LIMIT)).own.length > 0);
   return {
     queries: identity.queries, matches, aboutOther,
     /** 이 회사 기사만 남기고, 다른 회사나 개인이 주인공인 기사는 맨 뒤로 보낸다. 숨기지는 않는다. */

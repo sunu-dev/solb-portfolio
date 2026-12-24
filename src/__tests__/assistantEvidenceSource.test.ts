@@ -227,3 +227,24 @@ it('never uses a story about a person\'s private life as evidence and searches b
   const packet = await collectAssistantEvidence('067160.KQ', '1d');
   expect(packet.evidence.filter(item => item.url.startsWith('https://example.com/')).map(item => item.title)).toEqual(['SOOP, 스트리머 대상 개최']);
 });
+
+it('searches by name as well when the first search only finds another company\'s story, and keeps that story last', async () => {
+  vi.useFakeTimers(); const now = Date.parse('2026-12-24T07:00:00Z'); vi.setSystemTime(now);
+  state.companies.mockResolvedValue({ cards: [], warnings: [] }); state.policies.mockResolvedValue({ cards: [], warnings: [] });
+  state.market.mockResolvedValue({ servedAt: new Date(now).toISOString(), runs: [], events: [] });
+  const row = (title: string, id: number) => `<item><title>${title} - 매체</title><link>https://example.com/${id}</link><pubDate>${new Date(now - 7200000).toUTCString()}</pubDate><source>매체</source></item>`;
+  const other = "[리포트 브리핑]에스피지, '선택하여 집중하고 있습니다.' Not Rated - 부국증권", own = '부국증권, 물류센터 투자 65% 평가손실';
+  let byNameFails = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (!url.includes('news.google')) return Response.json({ chart: { result: [{ meta: { regularMarketTime: Date.parse('2026-12-24T06:30:00Z') / 1000, currency: 'KRW', exchangeTimezoneName: 'Asia/Seoul' },
+      timestamp: ['2026-12-23', '2026-12-24'].map(d => Date.parse(d + 'T00:00:00Z') / 1000), indicators: { quote: [{ close: [50000, 51000] }] } }] } });
+    const byName = new URL(url).searchParams.get('q')!.startsWith('"부국증권"');
+    if (byName && byNameFails) return new Response('', { status: 503 });
+    return new Response(`<rss><channel>${(byName ? [own] : [other]).map(row).join('')}</channel></rss>`);
+  }));
+  const titles = async (period: '1d' | '5d') => (await collectAssistantEvidence('001270.KS', period)).evidence.filter(item => item.url.startsWith('https://example.com/')).map(item => item.title);
+  expect(await titles('1d')).toEqual([own, other]);
+  // 두 번째 검색이 실패해도 먼저 찾은 기사는 남는다.
+  byNameFails = true;
+  expect(await titles('5d')).toEqual([other]);
+});

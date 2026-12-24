@@ -6,7 +6,7 @@ import { getStoredIndustry } from './storedIndustry';
 import { industryGroup } from './industryRegistry';
 import { companyName, companyNewsRule, isPrivateLife } from './companyNewsRule';
 import { fundProfile } from './fundExploration';
-import { loadFeed } from './serverNewsFeed';
+import { loadFeed, type NewsItem } from './serverNewsFeed';
 import { readCompanyExplanations } from './marketCause/companyPublication';
 import { KR_INDUSTRY_BENCHMARKS, ASSISTANT_INDUSTRIES, ASSISTANT_INDUSTRY_BENCHMARKS, comparablePrices, parseAssistantPrice, type AssistantEvidence, type AssistantEvidencePacket, type AssistantIndustry, type AssistantPeriod, type PriceComparison } from './assistantEvidence';
 import { assistantSessionSelection, type AssistantSessionReference, type AssistantSessionSelection } from './assistantSession';
@@ -88,18 +88,19 @@ async function chart(symbol: string): Promise<unknown> {
 }
 async function companyNews(symbol: string, days: number) {
   const rule = companyNewsRule(symbol);
+  let items: ReturnType<typeof rule.select<NewsItem>> = [];
   let hadFailure = false;
-  for (let i = 0; i < 2; i++) {
+  // 이 회사가 주인공인 기사가 없으면 이름만으로 한 번 더 찾고, 먼저 찾은 기사는 그 뒤에 둔다(newsSearch.ts와 같은 순서).
+  for (let i = 0; i < 2 && !items.some(item => !item.aboutOther); i++) {
     try {
       const korean = /(?:\.KS|\.KQ)$/.test(symbol) || i === 0;
       const locale = korean ? 'hl=ko&gl=KR&ceid=KR:ko' : 'hl=en&gl=US&ceid=US:en';
       const feed = await loadFeed(`https://news.google.com/rss/search?q=${encodeURIComponent(`${rule.queries[i]} when:${days}d`)}&${locale}`, 3000);
-      // 개인 사생활 기사는 답변의 근거로 쓰지 않는다. 그것뿐이면 이름만으로 한 번 더 찾는다.
-      const items = rule.select(feed.filter(item => /^https:\/\//.test(item.link) && !isPrivateLife(item.title)));
-      if (items.length) return { items, unavailable: false };
+      // 개인 사생활 기사는 답변의 근거로 쓰지 않는다.
+      items = [...rule.select(feed.filter(item => /^https:\/\//.test(item.link) && !isPrivateLife(item.title))), ...items];
     } catch { hadFailure = true; }
   }
-  return { items: [], unavailable: hadFailure };
+  return { items, unavailable: hadFailure };
 }
 async function collect(symbol: string, period: AssistantPeriod, fund: boolean, now: number, session?: AssistantSessionSelection, industryFocus: AssistantIndustry[] = [], comparison?: WindowComparison, otherSession?: AssistantSessionSelection): Promise<AssistantEvidencePacket> {
   const stored = getStoredIndustry(symbol), canonical = stored.symbol;

@@ -35,17 +35,37 @@ function numberBatchim(token: string): Batchim {
   return 'other';                    // 경(ㅇ)
 }
 
+/** 규칙(spokenBatchim)과 소리가 다른 영문 낱말과, 낱말로 읽는 세 글자 이하 대문자. 나머지 세 글자는 약어로 본다(PER·ADR). */
+const SPOKEN = new Map<string, Batchim>([
+  ['group', 'other'], ['europe', 'other'], ['cap', 'other'], ['top', 'other'],
+  ['sukuk', 'none'], ['chile', 'none'], ['spdr', 'none'],
+]);
+
 /**
- * 영문으로 끝나는 말. 대문자로 끝나면 약어처럼 글자 이름으로 읽는다(L 엘, M 엠, N 엔, R 알만 받침).
- * 소문자 단어는 흔한 끝소리만 본다(-ng/-m/-n, -l, -k/-q/-ck/-p/-t). 그 밖은 받침 없음.
+ * 영문 낱말을 우리말로 읽은 끝소리. 모음 하나 뒤의 p·t·k·b는 받침이 되고(캡·마켓·스톡·랩), 자음이나 겹모음 뒤에서는 '으'가 붙어 받침이 없다(코프·트러스트·뱅크·스트리트).
+ * 끝의 e는 소리가 없다: me·ne는 m·n으로(인컴·온라인), le는 l로(모바일·오라클) 읽는다. r은 받침이 아니다(네이버·팩터).
+ */
+function spokenBatchim(word: string): Batchim {
+  const text = word.toLowerCase().replace(/qu/g, 'kw');
+  if (/(?:ng|[mn]|[aeiouy][mn]e)$/.test(text)) return 'other';
+  if (/le?$/.test(text)) return 'rieul';
+  if (/[aeiou][cq]$|(?:^|[^aeiou])[aeiouy](?:pp?|tt?|c?k|b)$|(?:ee|oo)[pk]$|out$/.test(text)) return 'other';
+  return 'none';
+}
+
+/** 대문자로만 쓴 말이 낱말처럼 읽히는가: 네 글자 이상이고 첫 모음 앞의 자음이 이어 읽힌다(NAVER·INCOME). RFHIC·DKME·AETR은 글자 이름으로 읽는다. */
+const READS_AS_WORD = /^(?=.{4})(?!.*[^AEIOU]R$)(?:[^AEIOUY]?|[^AEIOUY][HLRW]|S[CKMNPQT][LR]?|KN|GN|SCH|[CPST]HR)[AEIOUY]/;
+
+/**
+ * 영문으로 끝나는 말. 낱말은 소리 내어 읽고, 대문자 약어는 글자 이름으로 읽는다(L 엘, M 엠, N 엔, R 알만 받침).
+ * 붙여 쓴 이름은 마지막 토막만 본다(200exTOP → TOP, Top5PlusTR → TR).
  */
 function latinBatchim(word: string): Batchim {
-  const last = word[word.length - 1];
-  if (/[A-Z]/.test(last)) return last === 'L' || last === 'R' ? 'rieul' : last === 'M' || last === 'N' ? 'other' : 'none';
-  if (/ng$/i.test(word) || /[mn]$/.test(word)) return 'other';
-  if (/l$/.test(word)) return 'rieul';
-  if (/(?:ck|[kqpt])$/.test(word)) return 'other';
-  return 'none';
+  const last = word.match(/[A-Z]?[a-z]+$|[A-Z]+$/)?.[0] ?? word;
+  const spoken = SPOKEN.get(last.toLowerCase());
+  if (spoken) return spoken;
+  if (/[a-z]/.test(last) || READS_AS_WORD.test(last)) return spokenBatchim(last);
+  return /[LR]$/.test(last) ? 'rieul' : /[MN]$/.test(last) ? 'other' : 'none';
 }
 
 /** 읽을 때의 마지막 받침. 괄호 속 보충 설명·따옴표·문장부호는 건너뛰고 앞말을 본다. */
