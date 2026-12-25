@@ -281,3 +281,24 @@ it('searches by name as well when the first search only finds another company\'s
   byNameFails = true;
   expect(await titles('5d')).toEqual([other]);
 });
+
+it('fills five places of evidence with English stories when a US company has only a few Korean ones, but not for a Korean company', async () => {
+  vi.useFakeTimers(); const now = Date.parse('2026-12-24T21:30:00Z'); vi.setSystemTime(now);
+  state.companies.mockResolvedValue({ cards: [], warnings: [] }); state.policies.mockResolvedValue({ cards: [], warnings: [] });
+  state.market.mockResolvedValue({ servedAt: new Date(now).toISOString(), runs: [], events: [] });
+  const row = (title: string, id: number) => `<item><title>${title} - 매체</title><link>https://example.com/${id}</link><pubDate>${new Date(now - 3600000 * (id + 2)).toUTCString()}</pubDate><source>매체</source></item>`;
+  const asked: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (!url.includes('news.google')) return Response.json({ chart: { result: [{ meta: { regularMarketTime: Date.parse('2026-12-24T21:00:00Z') / 1000, currency: 'USD', exchangeTimezoneName: 'America/New_York' },
+      timestamp: ['2026-12-23', '2026-12-24'].map(d => Date.parse(d + 'T14:30:00Z') / 1000), indicators: { quote: [{ close: [100, 102] }] } }] } });
+    asked.push(new URL(url).searchParams.get('q')!.replace(/ when:.*$/, ''));
+    const titles = url.includes('ceid=US:en') ? ['Micron raises capex plan', 'Micron signs supply deal', 'Micron names new CFO', 'Micron opens a design center', 'Micron expands in Idaho'] : ['마이크론, 아이다호 새 공장 가동', '삼성전자, 평택 공장 착공'];
+    return new Response(`<rss><channel>${titles.map(row).join('')}</channel></rss>`);
+  }));
+  const titles = async (symbol: string) => (await collectAssistantEvidence(symbol, '5d')).evidence.filter(item => item.url.startsWith('https://example.com/')).map(item => item.title);
+  expect(await titles('MU')).toEqual(['마이크론, 아이다호 새 공장 가동', 'Micron raises capex plan', 'Micron signs supply deal', 'Micron names new CFO', 'Micron opens a design center']);
+  expect(asked).toEqual(['마이크론 주가', '"Micron"']);
+  asked.length = 0;
+  expect(await titles('005930.KS')).toEqual(['삼성전자, 평택 공장 착공']);
+  expect(asked).toEqual(['삼성전자 주가']);
+});

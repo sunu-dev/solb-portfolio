@@ -1,15 +1,16 @@
 import { companyNewsRule, type CompanyNewsRule } from '@/lib/companyNewsRule';
-import { byNewsRank, hasOwnNews, type NewsMarks } from '@/lib/newsRank';
+import { needsSecondSearch, withSecondSearch, type NewsMarks } from '@/lib/newsRank';
 import { getStoredIndustry } from '@/lib/storedIndustry';
 import { loadFeed, type NewsItem } from '@/lib/serverNewsFeed';
 
 /**
  * 뉴스 검색 — /api/news와 소개 화면의 종목 한눈 보기(/api/stock-glance)가 같은 규칙으로 기사를 찾는다.
  * 종목이면 회사 이름 규칙(companyNewsRule, 미국 상장상품은 종목 코드로 찾는 fundNewsRule)으로 제목을 거르고 다른 회사나 개인이 주인공인 기사는 뒤로 보낸다. 이 회사가 주인공인 한국어 기사가 없으면
- * 미국 회사는 영어, 한국 회사는 다른 지역 한국어로 이름만 찾는 검색을 한 번 더 하고, 먼저 찾은 기사는 그 뒤에 둔다. 공급자가 실패했는데 빈 결과로 보이지 않게 예외를 던진다.
+ * 미국 회사는 영어, 한국 회사는 다른 지역 한국어로 이름만 찾는 검색을 한 번 더 하고, 먼저 찾은 기사는 그 뒤에 둔다. 종목 화면(fillPage)은 미국 회사의 우리말 기사가 다섯 건이 안 될 때도 영어로 찾아
+ * 모자란 자리를 채운다. 공급자가 실패했는데 빈 결과로 보이지 않게 예외를 던진다.
  */
 export type NewsAttempt = { locale: string; status: 'ok' | 'empty' | 'unavailable'; count: number };
-export interface NewsSearchRequest { query?: string; symbol?: string; topic?: string; isEn?: boolean; maxHours: number }
+export interface NewsSearchRequest { query?: string; symbol?: string; topic?: string; isEn?: boolean; maxHours: number; /** 기사 다섯 건을 보이는 화면. 한 건만 보이는 카드는 하나라도 있으면 더 찾지 않는다. */ fillPage?: boolean }
 export interface NewsSearchResult { items: (NewsItem & NewsMarks)[]; query?: string; attempts: NewsAttempt[] }
 
 export class NewsProviderUnavailable extends Error {
@@ -53,16 +54,16 @@ export async function searchNews(request: NewsSearchRequest): Promise<NewsSearch
   };
   let recent: NewsSearchResult['items'] = items ? select(items) : [];
   attempts.push({ locale: isEn ? 'en-US' : 'ko-KR', status: items ? recent.length ? 'ok' : 'empty' : 'unavailable', count: recent.length });
-  if (!isEn && !topic && !hasOwnNews(recent)) {
+  if (!isEn && !topic && needsSecondSearch(recent, request.fillPage && rule?.fillsWithEnglish)) {
     try {
       const fallback = rule?.queries[1] || query!;
-      // US companies may have no Korean-language coverage. Search their
+      // US companies may have little or no Korean-language coverage. Search their
       // native-language feed instead of repeating only Korean headlines.
       const english = !!symbol && !/(?:\.KS|\.KQ)$/.test(symbol) && !/^[0-9][A-Z0-9]{5}$/.test(symbol);
       const fallbackLocale = english ? 'hl=en&gl=US&ceid=US:en' : 'hl=ko&gl=US&ceid=US:ko';
       const feed = await loadFeed(`https://news.google.com/rss/search?q=${encodeURIComponent(boundedQuery(fallback))}&${fallbackLocale}`, 3500);
-      const found = select(feed), titles = new Set(found.map(item => item.title));
-      recent = byNewsRank([...found, ...recent.filter(item => !titles.has(item.title))]).slice(0, 15); items = feed;
+      const found = select(feed);
+      recent = withSecondSearch(recent, found).slice(0, 15); items = feed;
       attempts.push({ locale: english ? 'en-US' : 'ko-US', status: found.length ? 'ok' : 'empty', count: found.length });
     } catch { attempts.push({ locale: 'fallback', status: 'unavailable', count: 0 }); }
   }

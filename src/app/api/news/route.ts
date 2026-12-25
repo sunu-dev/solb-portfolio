@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   }
   let attempts: NewsAttempt[] = [];
   try {
-    const result = await searchNews({ query: rawQuery, symbol, topic, isEn, maxHours });
+    const result = await searchNews({ query: rawQuery, symbol, topic, isEn, maxHours, fillPage: true });
     attempts = result.attempts;
     const recent = result.items;
     logServerApi('api_news', { query:query || topic, result_count:recent.length });

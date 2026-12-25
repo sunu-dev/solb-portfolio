@@ -268,6 +268,12 @@ describe('주비가 기사 본문에서 미국 회사를 알아본다', () => {
     expect(newsCompanyMatches(packet('XYZ'), 'Lawmakers block the merger')).toBe(false);
   });
 
+  it('우리말 기사가 모자랄 때 영어 기사로 채우는 곳은 미국 회사뿐이다', () => {
+    expect(['MU', 'AMD', 'BRK.B', 'STRC', 'ANT'].map(symbol => companyNewsRule(symbol).fillsWithEnglish)).toEqual([true, true, true, true, true]);
+    // 국내 회사, 미국에도 상장한 국내 회사, 미국 ETF, 지수.
+    expect(['005930.KS', 'KT', 'WYHG', 'JEPI', '^GSPC'].filter(symbol => companyNewsRule(symbol).fillsWithEnglish)).toEqual([]);
+  });
+
   it('우리말로 쓴 기사도 그 회사 기사로 받는다', () => {
     const body = 'Published 2026-12-25\n' + '코카콜라 주가가 25일 겨울 판매가 늘 것이라는 기대에 상승했다. 회사는 산타를 앞세운 겨울 광고를 시작했고, 지역 병입 사업의 지분을 넘기는 절차도 이어 가고 있다고 밝혔다. '.repeat(4);
     const blocks = [{ type: 'web_fetch_tool_result', content: { type: 'web_fetch_result', url: 'https://www.hankyung.com/article/202612251234', content: { title: '코카콜라 주가, 겨울 판매 기대에 상승', source: { type: 'text', data: body } } } }] as unknown as ContentBlock[];

@@ -26,6 +26,12 @@ it('틀에 맞춘 분석 글은 있었던 일로 세지 않고, 가격만 말하
   expect(glance.news.map(item => [item.title, item.event])).toEqual([['마이크론, 새 HBM 출하 시작', true], ['마이크론 주가 1.2% 상승', false], ['마이크론 주식 움직였습니다: 변동을 뒷받침하는 사실', false]]);
 });
 
+it('카드는 기사 한 건을 보이므로 우리말 기사가 하나라도 있으면 영어로 더 찾지 않는다', async () => {
+  const fetcher = answerWith(['마이크론, 새 HBM 출하 시작']);
+  expect((await loadStockGlance('MU')).news.map(item => item.title)).toEqual(['마이크론, 새 HBM 출하 시작']);
+  expect(fetcher.mock.calls.filter(([url]) => url.includes('news.google'))).toHaveLength(1);
+});
+
 it('등록 이름이 케이티인 회사는 KT로 찾고 KT로 부른다', async () => {
   const fetcher = answerWith(['KT&amp;G, 출소자 사회 복귀 돕는다', 'KT, 요금제 개편']);
   const glance = await loadStockGlance('030200.KS');

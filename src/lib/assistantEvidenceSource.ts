@@ -6,7 +6,7 @@ import { getStoredIndustry } from './storedIndustry';
 import { industryGroup } from './industryRegistry';
 import { companyName, companyNewsRule, isPrivateLife, usCompanyNames } from './companyNewsRule';
 import { fundProfile } from './fundExploration';
-import { byNewsRank, hasOwnNews } from './newsRank';
+import { needsSecondSearch, withSecondSearch } from './newsRank';
 import { loadFeed, type NewsItem } from './serverNewsFeed';
 import { readCompanyExplanations } from './marketCause/companyPublication';
 import { KR_INDUSTRY_BENCHMARKS, ASSISTANT_INDUSTRIES, ASSISTANT_INDUSTRY_BENCHMARKS, comparablePrices, parseAssistantPrice, type AssistantEvidence, type AssistantEvidencePacket, type AssistantIndustry, type AssistantPeriod, type PriceComparison } from './assistantEvidence';
@@ -91,14 +91,14 @@ async function companyNews(symbol: string, days: number) {
   const rule = companyNewsRule(symbol);
   let items: ReturnType<typeof rule.select<NewsItem>> = [];
   let hadFailure = false;
-  // 이 회사가 주인공인 기사가 없으면 이름만으로 한 번 더 찾고, 먼저 찾은 기사는 그 뒤에 둔다(newsSearch.ts와 같은 순서).
-  for (let i = 0; i < 2 && !hasOwnNews(items); i++) {
+  // 이 회사가 주인공인 기사가 없으면 이름만으로 한 번 더 찾고, 미국 회사는 우리말 기사가 다섯 건이 안 될 때도 영어로 찾아 채운다(newsSearch.ts와 같은 순서).
+  for (let i = 0; i < 2 && needsSecondSearch(items, rule.fillsWithEnglish); i++) {
     try {
       const korean = /(?:\.KS|\.KQ)$/.test(symbol) || i === 0;
       const locale = korean ? 'hl=ko&gl=KR&ceid=KR:ko' : 'hl=en&gl=US&ceid=US:en';
       const feed = await loadFeed(`https://news.google.com/rss/search?q=${encodeURIComponent(`${rule.queries[i]} when:${days}d`)}&${locale}`, 3000);
       // 개인 사생활 기사는 답변의 근거로 쓰지 않는다.
-      items = byNewsRank([...rule.select(feed.filter(item => /^https:\/\//.test(item.link) && !isPrivateLife(item.title))), ...items]);
+      items = withSecondSearch(items, rule.select(feed.filter(item => /^https:\/\//.test(item.link) && !isPrivateLife(item.title))));
     } catch { hadFailure = true; }
   }
   return { items, unavailable: hadFailure };
