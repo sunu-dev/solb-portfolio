@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createNewsClient, getNewsTargets, mergeRelatedNews, NEWS_STALE_MS, NEWS_EMPTY_STALE_MS, type NewsResponse } from '@/lib/newsFeed';
+import { askAgainAt, createNewsClient, getNewsTargets, mergeRelatedNews, NEWS_STALE_MS, NEWS_EMPTY_STALE_MS, type NewsResponse } from '@/lib/newsFeed';
 
 const article = { title: '새로운 기업 소식', link: 'https://example.com/article', source: '출처', pubDate: '2026-10-04T00:00:00Z', description: '' };
 const success = (): Response => Response.json({ items: [article] });
@@ -29,15 +29,25 @@ describe('news requests', () => {
       return { ...createNewsClient(request, () => time.now), request, time };
     };
 
-    it('찾아 둔 기사로 채웠으면 받은 때가 아니라 그 기사를 찾은 때를 알리고, 다음에 열 때 다시 찾는다', async () => {
-      const { load, request } = client(partial([kept], start - 90 * minute), success());
-      expect(await load(query)).toEqual({ result: { status: 'ok', items: [kept], gap: { keptAt: start - 90 * minute } }, fetchedAt: start - 90 * minute });
+    it('찾아 둔 기사로 채웠으면 받은 때가 아니라 그 기사를 찾은 때를 알리고, 1분 뒤에 열면 다시 찾는다', async () => {
+      const { load, request, time } = client(partial([kept], start - 90 * minute), success());
+      expect(await load(query)).toEqual({ result: { status: 'ok', items: [kept], gap: { keptAt: start - 90 * minute } }, fetchedAt: start - 90 * minute, askedAt: start });
+      time.now += NEWS_EMPTY_STALE_MS - 1; await load(query);
+      expect(request).toHaveBeenCalledOnce();
+      time.now += 1;
       expect((await load(query)).result).toEqual({ status: 'ok', items: [article] });
-      expect(request).toHaveBeenCalledTimes(2);
+    });
+    it('열어 둔 화면은 거절이 섞인 목록을 1분이 아니라 5분마다 다시 묻고, 다 찾으면 30분으로 돌아간다', async () => {
+      const { load, time } = client(partial([kept], start - 90 * minute), partial([article]), success());
+      expect(askAgainAt(await load(query))).toBe(start + 5 * minute);
+      time.now += 5 * minute;
+      expect(askAgainAt(await load(query, true))).toBe(start + 10 * minute);
+      time.now += 5 * minute;
+      expect(askAgainAt(await load(query, true))).toBe(start + 40 * minute);
     });
     it('채울 기사가 없어 일부만 찾은 목록은 30분이 아니라 1분만 둔다', async () => {
       const { load, request, time } = client(partial([article]), success());
-      expect(await load(query)).toEqual({ result: { status: 'ok', items: [article], gap: {} }, fetchedAt: start });
+      expect(await load(query)).toEqual({ result: { status: 'ok', items: [article], gap: {} }, fetchedAt: start, askedAt: start });
       time.now += NEWS_EMPTY_STALE_MS - 1; await load(query);
       expect(request).toHaveBeenCalledOnce();
       time.now += 2;
@@ -47,7 +57,7 @@ describe('news requests', () => {
       const { load, time } = client(success(), partial([kept], start - 90 * minute), partial([kept]), partial([kept], start + 60 * minute));
       await load(query);
       for (time.now += 40 * minute; time.now < start + 90 * minute; time.now += 40 * minute) {
-        expect(await load(query, true)).toEqual({ result: { status: 'ok', items: [article], gap: { keptAt: start } }, fetchedAt: start });
+        expect(await load(query, true)).toEqual({ result: { status: 'ok', items: [article], gap: { keptAt: start } }, fetchedAt: start, askedAt: time.now });
       }
       expect((await load(query, true)).result).toEqual({ status: 'ok', items: [kept], gap: { keptAt: start + 60 * minute } });
     });
@@ -136,7 +146,7 @@ describe('personal news coverage', () => {
 
   it('merges one article found for two selected companies without inventing a held-stock claim', () => {
     const targets = getNewsTargets([{ symbol: 'AAPL' }, { symbol: 'MSFT' }]);
-    const response: NewsResponse = { result: { status: 'ok', items: [article] }, fetchedAt: 100 };
+    const response: NewsResponse = { result: { status: 'ok', items: [article] }, fetchedAt: 100, askedAt: 100 };
     const result = mergeRelatedNews(targets.map(target => ({ target, response })));
     expect(result).toHaveLength(1);
     expect(result[0].relatedNames).toEqual(['애플', '마이크로소프트']);
@@ -145,7 +155,7 @@ describe('personal news coverage', () => {
 
   it('puts stories about the chosen companies first, then other companies, then templated analysis, newest first in each', () => {
     const at = (title: string, hour: number, marks = {}) => ({ ...article, title, link: `https://example.com/${title}`, pubDate: new Date(Date.UTC(2026, 9, 4, hour)).toISOString(), ...marks });
-    const ok = (items: NewsResponse['result']['items']): NewsResponse => ({ result: { status: 'ok', items }, fetchedAt: 100 });
+    const ok = (items: NewsResponse['result']['items']): NewsResponse => ({ result: { status: 'ok', items }, fetchedAt: 100, askedAt: 100 });
     const [micron, nvidia] = getNewsTargets([{ symbol: 'MU' }, { symbol: 'NVDA' }]);
     const result = mergeRelatedNews([
       { target: micron, response: ok([at('마이크론 공장', 1), at('다른 회사', 8, { aboutOther: true }), at('마이크론 차트', 9, { templated: true })]) },
@@ -155,7 +165,7 @@ describe('personal news coverage', () => {
   });
 
   it('keeps a story first when it is about one of the chosen companies, whichever company found it first', () => {
-    const ok = (items: NewsResponse['result']['items']): NewsResponse => ({ result: { status: 'ok', items }, fetchedAt: 100 });
+    const ok = (items: NewsResponse['result']['items']): NewsResponse => ({ result: { status: 'ok', items }, fetchedAt: 100, askedAt: 100 });
     const [samsung, bh] = getNewsTargets([{ symbol: '005930.KS' }, { symbol: '090460.KS' }]);
     const story = { ...article, title: '비에이치 급등…삼성전자 고객사 확대 기대' }, later = { ...article, title: '남의 기사', link: 'https://example.com/later', pubDate: '2026-10-05T00:00:00Z', aboutOther: true as const };
     const lists = [{ target: samsung, response: ok([later, { ...story, aboutOther: true }]) }, { target: bh, response: ok([story]) }];

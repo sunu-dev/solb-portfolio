@@ -8,14 +8,17 @@ export type NewsFetchResult = { items: NewsItem[]; gap?: NewsGap } & (
   | { status: 'error'; reason: 'network' | 'server' | 'timeout' });
 
 export type NewsQuery = { q?: string; topic?: string; locale?: string; maxHours?: number; symbol?: string };
-/** fetchedAt: 이 목록을 찾은 때. 찾아 둔 기사로 채웠으면 받은 때가 아니라 그 기사를 찾은 때다. */
-export type NewsResponse = { result: NewsFetchResult; fetchedAt: number };
+/** fetchedAt: 이 목록을 찾은 때. 찾아 둔 기사로 채웠으면 그 기사를 찾은 때다. askedAt: 마지막으로 물은 때. 언제 다시 물을지는 이것으로 정한다. */
+export type NewsResponse = { result: NewsFetchResult; fetchedAt: number; askedAt: number };
 /** 언제까지의 소식을 확인한 목록인가. 기사가 없거나, 거절된 검색을 채우지 못한 목록은 0이다. */
 const checkedUntil = ({ result, fetchedAt }: NewsResponse) => result.items.length && (!result.gap || result.gap.keptAt) ? fetchedAt : 0;
 export type NewsTarget = { symbol: string; name: string; query: string };
 export type RelatedNewsItem = NewsItem & { relatedNames: string[] };
 export const NEWS_STALE_MS = 30 * 60 * 1000;
 export const NEWS_EMPTY_STALE_MS = 60 * 1000;
+export const NEWS_GAP_RETRY_MS = 5 * 60 * 1000;
+/** 열어 둔 화면이 스스로 다시 물을 때. 거절된 검색이 섞인 목록은 5분 뒤, 나머지는 30분 뒤다. 더 자주 물으면 구글이 더 막는다. */
+export const askAgainAt = ({ result, askedAt }: NewsResponse) => askedAt + (result.gap ? NEWS_GAP_RETRY_MS : NEWS_STALE_MS);
 export const NEWS_BATCH_SIZE = 3;
 export const COMPANY_NEWS_HOURS = 7 * 24;
 
@@ -58,7 +61,7 @@ export function createNewsClient(request: typeof fetch = fetch, now: () => numbe
     if (ongoing) return ongoing;
     const cached = cache.get(key);
     const lifetime = cached?.result.status === 'empty' || cached?.result.gap ? NEWS_EMPTY_STALE_MS : NEWS_STALE_MS;
-    if (!force && cached && now() - cached.fetchedAt < lifetime) return Promise.resolve(cached);
+    if (!force && cached && now() - cached.askedAt < lifetime) return Promise.resolve(cached);
     const task = (async (): Promise<NewsResponse> => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 9500);
@@ -84,10 +87,11 @@ export function createNewsClient(request: typeof fetch = fetch, now: () => numbe
       } finally {
         clearTimeout(timer);
       }
-      let response: NewsResponse = { result, fetchedAt: result.gap?.keptAt ?? now() };
+      const askedAt = now();
+      let response: NewsResponse = { result, fetchedAt: result.gap?.keptAt ?? askedAt, askedAt };
       // 새 기사를 다 확인하지 못했는데 이 브라우저에 더 나중에 찾은 목록이 있으면 그것을 그대로 보인다.
       if (result.gap && cached && checkedUntil(cached) > checkedUntil(response)) {
-        response = { result: { ...cached.result, gap: { keptAt: cached.fetchedAt } }, fetchedAt: cached.fetchedAt };
+        response = { result: { ...cached.result, gap: { keptAt: cached.fetchedAt } }, fetchedAt: cached.fetchedAt, askedAt };
       }
       if (result.status !== 'error') {
         cache.delete(key);

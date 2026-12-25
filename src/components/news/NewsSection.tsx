@@ -8,7 +8,7 @@ import { formatRelativeKo } from '@/utils/koreanDate';
 import { useNow } from '@/hooks/useNow';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { NEWS_QUERIES } from '@/config/constants';
-import { companyNewsQuery, decodeNewsTitle, getNewsTargets, mergeRelatedNews, newsClient, NEWS_BATCH_SIZE, NEWS_STALE_MS,
+import { askAgainAt, companyNewsQuery, decodeNewsTitle, getNewsTargets, mergeRelatedNews, newsClient, NEWS_BATCH_SIZE,
   type NewsQuery, type NewsResponse, type NewsTarget, type RelatedNewsItem } from '@/lib/newsFeed';
 import { groupSameStory } from '@/lib/newsGrouping';
 import styles from './NewsSection.module.css';
@@ -20,9 +20,9 @@ const NEWS_TABS = [
   { id: 'kr', label: '한국 시장' }, { id: 'my', label: '관심 종목' }, { id: 'hot', label: '주요 경제' },
 ];
 type FeedState = { key: string; items: RelatedNewsItem[]; pending: boolean; failures: number;
-  completed: number; total: number; fetchedAt: number; error: 'network' | 'server' | 'timeout' | null };
+  completed: number; total: number; fetchedAt: number; askAgainAt: number; error: 'network' | 'server' | 'timeout' | null };
 const INITIAL_FEED: FeedState = { key: '', items: [], pending: true, failures: 0,
-  completed: 0, total: 0, fetchedAt: 0, error: null };
+  completed: 0, total: 0, fetchedAt: 0, askAgainAt: 0, error: null };
 
 export default function NewsSection() {
   const { currentNewsMarket, setCurrentNewsMarket, investing, watching, autoRefresh } = usePortfolioStore(useShallow(state => ({
@@ -70,7 +70,8 @@ export default function NewsSection() {
       const times = entries.map(([, response]) => response.fetchedAt);
       setFeed({ key: requestKey, items, pending: completed.size < queries.length,
         failures: errors.size, completed: completed.size, total: queries.length,
-        fetchedAt: times.length ? Math.min(...times) : 0, error: errors.values().next().value || null });
+        fetchedAt: times.length ? Math.min(...times) : 0, askAgainAt: entries.length ? Math.min(...entries.map(([, response]) => askAgainAt(response))) : 0,
+        error: errors.values().next().value || null });
     };
     queries.forEach(({ query }, index) => {
       const cached = newsClient.peek(query);
@@ -96,7 +97,7 @@ export default function NewsSection() {
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === 'visible' && feed.key === requestKey && !feed.pending
-        && Date.now() - feed.fetchedAt >= NEWS_STALE_MS) {
+        && Date.now() >= feed.askAgainAt) {
         setRefresh(previous => ({ key: requestKey, count: previous.key === requestKey ? previous.count + 1 : 1 }));
       }
     };
@@ -106,7 +107,7 @@ export default function NewsSection() {
       document.removeEventListener('visibilitychange', onVisibility);
       if (timer) clearInterval(timer);
     };
-  }, [feed.key, feed.fetchedAt, feed.pending, requestKey, autoRefresh]);
+  }, [feed.key, feed.askAgainAt, feed.pending, requestKey, autoRefresh]);
 
   const retry = () => setRefresh(previous => ({ key: requestKey, count: previous.key === requestKey ? previous.count + 1 : 1 }));
   const openSearch = () => document.querySelector<HTMLButtonElement>('[data-slot="search-trigger"]')?.click();
