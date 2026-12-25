@@ -302,3 +302,18 @@ it('fills five places of evidence with English stories when a US company has onl
   expect(await titles('005930.KS')).toEqual(['삼성전자, 평택 공장 착공']);
   expect(asked).toEqual(['삼성전자 주가']);
 });
+
+it('cites the newest story and what several outlets covered before smaller stories, inside the compared period only', async () => {
+  vi.useFakeTimers(); const now = Date.parse('2026-12-24T07:30:00Z'); vi.setSystemTime(now);
+  state.companies.mockResolvedValue({ cards: [], warnings: [] }); state.policies.mockResolvedValue({ cards: [], warnings: [] });
+  state.market.mockResolvedValue({ servedAt: new Date(now).toISOString(), runs: [], events: [] });
+  const rows: [string, number][] = [['삼성전자, 사내 봉사단 발족', 1], ['삼성전자, 장비 안전 점검', 2], ['삼성전자, 신입 사원 공개 채용', 3], ['삼성전자, 대학에 장비 기증', 4], ['삼성전자, 청년 창업 지원', 5],
+    ['삼성전자 대표 전격 교체, 후임에 재무 책임자', 30], ['대표 교체한 삼성전자, 후임은 재무 책임자', 31], ['삼성전자 미국 공장 화재로 가동 중단', 150], ['미국 공장 화재로 멈춘 삼성전자, 가동 중단', 151], ['삼성전자 미국 공장 가동 중단, 화재 원인 조사', 152]];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('news.google')
+    ? new Response(`<rss><channel>${rows.map(([title, hours]) => `<item><title>${title} - 매체 ${hours}</title><link>https://example.com/${hours}</link><pubDate>${new Date(now - hours * 3600000).toUTCString()}</pubDate><source>매체 ${hours}</source></item>`).join('')}</channel></rss>`)
+    : Response.json({ chart: { result: [{ meta: { regularMarketTime: Date.parse('2026-12-24T06:30:00Z') / 1000, currency: 'KRW', exchangeTimezoneName: 'Asia/Seoul' },
+      timestamp: ['2026-12-23', '2026-12-24'].map(d => Date.parse(d + 'T00:30:00Z') / 1000), indicators: { quote: [{ close: [100, 102] }] } }] } })));
+  const packet = await collectAssistantEvidence('005930.KS', '1d');
+  expect(packet.evidence.filter(item => item.url.startsWith('https://example.com/')).map(item => [item.id, item.title])).toEqual([
+    ['N1', rows[0][0]], ['N2', rows[5][0]], ['N3', rows[1][0]], ['N4', rows[2][0]], ['N5', rows[3][0]]]);
+});

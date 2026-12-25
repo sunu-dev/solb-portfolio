@@ -44,7 +44,7 @@ import { supabase } from '@/lib/supabase';
 import { MENTORS } from '@/config/mentors';
 import Disclaimer from '@/components/common/Disclaimer';
 import { STOCK_QUESTIONS, stockQuestion, discoveryTags, lessonForQuestion, type StockQuestion } from '@/config/stockQuestions';
-import { evidenceRevision, publicQuestionNews, recentDiscoveryNews } from '@/lib/stockDiscovery';
+import { evidenceRevision, pageNews, publicQuestionNews, recentDiscoveryNews } from '@/lib/stockDiscovery';
 import { selectReadingAnchor, restoredAnchorTop, type ReadingAnchor } from '@/lib/readingPosition';
 import { newsKey } from '@/lib/stockDiscovery';
 import StockReturnBrief from './StockReturnBrief';
@@ -358,7 +358,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     if (!symbol) return;
     let active = true;
     fetchCompanyNews(symbol, undefined, newsRequest > 0).then(result => {
-      if (active) { setTickerNews(result.items.slice(0, 5)); setNewsState({symbol,status:result.status}); }
+      if (active) { setTickerNews(pageNews(result.items, owner, symbol)); setNewsState({symbol,status:result.status}); }
     });
     return () => { active = false; };
   }, [symbol, owner, newsRequest]);
@@ -616,7 +616,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
         return;
       }
       const requestPrice = requestedPrice.price;
-      const requestNews = requestedNews?.status==='ok' ? requestedNews.items.slice(0,5) : tickerNews;
+      const requestNews = requestedNews?.status==='ok' ? pageNews(requestedNews.items, owner, symbol) : tickerNews;
       if(requestedNews){setTickerNews(requestNews);setNewsState({symbol,status:requestedNews.status});}
       const requestRevision = evidenceRevision(requestNews, requestedPrice.at?.getTime(), requestPrice);
       const responseCacheKey=`${owner}-${symbol}-${id}-${requestRevision}`;
@@ -701,7 +701,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
       const freshNewsResult = await fetchCompanyNews(symbol, displayName, true);
       if (!isCurrent()) return;
       const freshNewsItems = freshNewsResult.items;
-      if (freshNewsItems.length) setTickerNews(freshNewsItems.slice(0, 6));
+      if (freshNewsItems.length) setTickerNews(pageNews(freshNewsItems, owner, symbol));
       // 24시간 이내 뉴스 필터링 + 날짜 레이블
       const recentOnly = (freshNewsItems.length ? freshNewsItems : tickerNews).filter(n => !!n.pubDate && hoursSince(n.pubDate) < 24);
       const newsText = recentOnly.length > 0

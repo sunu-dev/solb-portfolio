@@ -32,6 +32,14 @@ it('카드는 기사 한 건을 보이므로 우리말 기사가 하나라도 �
   expect(fetcher.mock.calls.filter(([url]) => url.includes('news.google'))).toHaveLength(1);
 });
 
+it('카드의 첫 기사는 여러 곳이 다룬 일이 아니라 있었던 일을 전하는 가장 새 기사다', async () => {
+  const rows: [string, number][] = [['삼성전자 주가 1.06% 상승', 1], ['삼성전자, 사내 봉사단 발족', 2], ['삼성전자, 겨울 안전 점검', 3], ['삼성전자 대표 전격 교체, 후임에 재무 책임자', 50], ['대표 교체한 삼성전자, 후임은 재무 책임자', 51]];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('news.google')
+    ? new Response(`<rss><channel>${rows.map(([title, hours]) => `<item><title>${title} - 매체 ${hours}</title><link>https://example.com/${hours}</link><pubDate>${new Date(Date.now() - hours * 3600000).toUTCString()}</pubDate><source>매체 ${hours}</source></item>`).join('')}</channel></rss>`)
+    : new Response('', { status: 503 })));
+  expect((await loadStockGlance('005930.KS')).news.map(item => item.title).slice(0, 2)).toEqual([rows[1][0], rows[2][0]]);
+});
+
 it('등록 이름이 케이티인 회사는 KT로 찾고 KT로 부른다', async () => {
   const fetcher = answerWith(['KT&amp;G, 출소자 사회 복귀 돕는다', 'KT, 요금제 개편']);
   const glance = await loadStockGlance('030200.KS');

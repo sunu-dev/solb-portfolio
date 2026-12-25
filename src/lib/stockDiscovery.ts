@@ -1,5 +1,5 @@
 import type { NewsItem } from "@/config/constants";
-import { newsRank } from "@/lib/newsRank";
+import { newsRank, PAGE_NEWS } from "@/lib/newsRank";
 
 export const DISCOVERY_PREFIX = "joobi_discovery_v1:";
 export interface DiscoverySnapshot {
@@ -87,6 +87,21 @@ export function newsKey(item: NewsItem): string {
     hash = Math.imul(hash, 16777619);
   }
   return (hash >>> 0).toString(36);
+}
+/** 종목 화면에 둘 다섯 건. 서버가 고른 차례(newsStories)를 따르되, 이 브라우저에서 지난번 확인한 뒤에 나온 이 회사 기사를 먼저 고른다. */
+export function pageNews(
+  items: readonly NewsItem[],
+  owner: string,
+  symbol: string,
+): NewsItem[] {
+  let viewedAt = Infinity;
+  try {
+    viewedAt = parseDiscovery(localStorage.getItem(DISCOVERY_PREFIX + owner)).stocks[symbol]?.viewedAt ?? Infinity;
+  } catch {
+    /* Blocked storage reads as a first visit. */
+  }
+  const isNew = (item: NewsItem) => newsRank(item) === 0 && Date.parse(item.pubDate) > viewedAt;
+  return [...items].sort((a, b) => Number(isNew(b)) - Number(isNew(a))).slice(0, PAGE_NEWS);
 }
 export function recentDiscoveryNews(
   items: readonly NewsItem[],

@@ -47,7 +47,7 @@ export function fundNewsRule(symbol: string): CompanyNewsRule {
   const query = `"${symbol}" ETF`;
   return {
     // 한국어로 먼저, 없으면 영어로 같은 말을 찾는다.
-    queries: [chips ? '미국 "반도체 ETF"' : query, query], matches,
+    queries: [chips ? '미국 "반도체 ETF"' : query, query], names: [symbol], matches,
     aboutOther: () => false,
     /** 같은 기사를 여러 곳에서 옮긴 제목은 하나만 남긴다. */
     select(items) {

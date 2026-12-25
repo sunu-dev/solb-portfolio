@@ -30,18 +30,18 @@ const PRICE_VERBS = '하며|하면서|한|했다|했으며|해|하는|된|중|�
 const PRICE_ONLY_WORD = new RegExp(`^(?:${PRICE_WORDS}){0,6}(?:${PRICE_VERBS})?${PARTICLE}$`);
 const COMPANY_TAIL = /^(?:테크놀로지|플랫폼스|홀세일|월트|홀딩스|오토모티브|그룹|체이스|컴퍼니)$/;
 
-/** 회사 이름과 가격 표현을 빼면 아무 말도 남지 않는 제목인가. */
-export function saysOnlyPrice(title: string): boolean {
+/** 회사 이름과 가격 표현을 빼면 아무 말도 남지 않는 제목인가. company: 어느 회사 기사인지 알 때 그 이름들('일라이 릴리'처럼 두 낱말인 미국 회사 이름은 NAMES에 없다). */
+export function saysOnlyPrice(title: string, company?: RegExp): boolean {
   const untagged = title.replace(TAGS, ' ').trim();
-  const named = untagged.replace(NAMES, ' ');
-  // 목록에 없는 회사는 맨 앞 말을 회사 이름으로 본다.
-  const rest = named === untagged ? untagged.replace(/^(?:[A-Za-z][A-Za-z&.'-]*\s?)+|^\S+/, ' ') : named;
+  const named = (company ? untagged.replace(company, ' ') : untagged).replace(NAMES, ' ');
+  // 어느 회사인지 모르고 목록에도 없으면 맨 앞 말을 회사 이름으로 본다. 낱말로만 된 영어 제목은 이렇게 하면 통째로 이름이 된다.
+  const rest = company || named !== untagged ? named : untagged.replace(/^(?:[A-Za-z][A-Za-z&.'-]*\s?)+|^\S+/, ' ');
   return rest.replace(NUMBERS, ' ').split(/[^가-힣A-Za-z]+/).every(word => PRICE_ONLY_WORD.test(word) || COMPANY_TAIL.test(word));
 }
 
-export function headlineTier(title: string): 0 | 1 | 2 {
+export function headlineTier(title: string, company?: RegExp): 0 | 1 | 2 {
   if (OUTLOOK.test(title)) return 2;
-  return ASKS_OR_FLOW.test(title) || saysOnlyPrice(title) ? 1 : 0;
+  return ASKS_OR_FLOW.test(title) || saysOnlyPrice(title, company) ? 1 : 0;
 }
 
 /** 이 회사 기사, 다른 회사가 주인공인 기사, 틀에 맞춘 분석 글·시세 쪽 차례(newsRank). 그 안에서는 한글 제목 먼저, 그 안에서 있었던 일 먼저. 같은 묶음 안에서는 받은 순서를 지킨다. */

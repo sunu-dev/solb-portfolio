@@ -7,6 +7,7 @@ import { industryGroup } from './industryRegistry';
 import { companyName, companyNewsRule, isPrivateLife, usCompanyNames } from './companyNewsRule';
 import { fundProfile } from './fundExploration';
 import { needsSecondSearch, withSecondSearch } from './newsRank';
+import { leadStories } from './newsStories';
 import { loadFeed, type NewsItem } from './serverNewsFeed';
 import { readCompanyExplanations } from './marketCause/companyPublication';
 import { KR_INDUSTRY_BENCHMARKS, ASSISTANT_INDUSTRIES, ASSISTANT_INDUSTRY_BENCHMARKS, comparablePrices, parseAssistantPrice, type AssistantEvidence, type AssistantEvidencePacket, type AssistantIndustry, type AssistantPeriod, type PriceComparison } from './assistantEvidence';
@@ -101,7 +102,7 @@ async function companyNews(symbol: string, days: number) {
       items = withSecondSearch(items, rule.select(feed.filter(item => /^https:\/\//.test(item.link) && !isPrivateLife(item.title))));
     } catch { hadFailure = true; }
   }
-  return { items, unavailable: hadFailure };
+  return { items, names: rule.names, unavailable: hadFailure };
 }
 async function collect(symbol: string, period: AssistantPeriod, fund: boolean, now: number, session?: AssistantSessionSelection, industryFocus: AssistantIndustry[] = [], comparison?: WindowComparison, otherSession?: AssistantSessionSelection): Promise<AssistantEvidencePacket> {
   const stored = getStoredIndustry(symbol), canonical = stored.symbol;
@@ -123,7 +124,7 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   const [chartData, comparisonCharts, news, publications, marketFeed, policies, earnings] = await Promise.all([
     chart(primarySymbol), Promise.all(targets.map(([ticker]) => chart(ticker))),
-    canonical.startsWith('^') ? Promise.resolve({ items: [], unavailable: false }) : companyNews(newsSymbol, session?.fromDay
+    canonical.startsWith('^') ? Promise.resolve({ items: [], names: [], unavailable: false }) : companyNews(newsSymbol, session?.fromDay
       ? Math.min(70, Math.ceil((now - Date.parse(`${session.fromDay}T00:00:00+09:00`)) / 86400_000) + 3) : period === '1d' ? 7 : period === '5d' ? 14 : 35),
     // Reuse only the already-published projection; never launch collection or another model.
     bounded(readCompanyExplanations(), { cards: [], warnings: [] }),
@@ -188,7 +189,7 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
   const dayOf = (at: string) => new Intl.DateTimeFormat('en-CA', { timeZone: kr ? 'Asia/Seoul' : 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
   const throughDay = price?.day ?? session?.throughDay;
   const timely = (at: string) => Date.parse(at) >= earliest && Date.parse(at) <= now && (!throughDay || dayOf(at) <= throughDay);
-  const relevant = [...new Map(news.items.filter(item => timely(item.pubDate)).map(item => [item.title, item])).values()].slice(0, 5);
+  const relevant = leadStories(news.items.filter(item => timely(item.pubDate)), news.names).slice(0, 5);
   for (const [index, item] of relevant.entries()) packet.evidence.push({ id: `N${index + 1}`, kind: 'headline', scope: 'company', ...(!session ? { timing: Date.parse(item.pubDate) > cutoff ? 'after-price' as const : 'before-price' as const } : {}), title: item.title.slice(0, 400),
     text: `검색에서 받은 기사 제목만 확인함. 본문·보도 사실·${moveCause(priceMoveNoun(price?.changePercent))}은 확인하지 못함.`, url: item.link,
     publisher: item.source.slice(0, 100), publishedAt: new Date(item.pubDate).toISOString(), checkedAt: packet.checkedAt });

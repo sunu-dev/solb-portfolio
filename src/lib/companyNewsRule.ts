@@ -181,6 +181,8 @@ export interface CompanyNewsRule {
   queries: string[];
   /** 미국 회사: 우리말 기사가 다섯 건이 안 되면 영어 기사로 채운다. 국내 회사와 미국 ETF는 기사가 하나라도 있으면 더 찾지 않는다. */
   fillsWithEnglish?: boolean;
+  /** 제목에서 이 회사를 가리키는 말. 어느 기사에나 있으므로, 같은 일을 다룬 기사끼리 묶을 때(newsStories) 뺀다. */
+  names: readonly string[];
   matches(title: string): boolean;
   aboutOther(title: string): boolean;
   /** 이 회사 기사만 남기고(개인이 올린 글은 뺀다), 다른 회사나 개인이 주인공인 기사와 틀에 맞춘 분석 글·시세 쪽은 표시해서 뒤로 보낸다. 숨기지는 않는다. */
@@ -278,7 +280,7 @@ export function companyNewsRule(symbol: string, requestedQuery?: string): Compan
   };
   const matches = (title: string) => !PHOTO_CREDIT.test(title) && (identity.hasTicker(title) || read(title.slice(0, TITLE_LIMIT)).own.length > 0);
   return {
-    queries: us?.queries ?? identity.queries, fillsWithEnglish: !!us, matches, aboutOther,
+    queries: us?.queries ?? identity.queries, fillsWithEnglish: !!us, names: [...identity.names, ...(us?.careful ?? [])], matches, aboutOther,
     select(items) {
       const own = items.filter(item => !isPersonalPost(item.source) && matches(item.title));
       return byNewsRank(own.map(item => isTemplated(item) ? { ...item, templated: true as const } : aboutOther(item.title) ? { ...item, aboutOther: true as const } : item));

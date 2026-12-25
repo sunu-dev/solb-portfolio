@@ -108,6 +108,7 @@ export function companyNewsIdentity(symbol: string, storedName?: string | readon
     .map(match => ({ start: match.index, end: match.index + match[0].length }))
     .filter(({ start, end }) => readsAsCompany(name, title, start, end)));
   return {
+    names: aliases,
     /** 띄어쓰기와 대소문자를 지운 이름. */
     keys: aliases.map(name => name.replace(/\s+/g, '').toLowerCase()),
     queries: [`${primary} 주가`, aliases.length > 1 ? `"${aliases[1]}"` : `"${primary}"`],

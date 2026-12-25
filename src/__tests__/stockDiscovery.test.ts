@@ -5,6 +5,7 @@ import {
   emptyDiscovery,
   evidenceRevision,
   newsKey,
+  pageNews,
   parseDiscovery,
   publicQuestionNews,
   recentDiscoveryNews,
@@ -57,6 +58,27 @@ describe("return visit evidence", () => {
     const other: NewsItem = { ...article("삼성전자 급등…마이크론 고객 이동", now - 7200000), aboutOther: true };
     const news = recentDiscoveryNews([chart, other, article("마이크론, 공장 착공", now - 86400000)], now);
     expect(news.map((item) => item.title)).toEqual(["마이크론, 공장 착공", other.title, chart.title]);
+  });
+  it("keeps the server's choice of five on a first visit, and puts stories published since the last check first on the next", () => {
+    const hour = 3600000;
+    const items = [article("가장 새 기사", now - hour), article("닷새 전 큰일", now - 100 * hour), article("새 계약", now - 3 * hour), article("나흘 전 화재", now - 90 * hour), article("이틀 전 증자", now - 50 * hour),
+      article("새 인사", now - 2 * hour), article("새 다른 회사 기사", now - 4 * hour), article("어제 행사", now - 30 * hour)];
+    items[6] = { ...items[6], aboutOther: true };
+    const titles = (rows: NewsItem[]) => rows.map((n) => n.title);
+    const saved = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => saved.get(key) ?? null });
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    expect(titles(pageNews(items, "me", "005930.KS"))).toEqual(titles(items.slice(0, 5)));
+    saved.set(DISCOVERY_PREFIX + "me", JSON.stringify({ ...emptyDiscovery(), stocks: { "005930.KS": { viewedAt: now - 10 * hour, news: [] } } }));
+    expect(titles(pageNews(items, "me", "005930.KS"))).toEqual(["가장 새 기사", "새 계약", "새 인사", "닷새 전 큰일", "나흘 전 화재"]);
+    expect(titles(pageNews(items, "me", "MU"))).toEqual(titles(items.slice(0, 5)));
+    expect(titles(pageNews(items, "someone", "005930.KS"))).toEqual(titles(items.slice(0, 5)));
+    // With no earlier check to compare against, the received order stays as it is.
+    const received = [items[0], items[6], items[1]];
+    expect(titles(pageNews(received, "me", "MU"))).toEqual(titles(received));
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); } });
+    expect(titles(pageNews(items, "me", "005930.KS"))).toEqual(titles(items.slice(0, 5)));
+    expect(titles(pageNews(received, "me", "005930.KS"))).toEqual(titles(received));
   });
   it("only labels articles published after the acknowledged visit as new", () => {
     const previous = {

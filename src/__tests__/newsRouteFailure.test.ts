@@ -79,14 +79,23 @@ describe('company feed window and identity', () => {
   expect(request).toHaveBeenCalledOnce();
   expect(body.items.map((row:{title:string})=>row.title)).toEqual(['삼성전자, 평택 공장 착공','삼성전자 주가, 저항선 부근 횡보']);
  });
- it('keeps every Korean story about a US company and fills the rest of the five places with the newest English ones',async()=>{
+ it('leads a company page with the newest story and what several outlets covered, and leaves topics and free searches in date order',async()=>{
+  const ago=(hours:number)=>new Date(Date.now()-hours*3600000).toUTCString();
+  const rows=[['삼성전자, 사내 봉사단 발족',1],['삼성전자, 장비 안전 점검',2],['삼성전자, 신입 사원 공개 채용',3],['삼성전자, 대학에 장비 기증',4],['삼성전자, 청년 창업 지원',5],['삼성전자 대표 전격 교체, 후임에 재무 책임자',100],['대표 교체한 삼성전자, 후임은 재무 책임자',101]] as const;
+  request.mockImplementation(async()=>feed(rows.map(([title,hours])=>item(title,ago(hours),`매체 ${hours}`)).join('')));
+  const titles=async(params:string)=>(await (await load(params)).json()).items.map((row:{title:string})=>row.title),byDate=rows.map(([title])=>title);
+  expect(await titles('symbol=005930.KS&maxHours=168')).toEqual([byDate[0],byDate[5],byDate[1],byDate[2],byDate[3],byDate[4],byDate[6]]);
+  expect(await titles('q=삼성전자&maxHours=168')).toEqual(byDate.slice(0,5));
+  expect(await titles('topic=BUSINESS&maxHours=168')).toEqual(byDate);
+ });
+ it('keeps every Korean story about a US company and fills the rest of the five places with English ones chosen the same way',async()=>{
   const ago=(hours:number)=>new Date(Date.now()-hours*3600000).toUTCString();
   request.mockResolvedValueOnce(feed(item('마이크론 주가, 저항선 부근 횡보',ago(1),'Traders Union')+item('마이크론, 아이다호 새 공장 가동',ago(140))+item('마이크론, 배당 유지',ago(150))))
    .mockResolvedValueOnce(feed(item('Micron opens a design center',ago(90))+item('Micron raises capex plan',ago(2))+item('Is Micron Stock a Buy Right Now?',ago(1),'The Motley Fool')
-    +item('Micron raises capex plan',ago(3),'Another outlet')+item('Micron signs supply deal',ago(30))+item('Micron names new CFO',ago(50))));
+    +item('Micron raises capex plan',ago(3),'Another outlet')+item('Micron signs supply deal',ago(30))+item('Micron names finance chief from Intel',ago(50))+item('Intel finance chief joins Micron',ago(51),'Another outlet')));
   const body=await (await load('symbol=MU&maxHours=168')).json();
   expect(request.mock.calls[1][0]).toContain('ceid=US:en');
-  expect(body.items.map((row:{title:string})=>row.title)).toEqual(['마이크론, 아이다호 새 공장 가동','마이크론, 배당 유지','Micron raises capex plan','Micron signs supply deal','Micron names new CFO','마이크론 주가, 저항선 부근 횡보']);
+  expect(body.items.map((row:{title:string})=>row.title)).toEqual(['마이크론, 아이다호 새 공장 가동','마이크론, 배당 유지','Micron raises capex plan','Micron names finance chief from Intel','Micron signs supply deal','마이크론 주가, 저항선 부근 횡보']);
  });
  it('leaves a place empty rather than filling it with templated English analysis',async()=>{
   const now=new Date().toUTCString();

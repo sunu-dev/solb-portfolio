@@ -76,6 +76,18 @@ describe('첫 기사 고르기', () => {
     expect(saysOnlyPrice('가나다전자, 신공장 착공에 1.2% 상승')).toBe(false);
   });
 
+  it('회사 이름을 알려 주면 두 낱말인 이름과 영어 제목도 가린다', () => {
+    const lilly = /일라이\s*릴리|Eli\s*Lilly/gi, beyond = /비욘드\s*미트|Beyond\s*Meat/gi;
+    expect(headlineTier('일라이 릴리 1.55% 상승 마감 1349달러선 기록')).toBe(0);
+    expect(headlineTier('일라이 릴리 1.55% 상승 마감 1349달러선 기록', lilly)).toBe(1);
+    expect(headlineTier('일라이 릴리, 비만약 승인에 1.55% 상승', lilly)).toBe(0);
+    // 이름을 모르면 낱말로만 된 영어 제목을 통째로 회사 이름으로 본다.
+    expect(headlineTier('Beyond Meat Founder Removed as CEO')).toBe(1);
+    expect(headlineTier('Beyond Meat Founder Removed as CEO', beyond)).toBe(0);
+    expect(headlineTier('Trump warning sinks odds for chip export law (SMH)', /SMH/gi)).toBe(0);
+    expect(headlineTier('Is Beyond Meat Stock a Buy?', beyond)).toBe(2);
+  });
+
   it('사 보라고 권하는 제목은 가격만 말하는 제목보다도 뒤에 둔다', () => {
     expect(headlineTier('배당주 시대 지나고 성장주 온다…한미반도체·HD현대일렉트릭 노려볼까')).toBe(2);
     expect(titles(['AI 전력망 투자에 구리 수요 급증…고려아연·LS에코에너지 눈여겨 볼까', '고려아연 100만원선 하회, 장중 6.54% 하락세']))
