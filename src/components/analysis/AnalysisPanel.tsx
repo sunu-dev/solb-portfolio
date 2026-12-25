@@ -11,7 +11,7 @@ import ShortPriceHistory from './ShortPriceHistory';
 import StockDetailIntroduction from './StockDetailIntroduction';
 import { StockReadingProvider } from './StockReading';
 import { useCandleData } from '@/hooks/useStockData';
-import { fetchCompanyNews } from '@/lib/newsFeed';
+import { fetchCompanyNews, type NewsFetchResult, type NewsGap } from '@/lib/newsFeed';
 import { useAnalysisQuota } from '@/hooks/useAnalysisQuota';
 import { useNow } from '@/hooks/useNow';
 import { useStockContext } from '@/hooks/useStockContext';
@@ -226,7 +226,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   const [learningEntries, setLearningEntries] = useState<Record<string, InlineReadingEntry>>({});
   const [libraryReadings, setLibraryReadings] = useState<Record<string, LearningReadingState>>({});
   const [tickerNews, setTickerNews] = useState<NewsItem[]>([]);
-  const [newsState,setNewsState]=useState<{symbol:string;status:'ok'|'empty'|'error'}|null>(null);
+  const [newsState,setNewsState]=useState<{symbol:string;status:NewsFetchResult['status'];gap?:NewsGap}|null>(null);
   const [newsRequest,setNewsRequest]=useState(0);
   const [loading, setLoading] = useState(true);
   const [quoteRequest, setQuoteRequest] = useState(0);
@@ -358,7 +358,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     if (!symbol) return;
     let active = true;
     fetchCompanyNews(symbol, undefined, newsRequest > 0).then(result => {
-      if (active) { setTickerNews(pageNews(result.items, owner, symbol)); setNewsState({symbol,status:result.status}); }
+      if (active) { setTickerNews(pageNews(result.items, owner, symbol)); setNewsState({symbol,status:result.status,gap:result.gap}); }
     });
     return () => { active = false; };
   }, [symbol, owner, newsRequest]);
@@ -617,7 +617,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
       }
       const requestPrice = requestedPrice.price;
       const requestNews = requestedNews?.status==='ok' ? pageNews(requestedNews.items, owner, symbol) : tickerNews;
-      if(requestedNews){setTickerNews(requestNews);setNewsState({symbol,status:requestedNews.status});}
+      if(requestedNews){setTickerNews(requestNews);setNewsState({symbol,status:requestedNews.status,gap:requestedNews.gap});}
       const requestRevision = evidenceRevision(requestNews, requestedPrice.at?.getTime(), requestPrice);
       const responseCacheKey=`${owner}-${symbol}-${id}-${requestRevision}`;
       if (refreshedQuote?.c) usePortfolioStore.getState().updateMacroEntry(symbol, refreshedQuote);
@@ -701,7 +701,10 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
       const freshNewsResult = await fetchCompanyNews(symbol, displayName, true);
       if (!isCurrent()) return;
       const freshNewsItems = freshNewsResult.items;
-      if (freshNewsItems.length) setTickerNews(pageNews(freshNewsItems, owner, symbol));
+      if (freshNewsItems.length) {
+        setTickerNews(pageNews(freshNewsItems, owner, symbol));
+        setNewsState({ symbol, status: freshNewsResult.status, gap: freshNewsResult.gap });
+      }
       // 24시간 이내 뉴스 필터링 + 날짜 레이블
       const recentOnly = (freshNewsItems.length ? freshNewsItems : tickerNews).filter(n => !!n.pubDate && hoursSince(n.pubDate) < 24);
       const newsText = recentOnly.length > 0
@@ -790,6 +793,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
     && (now - entry.timestamp < CACHE_TTL || aiRemaining === 0 || quotaStatus === 'checking');
   const questionRevision = evidenceRevision(tickerNews, detailPrice?.at?.getTime(), price);
   const newsStatus=newsState?.symbol===symbol?newsState.status:'loading';
+  const newsGap=newsState?.symbol===symbol?newsState.gap:undefined;
   const questionTags = [...new Set(recentDiscoveryNews(tickerNews).flatMap(item => discoveryTags(item.title)))];
   const contextPacket = newsStatus === 'ok' ? contextPackets.find(packet => tickerNews.some(item => matchesStockContext(packet, symbol, item, now))) : undefined;
   const cachedQuestionIds = STOCK_QUESTIONS.filter(question => cacheReadable(mentorReportCache[`${owner}-${symbol}-${question.id}-${questionRevision}`])).map(question => question.id);
@@ -1452,12 +1456,12 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
                   <StockReturnBrief key={`brief:${owner}:${symbol}`} owner={owner} symbol={symbol} name={displayName} items={tickerNews}
                     contextPacket={contextPacket}
                     onRetryNews={() => { setNewsState(null); setNewsRequest(value => value + 1); }}
-                    newsStatus={newsStatus} isFund={isFund} price={tradeQuote?.price ?? 0} quoteAt={tradeQuote?.at?.getTime()}
+                    newsStatus={newsStatus} newsGap={newsGap} isFund={isFund} price={tradeQuote?.price ?? 0} quoteAt={tradeQuote?.at?.getTime()}
                     currency={quoteCurrency} onLearn={(topic, originId) => openLearning(isFund ? 'watch' : topic, originId, '이 기사로 돌아가기')}
                     renderExplanation={renderInline} />
                 </div>
 
-                <StockVisitSummary owner={owner} symbol={symbol} items={tickerNews} status={newsStatus} isFund={isFund}
+                <StockVisitSummary owner={owner} symbol={symbol} items={tickerNews} status={newsStatus} incomplete={!!newsGap} isFund={isFund}
                   onCompany={() => goTo('anchor-company')} onNews={() => goTo('anchor-news')} />
 
                 <div id="anchor-company" style={{ scrollMarginTop: 56 }}>

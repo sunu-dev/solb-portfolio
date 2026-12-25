@@ -1,4 +1,5 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {memoryDataCache} from './helpers/memoryDataCache';
 import {NextRequest} from 'next/server';
 vi.mock('@/lib/serverLogger',()=>({logServerApi:vi.fn()}));
 import {GET} from '@/app/api/news/route';
@@ -166,5 +167,111 @@ describe('company feed window and identity', () => {
   const response=await load('symbol=005930.KS&q=삼성전자&maxHours=168');
   expect((await response.json()).items).toHaveLength(1);
   expect(decodeURIComponent(request.mock.calls[1][0])).toContain('"Samsung Electronics"');
+ });
+});
+
+describe('구글이 거절할 때 찾아 둔 기사로 채우기',()=>{
+ const start=Date.parse('2026-12-26T01:10:00+09:00'),refused=()=>new Response('',{status:429});
+ const story=(title:string,hoursAgo=1,source='Source')=>item(title,new Date(Date.now()-hoursAgo*3600000).toUTCString(),source);
+ const later=(hours:number)=>vi.setSystemTime(start+hours*3600000);
+ /** 검색마다 줄 답을 정한다. 우리말(ko-KR), 다른 지역 우리말(ko-US), 영어(en-US) 가운데 적지 않은 검색은 거절된다. */
+ const google=(answers:Partial<Record<'ko-KR'|'ko-US'|'en-US',string>>)=>{request.mockReset();request.mockImplementation(async(url:string)=>{
+  const params=new URL(url).searchParams,body=answers[`${params.get('hl')}-${params.get('gl')}` as 'ko-KR'];return body===undefined?refused():feed(body);});};
+ const open=async(params:string)=>{const response=await load(params),body=await response.json();
+  return {status:response.status,cache:response.headers.get('cache-control'),meta:body._meta,titles:body.items.map((row:{title:string})=>row.title)};};
+ beforeEach(()=>{memoryDataCache();vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(start);});
+ afterEach(()=>vi.useRealTimers());
+ const samsung='symbol=005930.KS&maxHours=168',micron='symbol=MU&maxHours=168';
+
+ it('두 검색이 모두 거절되면 오류 대신 찾아 둔 기사를 보이고, 언제 찾았는지 알리고, 1분만 둔다',async()=>{
+  google({'ko-KR':story('삼성전자, 평택 공장 착공')+story('삼성전자, 배당 확대',20)});
+  const first=await open(samsung);
+  expect(first).toMatchObject({status:200,cache:'public, s-maxage=300, stale-while-revalidate=300',meta:{status:'ok'}});
+  expect(first.meta.keptAt).toBeUndefined();
+  later(26);google({});
+  expect(await open(samsung)).toMatchObject({status:200,cache:'public, s-maxage=60',titles:first.titles,
+   meta:{status:'partial',keptAt:new Date(start).toISOString(),checkedAt:new Date(start+26*3600000).toISOString(),attempts:[{status:'kept',count:2},{status:'unavailable'}]}});
+ });
+ it('찾아 둔 기사를 다시 보였다고 해서 새로 찾은 것으로 치지 않는다',async()=>{
+  google({'ko-KR':story('삼성전자, 평택 공장 착공')});await open(samsung);
+  google({});later(30);expect((await open(samsung)).status).toBe(200);
+  later(49);expect(await open(samsung)).toMatchObject({status:502,cache:'no-store'});
+ });
+ it('그사이 빈 답이 왔어도 그것을 남기지 않고 그전에 찾은 기사를 보인다',async()=>{
+  google({'ko-KR':story('삼성전자, 평택 공장 착공')});await open(samsung);
+  later(3);google({'ko-KR':'','ko-US':''});expect(await open(samsung)).toMatchObject({status:200,cache:'no-store',titles:[],meta:{status:'empty'}});
+  later(4);google({});expect((await open(samsung)).titles).toEqual(['삼성전자, 평택 공장 착공']);
+ });
+ it('그사이 검색 기간을 벗어난 기사는 빼고, 남는 기사가 없으면 오류로 알린다',async()=>{
+  google({'ko-KR':story('삼성전자, 평택 공장 착공',2)+story('삼성전자, 배당 확대',20)});await open('symbol=005930.KS&maxHours=24');
+  google({});later(6);expect((await open('symbol=005930.KS&maxHours=24')).titles).toEqual(['삼성전자, 평택 공장 착공']);
+  later(23);expect((await open('symbol=005930.KS&maxHours=24')).status).toBe(502);
+ });
+ it('미국 회사는 우리말 검색만 거절돼도 찾아 둔 우리말 기사를 앞에 두고 모자란 자리만 지금 찾은 영어로 채운다',async()=>{
+  const korean=['새 공장 가동','배당 유지','공급 계약 체결'].map(title=>`마이크론, ${title}`),english=story('Micron raises capex plan')+story('Micron signs supply deal',5)+story('Micron opens a design center',9);
+  google({'ko-KR':korean.map((title,i)=>story(title,i+1)).join(''),'en-US':english});await open(micron);
+  later(3);google({'en-US':english});
+  const answer=await open(micron);
+  expect(answer.titles).toEqual([...korean,'Micron raises capex plan','Micron signs supply deal']);
+  expect(answer.meta).toMatchObject({status:'partial',keptAt:new Date(start).toISOString()});
+ });
+ it('찾아 둔 우리말 기사가 다섯 건이면 영어로 더 묻지 않는다',async()=>{
+  const korean=['새 공장 가동','배당 유지','공급 계약 체결','새 CFO 선임','투자 확대'].map((title,i)=>story(`마이크론, ${title}`,i+1)).join('');
+  google({'ko-KR':korean});await open(micron);
+  later(3);google({'en-US':story('Micron raises capex plan')});
+  expect((await open(micron)).titles).toHaveLength(5);
+  expect(request).toHaveBeenCalledOnce();
+ });
+ it('영어 검색만 거절되면 찾아 둔 영어 기사로 모자란 자리를 채우고 그때를 알린다',async()=>{
+  const korean=story('마이크론, 새 공장 가동');
+  google({'ko-KR':korean,'en-US':story('Micron raises capex plan')});await open(micron);
+  later(3);google({'ko-KR':story('마이크론, 배당 유지')});
+  expect(await open(micron)).toMatchObject({titles:['마이크론, 배당 유지','Micron raises capex plan'],meta:{status:'partial',keptAt:new Date(start).toISOString()}});
+ });
+ it('두 목록을 함께 쓰면 더 오래된 때를 알린다',async()=>{
+  google({'ko-KR':story('마이크론, 새 공장 가동')});await open(micron);
+  later(3);google({'en-US':story('Micron raises capex plan')});await open(micron);
+  later(5);google({});
+  expect(await open(micron)).toMatchObject({titles:['마이크론, 새 공장 가동','Micron raises capex plan'],meta:{keptAt:new Date(start).toISOString()}});
+ });
+ it('찾아 둔 우리말 기사가 없으면 영어 기사로 다섯 자리가 차도 다 확인하지 못했다고 알리고 1분만 둔다',async()=>{
+  google({'en-US':['raises capex plan','signs supply deal','opens a design center','names new CFO','wins patent case'].map((title,i)=>story(`Micron ${title}`,i+1)).join('')});
+  const answer=await open(micron);
+  expect(answer).toMatchObject({status:200,cache:'public, s-maxage=60',meta:{status:'partial'}});
+  expect(answer.titles).toHaveLength(5);
+  expect(answer.meta.keptAt).toBeUndefined();
+ });
+ it('국내 회사는 다른 지역에서 지금 찾은 기사를 앞에 두고 모자란 자리만 찾아 둔 기사로 채운다',async()=>{
+  google({'ko-KR':story('삼성전자, 평택 공장 착공')});await open(samsung);
+  later(3);google({'ko-US':story('삼성전자, 배당 확대')});
+  expect(await open(samsung)).toMatchObject({titles:['삼성전자, 배당 확대','삼성전자, 평택 공장 착공'],meta:{status:'partial',keptAt:new Date(start).toISOString()}});
+ });
+ it('다른 지역에서 찾은 기사가 다섯 건이 안 되고 찾아 둔 기사도 없으면 다 확인하지 못했다고 알린다',async()=>{
+  google({'ko-US':story('삼성전자, 배당 확대')});
+  const answer=await open(samsung);
+  expect(answer).toMatchObject({status:200,cache:'public, s-maxage=60',titles:['삼성전자, 배당 확대'],meta:{status:'partial'}});
+  expect(answer.meta.keptAt).toBeUndefined();
+ });
+ it('다른 지역에서 지금 찾은 기사로 다섯 자리가 차면 거절이 없던 때와 똑같이 답한다',async()=>{
+  const live=['배당 확대','신입 채용','특허 등록','새 CFO 선임','투자 확대'].map((title,i)=>story(`삼성전자, ${title}`,i+1)).join('');
+  google({'ko-KR':story('삼성전자, 평택 공장 착공')});await open(samsung);
+  later(3);google({'ko-US':live});
+  const answer=await open(samsung);
+  expect(answer).toMatchObject({cache:'public, s-maxage=300, stale-while-revalidate=300',meta:{status:'ok'}});
+  expect(answer.titles).toHaveLength(5);expect(answer.meta.keptAt).toBeUndefined();
+ });
+ it('검색 주소가 같아도 다른 규칙으로 고른 목록은 쓰지 않는다',async()=>{
+  google({'ko-KR':story('비에이치 주가 급등…삼성전자 고객사 확대 기대')});
+  expect((await open(`q=${encodeURIComponent('삼성전자 주가 when:7d')}&maxHours=168`)).titles).toHaveLength(1);
+  const asked=request.mock.calls.map(([url])=>url);
+  google({});expect((await open(samsung)).status).toBe(502);
+  expect(asked).toContain(request.mock.calls[0][0]);
+ });
+ it('시장 소식과 주요 경제도 찾아 둔 목록을 보인다',async()=>{
+  for(const params of ['q=코스피&maxHours=24','topic=BUSINESS']){
+   vi.setSystemTime(start);google({'ko-KR':story('코스피 사상 최고',30)+story('코스닥 새 지수 도입',2)});
+   const {titles}=await open(params);expect(titles.length).toBeGreaterThan(0);
+   later(5);google({});expect(await open(params)).toMatchObject({status:200,titles,meta:{status:'partial'}});
+  }
  });
 });

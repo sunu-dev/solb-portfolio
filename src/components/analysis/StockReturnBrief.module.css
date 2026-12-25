@@ -9,6 +9,7 @@
 .brief > .meta { margin-bottom:24px; }
 .meta { display:block; }
 .priceChange { margin-bottom:12px !important; font-size:14px; line-height:1.75; }
+.gap { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 20px; margin-bottom:16px; padding:12px 16px 4px; border-radius:10px; background:var(--bg-subtle); color:var(--text-body); font-size:13px; line-height:1.75; word-break:keep-all; }
 .newsCount { color:var(--text-secondary); font-size:13px; }
 .brief ul { list-style:none; margin:12px 0 24px; padding:0; }
 .brief li { padding:20px 0; border-bottom:1px solid var(--border-light); }
@@ -39,8 +40,8 @@
 .visit { margin:0; padding:0 0 20px; color:var(--text-body); font-size:13px; line-height:1.75; word-break:keep-all; }
 .visit p { margin:0; }
 .visit > div { display:flex; flex-wrap:wrap; gap:0 20px; }
-.visit button { min-height:44px; padding:8px 0; border:0; background:transparent; color:var(--text-primary); font:inherit; font-size:13px; font-weight:550; text-align:left; cursor:pointer; }
-.visit button:focus-visible, .backgroundLink:focus-visible, .actions button:focus-visible { outline:2px solid var(--text-body); outline-offset:3px; }
+.visit button, .gap button { min-height:44px; padding:8px 0; border:0; background:transparent; color:var(--text-primary); font:inherit; font-size:13px; font-weight:550; text-align:left; cursor:pointer; }
+.visit button:focus-visible, .gap button:focus-visible, .backgroundLink:focus-visible, .actions button:focus-visible { outline:2px solid var(--text-body); outline-offset:3px; }
 @media(max-width:480px) { .period {display:none;} .empty {padding:18px 16px;} .header {margin-bottom:12px;} .notice summary {justify-content:flex-start;} .notice {flex-basis:100%;} }
 
 .priceBulletins { border-block-end: 1px solid var(--border-light); }

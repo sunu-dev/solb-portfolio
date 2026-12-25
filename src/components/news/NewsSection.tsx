@@ -83,7 +83,10 @@ export default function NewsSection() {
         if (!active) return;
         completed.add(index);
         if (response.result.status === 'error') errors.set(index, response.result.reason);
-        else responses.set(index, response);
+        else {
+          responses.set(index, response);
+          if (response.result.gap) errors.set(index, 'server');
+        }
         publish();
       });
     });

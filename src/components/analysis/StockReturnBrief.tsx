@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { ArrowRight, Check, Newspaper } from "lucide-react";
 import { useNow } from "@/hooks/useNow";
 import type { NewsItem } from "@/config/constants";
+import type { NewsGap } from "@/lib/newsFeed";
 import { useDiscoveryHistory } from "@/hooks/useDiscoveryHistory";
 import {
   compareDiscovery,
@@ -24,6 +25,7 @@ interface Props {
   name?: string;
   items: NewsItem[];
   newsStatus: "loading" | "ok" | "empty" | "error";
+  newsGap?: NewsGap;
   price: number;
   quoteAt?: number;
   currency: string;
@@ -59,6 +61,7 @@ function ReturnVisit({
   name,
   items,
   newsStatus,
+  newsGap,
   price,
   quoteAt,
   currency,
@@ -181,6 +184,10 @@ function ReturnVisit({
         <>
           {shown.length ? (
             <>
+              {newsGap && <div className={styles.gap}>
+                <p role="status">지금은 새 기사를 다 확인하지 못했어요.{newsGap.keptAt ? ` 대신 ${date(newsGap.keptAt)}에 찾아 둔 기사로 채웠어요.` : ""}</p>
+                {onRetryNews && <button type="button" onClick={onRetryNews}>뉴스 다시 불러오기</button>}
+              </div>}
               <p className={styles.newsCount}>
                 {baseline
                   ? `지난 확인 뒤 발행된 새 기사 ${newItems.length}건`
@@ -221,7 +228,9 @@ function ReturnVisit({
             acknowledged || newsStatus === "loading" || newsStatus === "error"
           }
           onClick={() => {
-            const snapshot = { ...current, viewedAt: Date.now() };
+            // 새 기사를 다 확인하지 못했으면 확실히 확인한 때까지만 남긴다. 그 뒤에 나온 기사는 다음에 새 기사로 보인다.
+            const checkedUntil = newsGap && Math.max(newsGap.keptAt ?? 0, baseline?.viewedAt ?? 0);
+            const snapshot = { ...current, viewedAt: checkedUntil || Date.now() };
             const saved = updateDiscovery(owner, (h) => {
               const prior = h.stocks[symbol];
               if (prior && prior.viewedAt > snapshot.viewedAt) return;

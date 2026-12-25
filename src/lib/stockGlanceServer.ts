@@ -61,7 +61,7 @@ async function loadNews(symbol: string): Promise<{ news: GlanceNews[]; status: S
       title: item.title, source: item.source, at: new Date(Date.parse(item.pubDate)).toISOString(), url: item.link, terms: termsInHeadline(item.title),
       event: newsRank(item) === 0 && /[가-힣]/.test(item.title) && headlineTier(item.title) === 0,
     }));
-    return { news, status: news.length ? 'ok' : result.attempts.some(attempt => attempt.status === 'unavailable') ? 'unavailable' : 'empty' };
+    return { news, status: news.length ? 'ok' : result.incomplete ? 'unavailable' : 'empty' };
   } catch { return { news: [], status: 'unavailable' }; }
 }
 

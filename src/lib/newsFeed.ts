@@ -1,13 +1,17 @@
 import { STOCK_KR, type NewsItem, type StockItem } from '@/config/constants';
 import { byNewsRank, newsRank } from '@/lib/newsRank';
 
-export type NewsFetchResult =
-  | { status: 'ok'; items: NewsItem[] }
-  | { status: 'empty'; items: NewsItem[] }
-  | { status: 'error'; items: NewsItem[]; reason: 'network' | 'server' | 'timeout' };
+/** 구글이 검색을 거절해 새 기사를 다 확인하지 못했다. keptAt이 있으면 그때 찾아 둔 기사로 채웠다. */
+export interface NewsGap { keptAt?: number }
+export type NewsFetchResult = { items: NewsItem[]; gap?: NewsGap } & (
+  | { status: 'ok' | 'empty' }
+  | { status: 'error'; reason: 'network' | 'server' | 'timeout' });
 
 export type NewsQuery = { q?: string; topic?: string; locale?: string; maxHours?: number; symbol?: string };
+/** fetchedAt: 이 목록을 찾은 때. 찾아 둔 기사로 채웠으면 받은 때가 아니라 그 기사를 찾은 때다. */
 export type NewsResponse = { result: NewsFetchResult; fetchedAt: number };
+/** 언제까지의 소식을 확인한 목록인가. 기사가 없거나, 거절된 검색을 채우지 못한 목록은 0이다. */
+const checkedUntil = ({ result, fetchedAt }: NewsResponse) => result.items.length && (!result.gap || result.gap.keptAt) ? fetchedAt : 0;
 export type NewsTarget = { symbol: string; name: string; query: string };
 export type RelatedNewsItem = NewsItem & { relatedNames: string[] };
 export const NEWS_STALE_MS = 30 * 60 * 1000;
@@ -53,7 +57,7 @@ export function createNewsClient(request: typeof fetch = fetch, now: () => numbe
     const ongoing = pending.get(key);
     if (ongoing) return ongoing;
     const cached = cache.get(key);
-    const lifetime = cached?.result.status === 'empty' ? NEWS_EMPTY_STALE_MS : NEWS_STALE_MS;
+    const lifetime = cached?.result.status === 'empty' || cached?.result.gap ? NEWS_EMPTY_STALE_MS : NEWS_STALE_MS;
     if (!force && cached && now() - cached.fetchedAt < lifetime) return Promise.resolve(cached);
     const task = (async (): Promise<NewsResponse> => {
       const controller = new AbortController();
@@ -71,14 +75,20 @@ export function createNewsClient(request: typeof fetch = fetch, now: () => numbe
         else {
           const data = await response.json();
           const items = Array.isArray(data.items) ? data.items.filter(isNewsItem) : [];
-          result = items.length ? { status: 'ok', items } : { status: 'empty', items: [] };
+          const keptAt = Date.parse(data._meta?.keptAt);
+          const gap = data._meta?.status === 'partial' && { gap: Number.isFinite(keptAt) ? { keptAt } : {} };
+          result = items.length ? { status: 'ok', items, ...gap } : { status: 'empty', items: [] };
         }
       } catch {
         result = { status: 'error', items: [], reason: controller.signal.aborted ? 'timeout' : 'network' };
       } finally {
         clearTimeout(timer);
       }
-      const response = { result, fetchedAt: now() };
+      let response: NewsResponse = { result, fetchedAt: result.gap?.keptAt ?? now() };
+      // 새 기사를 다 확인하지 못했는데 이 브라우저에 더 나중에 찾은 목록이 있으면 그것을 그대로 보인다.
+      if (result.gap && cached && checkedUntil(cached) > checkedUntil(response)) {
+        response = { result: { ...cached.result, gap: { keptAt: cached.fetchedAt } }, fetchedAt: cached.fetchedAt };
+      }
       if (result.status !== 'error') {
         cache.delete(key);
         cache.set(key, response);

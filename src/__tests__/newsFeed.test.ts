@@ -18,6 +18,47 @@ describe('news requests', () => {
     expect((await client.load(query)).result.items).toEqual([article]);
     expect(request).toHaveBeenCalledTimes(2);
   });
+  describe('구글이 검색을 거절한 답', () => {
+    const query = { symbol: '005930.KS', maxHours: 168 }, start = Date.parse('2026-12-26T01:10:00Z'), minute = 60_000;
+    const kept = { ...article, title: '찾아 둔 소식', link: 'https://example.com/kept' };
+    const partial = (items: object[], keptAt?: number) => Response.json({ items, _meta: { status: 'partial', ...(keptAt ? { keptAt: new Date(keptAt).toISOString() } : {}) } });
+    const client = (...answers: Response[]) => {
+      const request = vi.fn<typeof fetch>();
+      for (const answer of answers) request.mockResolvedValueOnce(answer);
+      const time = { now: start };
+      return { ...createNewsClient(request, () => time.now), request, time };
+    };
+
+    it('찾아 둔 기사로 채웠으면 받은 때가 아니라 그 기사를 찾은 때를 알리고, 다음에 열 때 다시 찾는다', async () => {
+      const { load, request } = client(partial([kept], start - 90 * minute), success());
+      expect(await load(query)).toEqual({ result: { status: 'ok', items: [kept], gap: { keptAt: start - 90 * minute } }, fetchedAt: start - 90 * minute });
+      expect((await load(query)).result).toEqual({ status: 'ok', items: [article] });
+      expect(request).toHaveBeenCalledTimes(2);
+    });
+    it('채울 기사가 없어 일부만 찾은 목록은 30분이 아니라 1분만 둔다', async () => {
+      const { load, request, time } = client(partial([article]), success());
+      expect(await load(query)).toEqual({ result: { status: 'ok', items: [article], gap: {} }, fetchedAt: start });
+      time.now += NEWS_EMPTY_STALE_MS - 1; await load(query);
+      expect(request).toHaveBeenCalledOnce();
+      time.now += 2;
+      expect((await load(query)).result.gap).toBeUndefined();
+    });
+    it('이 브라우저가 더 나중에 찾은 목록이 있으면 서버의 옛 목록으로 되돌리지 않는다', async () => {
+      const { load, time } = client(success(), partial([kept], start - 90 * minute), partial([kept]), partial([kept], start + 60 * minute));
+      await load(query);
+      for (time.now += 40 * minute; time.now < start + 90 * minute; time.now += 40 * minute) {
+        expect(await load(query, true)).toEqual({ result: { status: 'ok', items: [article], gap: { keptAt: start } }, fetchedAt: start });
+      }
+      expect((await load(query, true)).result).toEqual({ status: 'ok', items: [kept], gap: { keptAt: start + 60 * minute } });
+    });
+    it('일부만 찾은 목록이나 빈 목록이 브라우저에 있으면 서버가 찾아 둔 목록으로 바꾼다', async () => {
+      for (const first of [partial([article]), Response.json({ items: [] })]) {
+        const { load } = client(first, partial([kept], start - 90 * minute));
+        await load(query);
+        expect((await load(query, true)).result.items).toEqual([kept]);
+      }
+    });
+  });
   it('shares one pending request across concurrent callers and revisits, preserving the fetch time', async () => {
     let finish!: (response: Response) => void;
     const request = vi.fn(() => new Promise<Response>(resolve => { finish = resolve; }));

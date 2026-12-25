@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { memoryDataCache } from './helpers/memoryDataCache';
 vi.mock('@/lib/companyBusiness/store', () => ({ readPublishedBusiness: vi.fn(async () => ({ status: 'missing' })) }));
 import { loadStockGlance } from '@/lib/stockGlanceServer';
 
@@ -58,4 +59,13 @@ it('이름만으로 한 번 더 찾는 검색이 실패하면 기사가 없다�
   const answer = fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async url => url.includes('news.google') && url.includes(encodeURIComponent('"SOOP"')) ? new Response('', { status: 503 }) : answer(url));
   expect(await loadStockGlance('067160.KQ')).toMatchObject({ news: [], newsStatus: 'unavailable' });
+});
+
+it('카드도 구글이 거절하면 찾아 둔 기사를 보인다', async () => {
+  answerWith(['삼성전자, 평택 공장 착공']);
+  memoryDataCache();
+  const live = await loadStockGlance('005930.KS');
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 429 })));
+  expect(await loadStockGlance('005930.KS')).toMatchObject({ news: live.news, newsStatus: 'ok' });
+  expect(await loadStockGlance('000660.KS')).toMatchObject({ news: [], newsStatus: 'unavailable' });
 });
