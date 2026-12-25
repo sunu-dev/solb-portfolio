@@ -68,6 +68,13 @@ it('stops after one successful company search and coalesces concurrent requests'
   expect(m.request.mock.calls[0][0].tools[0]).toMatchObject({ max_uses: 1 });
   expect(m.request.mock.calls[0][0].tools[1]).toMatchObject({ max_uses: 2 });
 });
+it('searches for a US company by the names the server found for it', async () => {
+  m.request.mockResolvedValue(response([]));
+  const { collectAssistantArticles } = await import('@/lib/assistantArticleSources');
+  const { usCompanyNames } = await import('@/lib/companyNewsRule');
+  await collectAssistantArticles({ ...base, symbol: 'KO', subjectName: 'The Coca-Cola Company', companyNames: usCompanyNames('KO'), price: { ...base.price!, symbol: 'KO', label: 'The Coca-Cola Company', currency: 'USD' } });
+  expect(m.request.mock.calls[0][0].messages[0].content).toContain('코카콜라');
+});
 it('uses the second search for missing company evidence, never a mandatory market wrap', async () => {
   m.request.mockResolvedValueOnce(response([])).mockResolvedValueOnce(response([source()]));
   const { collectAssistantArticles } = await import('@/lib/assistantArticleSources');

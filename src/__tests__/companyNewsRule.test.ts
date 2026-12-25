@@ -291,6 +291,6 @@ describe('제목 속 상장사 찾기', () => {
   });
 
   it('화면 코드가 쓰는 이름 규칙은 종목 목록 전체를 끌어오지 않는다', () => {
-    expect(readFileSync('src/lib/companyNewsIdentity.ts', 'utf8')).not.toMatch(/stock-catalog|companyNewsRule|storedIndustry/);
+    expect(readFileSync('src/lib/companyNewsIdentity.ts', 'utf8')).not.toMatch(/stock-catalog|companyNewsRule|storedIndustry|from '.*usNewsNames'/);
   });
 });

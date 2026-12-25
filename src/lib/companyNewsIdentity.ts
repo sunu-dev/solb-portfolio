@@ -41,7 +41,10 @@ const OTHER_AFTER = '위즈|트윈스|베어스|이글스|다이노스|U\\+|hyni
  * 2026-12-24에 LG 카드에는 LG전자 기사가, SK 카드에는 SK하이닉스 기사가 나왔다.
  */
 export const nameTail = (name: string) => `${/[가-힣]/.test(name) ? '' : '(?!&[A-Za-z])(?:그룹주?|회장|주식|주가)?'}${NAME_END}(?!\\s?(?:${OTHER_AFTER}))`;
-const namePattern = (name: string) => new RegExp(`(?<![가-힣A-Za-z0-9])${name.trim().split(/\s+/).map(escape).join('\\s*')}${nameTail(name)}`, 'gi');
+const isKorean = (symbol: string) => /\.K[SQ]$/.test(symbol);
+/** 미국 회사의 짧은 대문자 이름은 대문자로 적힌 것만 센다: 3m 파도는 3M이 아니고 25 bp는 BP가 아니다. 숫자로 시작하는 이름은 금액의 일부일 수 있다: $17.3M. */
+export const namePattern = (name: string, symbol: string) => new RegExp(`(?<![가-힣A-Za-z0-9${/^\d/.test(name) ? '$€£₩.' : ''}])${name.trim().split(/\s+/).map(escape).join('\\s*')}${nameTail(name)}`,
+  isKorean(symbol) || name.length > 4 || /[a-z가-힣]/.test(name) ? 'gi' : 'g');
 
 /**
  * 흔한 낱말이기도 한 회사 이름. "대상, 신제품 출시"는 회사지만 "임직원 대상 자기주식 처분"은 아니다.
@@ -50,14 +53,15 @@ const namePattern = (name: string) => new RegExp(`(?<![가-힣A-Za-z0-9])${name.
 const WORD_NAMES = new Set(['대상', '신흥', '미래산업', '남성', '채비', '서한', '상보', 'new', '레이', '배럴', '선진', '전방', '나노', '영광', '서산', '신원', '유신', '진영', '태양', '노을', '레몬', '코디', '삼진']);
 const OPENS_CLAUSE = /(?:^|[\]),.·…⋯|:"'“‘-])\s*$/;
 const FOLLOWS_COMPANY = /^(?:그룹)?\s*(?:[,·:"'“‘…⋯-]|\.\.|\(\d{6}\)|\d[\d,.]*\s?(?:원|%|만|천)|주가|주식(?!\s?시장)|주주|보통주|우선주|지분|자사주|자기주식|목표가|목표주가|회장|부회장|대표|최대주주|사실상|수주|매출|실적|신용등급)/;
+/** 제목의 한 마디를 열고, 바로 뒤에 회사 이름 다음에 오는 말이 있는가. */
+export const opensAsCompany = (title: string, start: number, end: number) => OPENS_CLAUSE.test(title.slice(0, start)) && FOLLOWS_COMPANY.test(title.slice(end));
 /** 제목의 이 자리에 적힌 말이 회사 이름인가. 흔한 낱말과 겹치는 이름만 앞뒤를 따진다. */
-export const readsAsCompany = (name: string, title: string, start: number, end: number) => !WORD_NAMES.has(name.toLowerCase())
-  || OPENS_CLAUSE.test(title.slice(0, start)) && FOLLOWS_COMPANY.test(title.slice(end));
+export const readsAsCompany = (name: string, title: string, start: number, end: number) => !WORD_NAMES.has(name.toLowerCase()) || opensAsCompany(title, start, end);
 
 /** 가져온 영어 기사가 그 회사 기사인지 알아볼 때만 쓰는 이름이다. 검색어·뉴스 탭 매칭·질문 속 종목 인식은 바꾸지 않는다.
  * 한국어 이름만 있으면 "Broadcom shares jump" 같은 영어 기사를 회사 기사로 알아보지 못해 버린다(2026-11-11 실측).
  * 흔한 영어 단어와 겹치는 이름은 법인명까지 붙인 형태만 쓴다(Block → Block Inc, Snap → Snap Inc). */
-const ENGLISH_ARTICLE_NAMES: Record<string, string[]> = {
+export const ENGLISH_ARTICLE_NAMES: Record<string, string[]> = {
   AVGO: ['Broadcom'], AMD: ['Advanced Micro Devices'], NFLX: ['Netflix'], INTC: ['Intel'], QCOM: ['Qualcomm'],
   TSM: ['TSMC', 'Taiwan Semiconductor'], IONQ: ['IonQ'], RGTI: ['Rigetti'], QUBT: ['Quantum Computing Inc'],
   SMCI: ['Super Micro Computer', 'Supermicro'], DELL: ['Dell'], HPQ: ['HP Inc'], CSCO: ['Cisco'], SNOW: ['Snowflake'],
@@ -82,20 +86,23 @@ export function mentionsCompanyInEnglish(symbol: string, text: string) {
   return (ENGLISH_ARTICLE_NAMES[symbol] ?? []).some(name => new RegExp(`(?<![A-Za-z0-9])${name.split(/\s+/).map(escape).join('\\s+')}(?![A-Za-z0-9])`, 'i').test(text));
 }
 
-/** Search aliases never change the target company. A ticker alone is not an English word match. */
-export function companyNewsIdentity(symbol: string, storedName?: string | readonly string[], requestedQuery?: string) {
+/**
+ * Search aliases never change the target company. A ticker alone is not an English word match.
+ * names는 서버가 정해 준 이름 전부다(미국 회사, usNewsNames.ts). 주어지면 그것만 쓴다. 종목 코드와 같은 이름(AMD, BP)도 이때는 이름으로 센다.
+ */
+export function companyNewsIdentity(symbol: string, storedName?: string | readonly string[], requestedQuery?: string, names?: readonly string[]) {
   const requestedName = requestedQuery?.replace(/\s+주가$/, '').trim();
   const storedNames = [storedName ?? []].flat().filter(name => name !== symbol);
   const cleanName = (name: string) => name.replace(/,?\s+(?:Inc\.?|Corporation|Corp\.?|Ltd\.?|Co\.,? Ltd\.?)$/i, '').trim();
-  const aliases = [...new Set([
+  const aliases = names?.length ? [...names] : [...new Set([
     ...(PRESS_NAMES[symbol] || []), STOCK_KR[symbol], ...(COMPANY_NEWS_ALIASES[symbol] || []),
     ...storedNames.map(cleanName),
     // A saved search name is only used when no catalog name is available.
     !STOCK_KR[symbol] && !storedNames.length ? requestedName : undefined,
   ].filter((value): value is string => !!value && value !== symbol && value.length >= 2))];
   const primary = aliases[0] || symbol;
-  const patterns = aliases.map(name => ({ name, pattern: namePattern(name) }));
-  const ticker = new RegExp(`(?:NASDAQ|NYSE|AMEX)\\s*:?\\s*${escape(symbol)}\\b|\\(${escape(symbol)}\\)`, 'i');
+  const patterns = aliases.map(name => ({ name, pattern: namePattern(name, symbol) }));
+  const ticker = new RegExp(`(?:NASDAQ|NYSE|AMEX)\\s*:?\\s*${escape(symbol)}\\b|\\(\\$?${escape(symbol)}(?:\\.[A-Z]{1,2})?\\)`, 'i');
   /** 제목에서 이 회사 이름이 적힌 자리. */
   const mentions = (title: string) => patterns.flatMap(({ name, pattern }) => [...title.matchAll(pattern)]
     .map(match => ({ start: match.index, end: match.index + match[0].length }))
@@ -110,7 +117,7 @@ export function companyNewsIdentity(symbol: string, storedName?: string | readon
         || TICKER_IS_THE_NAME.has(symbol) && text === symbol;
     },
     mentions,
-    /** 거래소 표기로 이 종목을 가리키는가: (MU), NASDAQ: ON. */
+    /** 거래소 표기로 이 종목을 가리키는가: (MU), ($MU), (ETN.N), NASDAQ: ON. */
     hasTicker: (title: string) => ticker.test(title),
     matches: (title: string) => ticker.test(title) || mentions(title).length > 0,
   };

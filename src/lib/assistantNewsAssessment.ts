@@ -33,7 +33,7 @@ export function newsCompanyMatches(packet: AssistantEvidencePacket, text: string
   const underlying = fundProfile(packet.symbol)?.underlyingSymbol;
   const symbol = underlying || packet.symbol;
   const label = underlying ? packet.comparisons.find(p => p.symbol === underlying)?.label ?? packet.subjectName : packet.price?.label ?? packet.subjectName;
-  return companyNewsIdentity(symbol, label).matches(text) || mentionsCompanyInEnglish(symbol, text);
+  return companyNewsIdentity(symbol, label, undefined, packet.companyNames).matches(text) || mentionsCompanyInEnglish(symbol, text);
 }
 export function assessAssistantNews(packet?: AssistantEvidencePacket): NewsAssessment {
   if (!packet) return { state: 'unavailable', drivers: [], sourceIds: [], contextIds: [], missing: ['reporting'] };
@@ -82,7 +82,7 @@ function bodyDriver(packet: AssistantEvidencePacket, article: AssistantEvidence,
   const korean = /\.(?:KS|KQ)$/.test(packet.symbol) || packet.symbol === '^KS11' || packet.symbol === '^KQ11';
   const underlying = fundProfile(packet.symbol)?.underlyingSymbol;
   const identity = companyNewsIdentity(underlying ?? packet.symbol, underlying
-    ? packet.comparisons.find(quote => quote.symbol === underlying)?.label : packet.price?.label ?? packet.subjectName);
+    ? packet.comparisons.find(quote => quote.symbol === underlying)?.label : packet.price?.label ?? packet.subjectName, undefined, packet.companyNames);
   for (const passage of article.text.split(/\n+|(?<!\bU\.S\.)(?<=[.!?])\s+/i)) {
     const sentence = passage.trim();
     if (sentence.length > 300 || !matchingMove(sentence, packet, direction) || !eventWords.test(sentence) || !attributedInBody.test(sentence)) continue;

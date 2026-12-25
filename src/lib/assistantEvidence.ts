@@ -53,6 +53,8 @@ export interface AssistantEvidencePacket {
   otherReportedMove?: ReportedPriceMove;
   companyResearch?: CompanyResearch;
   version: 1; symbol: string; period: AssistantPeriod; checkedAt: string; subjectName?: string;
+  /** 미국 회사를 기사에서 부르는 이름들(서버가 정한다). 기사가 이 회사 이야기인지 확인할 때 쓴다. */
+  companyNames?: readonly string[];
   otherWindow?: { period: AssistantPeriod; reference: AssistantSessionReference; price: PriceComparison };
   price?: PriceComparison; latestPrice?: PriceComparison; comparisons: PriceComparison[];
   evidence: AssistantEvidence[]; gaps: string[];

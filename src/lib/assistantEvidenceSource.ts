@@ -4,7 +4,7 @@ import { readMarketWatch } from './marketWatchStore';
 import { readOfficialPolicies } from './marketCause/officialPublication';
 import { getStoredIndustry } from './storedIndustry';
 import { industryGroup } from './industryRegistry';
-import { companyName, companyNewsRule, isPrivateLife } from './companyNewsRule';
+import { companyName, companyNewsRule, isPrivateLife, usCompanyNames } from './companyNewsRule';
 import { fundProfile } from './fundExploration';
 import { byNewsRank, hasOwnNews } from './newsRank';
 import { loadFeed, type NewsItem } from './serverNewsFeed';
@@ -154,7 +154,8 @@ async function collect(symbol: string, period: AssistantPeriod, fund: boolean, n
     }
   }
   const others = targets.map(([ticker, name], index) => parseAssistantPrice(ticker, name, comparisonCharts[index], period, now, session?.throughDay, session?.fromDay));
-  const packet: AssistantEvidencePacket = { version: 1, symbol: canonical, subjectName: companyName(newsSymbol), period, checkedAt: new Date(now).toISOString(),
+  const companyNames = usCompanyNames(newsSymbol);
+  const packet: AssistantEvidencePacket = { version: 1, symbol: canonical, subjectName: companyName(newsSymbol), ...(companyNames?.length ? { companyNames } : {}), period, checkedAt: new Date(now).toISOString(),
     ...(price ? { price } : {}), ...(otherWindow ? { otherWindow } : {}), ...(session ? { session } : {}), ...(industryFocus.length ? { industryFocus } : {}), comparisons: [], evidence: [], gaps: [] };
   if (!price) packet.gaps.push(differentSessions && reference === 'latest'
     ? '오늘 날짜의 가격을 확인하지 못했어요. 전 거래일의 등락은 비교 자료로만 사용하세요.'
