@@ -191,6 +191,8 @@ export interface NewsItem {
   description: string;
   /** 이 회사 이름은 나오지만 다른 회사나 개인이 주인공인 기사(companyNewsRule). */
   aboutOther?: true;
+  /** 종목마다 같은 틀로 올리는 주가 분석 글이나 시세 쪽(serverNewsFeed isTemplated). */
+  templated?: true;
 }
 
 export interface NewsTag {

@@ -101,4 +101,27 @@ describe('personal news coverage', () => {
     expect(result[0].relatedNames).toEqual(['애플', '마이크로소프트']);
     expect(result[0]).not.toHaveProperty('tag');
   });
+
+  it('puts stories about the chosen companies first, then other companies, then templated analysis, newest first in each', () => {
+    const at = (title: string, hour: number, marks = {}) => ({ ...article, title, link: `https://example.com/${title}`, pubDate: new Date(Date.UTC(2026, 9, 4, hour)).toISOString(), ...marks });
+    const ok = (items: NewsResponse['result']['items']): NewsResponse => ({ result: { status: 'ok', items }, fetchedAt: 100 });
+    const [micron, nvidia] = getNewsTargets([{ symbol: 'MU' }, { symbol: 'NVDA' }]);
+    const result = mergeRelatedNews([
+      { target: micron, response: ok([at('마이크론 공장', 1), at('다른 회사', 8, { aboutOther: true }), at('마이크론 차트', 9, { templated: true })]) },
+      { target: nvidia, response: ok([at('엔비디아 신제품', 3), at('엔비디아 차트', 10, { templated: true })]) },
+    ]);
+    expect(result.map(item => item.title)).toEqual(['엔비디아 신제품', '마이크론 공장', '다른 회사', '엔비디아 차트', '마이크론 차트']);
+  });
+
+  it('keeps a story first when it is about one of the chosen companies, whichever company found it first', () => {
+    const ok = (items: NewsResponse['result']['items']): NewsResponse => ({ result: { status: 'ok', items }, fetchedAt: 100 });
+    const [samsung, bh] = getNewsTargets([{ symbol: '005930.KS' }, { symbol: '090460.KS' }]);
+    const story = { ...article, title: '비에이치 급등…삼성전자 고객사 확대 기대' }, later = { ...article, title: '남의 기사', link: 'https://example.com/later', pubDate: '2026-10-05T00:00:00Z', aboutOther: true as const };
+    const lists = [{ target: samsung, response: ok([later, { ...story, aboutOther: true }]) }, { target: bh, response: ok([story]) }];
+    for (const order of [lists, [...lists].reverse()]) {
+      const [first] = mergeRelatedNews(order);
+      expect(first).toMatchObject({ title: story.title, relatedNames: order.map(({ target }) => target.name) });
+      expect(first.aboutOther).toBeUndefined();
+    }
+  });
 });

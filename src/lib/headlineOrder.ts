@@ -1,5 +1,6 @@
 import { STOCK_KR } from '@/config/constants';
 import { KOREAN_UNIVERSE_DEDUPED } from '@/config/koreanUniverse';
+import { newsRank, type NewsMarks } from '@/lib/newsRank';
 
 /**
  * 회사 이름으로 찾은 기사 가운데 무엇을 맨 앞에 둘지 정한다.
@@ -43,9 +44,9 @@ export function headlineTier(title: string): 0 | 1 | 2 {
   return ASKS_OR_FLOW.test(title) || saysOnlyPrice(title) ? 1 : 0;
 }
 
-/** 다른 회사가 주인공인 기사는 맨 뒤, 그 앞에서는 한글 제목 먼저, 그 안에서 있었던 일 먼저. 같은 묶음 안에서는 받은 순서를 지킨다. */
-export function orderHeadlines<T extends { title: string; aboutOther?: true }>(items: readonly T[]): T[] {
-  const weight = ({ title, aboutOther }: T) => (aboutOther ? 6 : 0) + (/[가-힣]/.test(title) ? 0 : 3) + headlineTier(title);
+/** 이 회사 기사, 다른 회사가 주인공인 기사, 틀에 맞춘 분석 글·시세 쪽 차례(newsRank). 그 안에서는 한글 제목 먼저, 그 안에서 있었던 일 먼저. 같은 묶음 안에서는 받은 순서를 지킨다. */
+export function orderHeadlines<T extends { title: string } & NewsMarks>(items: readonly T[]): T[] {
+  const weight = (item: T) => newsRank(item) * 6 + (/[가-힣]/.test(item.title) ? 0 : 3) + headlineTier(item.title);
   return items.map((item, index) => ({ item, index, weight: weight(item) }))
     .sort((a, b) => a.weight - b.weight || a.index - b.index).map(({ item }) => item);
 }

@@ -4,7 +4,8 @@ import { STOCK_KR } from '@/config/constants';
 import { EXTRA_ALIASES } from '@/config/stockSearchAliases';
 import { COMPANY_NEWS_ALIASES, PRESS_NAMES, companyNewsIdentity, nameTail, readsAsCompany } from './companyNewsIdentity';
 import { fundNewsRule } from './fundNewsRule';
-import { isPersonalPost } from './serverNewsFeed';
+import { byNewsRank, type NewsMarks } from './newsRank';
+import { TITLE_LIMIT, isPersonalPost, isTemplated } from './serverNewsFeed';
 import { getStoredIndustry } from './storedIndustry';
 
 const compact = (name: string) => name.replace(/\s+/g, '').toLowerCase();
@@ -31,7 +32,22 @@ export const companyName = (symbol: string) => STOCK_KR[symbol] || newsNames(sym
 const SAME_NAME: Record<string, RegExp> = {
   CSCO: /\bSYY\b|Sysco|Restaurant Depot/i, V: /유학|이민|입국|체류|취업|영주권|무비자|비자\s?발급|H-1B/i, '250060.KQ': /현대|기아/, '238490.KQ': /허스|허즈|Hims/i,
   '217500.KQ': /지수|편입/, '313760.KQ': /머라이어/, '079370.KQ': /컴투스|오만의 신/, '000910.KS': /퍼시픽|웨스턴|유럽 유니온/, '034310.KS': /Nice SpA/i,
+  // 영어 제목에서만: 미국 식료품 지원 제도(SNAP), 세무 회사 H&R Block, 목표주가("… Price Target Says"), 비트코인 이야기가 없는 전략(strategy), 같은 이름의 고등학교(Snowflake), 스포츠 도박 할인 코드와 경기 예상(DraftKings).
+  SNAP: /^(?!.*[가-힣]).*(?:\bSNAP\b|[Ff]arm [Bb]ill|[Ff]ood [Ss]tamp)/, XYZ: /H&R Block/i, TGT: /^(?!Target\b).*(?:price|stock|\$[\d,]+) target/i,
+  MSTR: /^(?!.*(?:[가-힣]|bitcoin|btc|crypto|saylor|mstr|strc)).*strategy/i, SNOW: /basketball|football|varsity/i,
+  DKNG: /promo code|bonus bets?|(?<!DraftKings )\bpicks?\b|\blineups?\b|\bodds\b|cheat sheet|\bslate\b|showdown|king of the court/i,
 };
+/**
+ * 영어에서 흔한 낱말이기도 한 미국 회사 이름. 영어로 찾으면 이민 비자·박스오피스·쫄깃한(chewy) 사탕·근무일(workday) 글이 섞이므로, 바로 뒤에 회사 이름 다음에 올 말이 있을 때만 센다.
+ * 2026-12-25에 실제로 검색해 섞이는 것을 본 회사만 넣었다. 우리말 제목에 적힌 영문 이름은 회사 이름이라 따지지 않는다.
+ */
+const ENGLISH_WORDS = new Set(['V', 'SNAP', 'SNOW', 'MSTR', 'TGT', 'GAP', 'TOST', 'XYZ', 'BOX', 'CHWY', 'WDAY']);
+const AFTER_ENGLISH_NAME = new RegExp(`^(?:['’]s\\b|,? Inc\\b|(?:,| and) Mastercard\\b| (?:vs|${[
+  'stock|shares?|CEO|CFO|CTO|COO|co-founder|founder|owner|insider|director|officer|chief|executive|president|svp|evp|earnings|profits?|revenue|sales|spending|investors|shareholders|layoffs|breach',
+  'says|sees|finds|expects|warns|plans|wants|reports|reported|posts|beats|misses|cuts|raises|lifts|lowers|hits|tops|jumps|soars|surges|climbs|gains|rises|advances|rebounds|rallies|falls|drops|slides|slips|dips|sinks|tumbles|plunges',
+  'buys|sells|acquires|invests|agrees|signs|wins|loses|launches|unveils|introduces|announces|opens|closes|expands|extends|adds|starts|ends|recalls|partners|joins|names|appoints|hires|pays|faces|sues|settles|fined|bets|draws|keeps|kept|continues',
+].join('|')})\\b)`, 'i');
+const BEFORE_ENGLISH_NAME = /(?:\bvs\.?|\bMastercard(?:,| and))\s$/i;
 
 /** 기사가 아니라 사진 설명인 제목: "사진=FNC엔터테인먼트". */
 const PHOTO_CREDIT = /^\s*사진\s?=/;
@@ -132,8 +148,6 @@ const SPORTS = /KBO|KBL|MLB|WBC|LCK|V-?리그|빅리그|야구|농구|(?<!지)�
  */
 const PRIVATE_LIFE = /실물\s?얼굴|빨간약|사생활\s?(?:폭로|루머)|(?<![가-힣])(?:열애|파경|전?[남여]친)|전\s?[남여]자\s?친구|(?:결별|결혼|이혼|동거)설(?![계명])|혼전\s?임신|(?<![가-힣])미모(?!사)|몸매|각선미|비키니|노출\s?(?:드레스|의상)|♥/;
 export const isPrivateLife = (title: string) => PRIVATE_LIFE.test(title);
-/** 제목은 이만큼만 읽는다. 실제 제목은 가장 긴 것이 166자다(2026-12-24, 6,424개). */
-const TITLE_LIMIT = 300;
 const TAGS = /^(?:\s*(?:\[[^\]]*\]|\([^)]*\)))+\s*/;
 /** 이름은 나오지만 다른 종목을 궁금하게 하는 제목: "애플·삼성에 부품 팔더니…19% 껑충 뛴 회사", "삼성전자·삼성전기 뒤에 숨은 탄력주". */
 const POINTS_ELSEWHERE = /(?:회사|기업|종목|수혜주|관련주|탄력주|부품주|소재주|협력사)(?:은|는)?[\s?!"'”’]*(?:\[[^\]]*\]\s*)?$/;
@@ -148,8 +162,8 @@ export interface CompanyNewsRule {
   queries: string[];
   matches(title: string): boolean;
   aboutOther(title: string): boolean;
-  /** 이 회사 기사만 남기고(개인이 올린 글은 뺀다), 다른 회사나 개인이 주인공인 기사는 맨 뒤로 보낸다. 숨기지는 않는다. */
-  select<T extends { title: string; source?: string }>(items: readonly T[]): (T & { aboutOther?: true })[];
+  /** 이 회사 기사만 남기고(개인이 올린 글은 뺀다), 다른 회사나 개인이 주인공인 기사와 틀에 맞춘 분석 글·시세 쪽은 표시해서 뒤로 보낸다. 숨기지는 않는다. */
+  select<T extends { title: string; source?: string }>(items: readonly T[]): (T & NewsMarks)[];
 }
 
 export function companyNewsRule(symbol: string, requestedQuery?: string): CompanyNewsRule {
@@ -157,12 +171,22 @@ export function companyNewsRule(symbol: string, requestedQuery?: string): Compan
   const identity = companyNewsIdentity(symbol, newsNames(symbol), requestedQuery);
   const isThis = (name: { symbols: readonly string[] }) => name.symbols.some(code => issuer(code) === issuer(symbol));
   const isReporter = REPORTERS.has(symbol) || /증권$/.test(exchangeNames.get(symbol) ?? '');
+  /** 등록 이름이 소문자로 시작하는 회사(eBay, monday.com)는 소문자로 적어도 이름이다. */
+  const lowerCaseName = newsNames(symbol).some(name => /^[a-z]/.test(name));
+  /**
+   * 미국 회사 이름이 영어 제목에 낱말이 아니라 이름으로 적혔는가. 소문자로 적힌 것은 낱말이다: "20-hour workday"는 Workday가, "first solar-powered"는 First Solar가 아니다
+   * (2026-12-25, 제목 3,359개에서 걸린 21개가 모두 그런 글이었다). 흔한 낱말인 이름은 앞뒤에 오는 말까지 본다.
+   */
+  const isEnglishName = (title: string, { start, end }: Span) => isKorean(symbol) || /[가-힣]/.test(title)
+    || (lowerCaseName || !/^[a-z]/.test(title.slice(start)))
+      && (!ENGLISH_WORDS.has(symbol) || AFTER_ENGLISH_NAME.test(title.slice(end)) || BEFORE_ENGLISH_NAME.test(title.slice(0, start)));
   /** 이 회사 이름이 적힌 자리. 띄어 쓴 이름(버크셔 해서웨이)도 찾고, 다른 회사 이름의 일부(SK 하이닉스의 SK, LG·삼성전자의 LG)는 뺀다. */
   const read = (title: string) => {
     if (SAME_NAME[symbol]?.test(title)) return { own: [], listed: [] };
     const listed = listedMentions(title);
     const spans: Span[] = [...identity.mentions(title), ...listed.filter(name => isThis(name) && identity.keys.includes(name.key))];
     return { listed, own: spans.filter(span => {
+      if (!isEnglishName(title, span)) return false;
       const meant = sharedEnding(title, span);
       return (!meant.length || isThis({ symbols: meant })) && !listed.some(name => !isThis(name)
         && name.start <= span.start && name.end >= span.end && name.end - name.start > span.end - span.start);
@@ -209,8 +233,7 @@ export function companyNewsRule(symbol: string, requestedQuery?: string): Compan
     queries: identity.queries, matches, aboutOther,
     select(items) {
       const own = items.filter(item => !isPersonalPost(item.source) && matches(item.title));
-      const others = own.filter(item => aboutOther(item.title));
-      return [...own.filter(item => !others.includes(item)), ...others.map(item => ({ ...item, aboutOther: true as const }))];
+      return byNewsRank(own.map(item => isTemplated(item) ? { ...item, templated: true as const } : aboutOther(item.title) ? { ...item, aboutOther: true as const } : item));
     },
   };
 }

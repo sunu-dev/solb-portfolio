@@ -1,4 +1,5 @@
 import { companyNewsRule, type CompanyNewsRule } from '@/lib/companyNewsRule';
+import { byNewsRank, hasOwnNews, type NewsMarks } from '@/lib/newsRank';
 import { getStoredIndustry } from '@/lib/storedIndustry';
 import { loadFeed, type NewsItem } from '@/lib/serverNewsFeed';
 
@@ -9,7 +10,7 @@ import { loadFeed, type NewsItem } from '@/lib/serverNewsFeed';
  */
 export type NewsAttempt = { locale: string; status: 'ok' | 'empty' | 'unavailable'; count: number };
 export interface NewsSearchRequest { query?: string; symbol?: string; topic?: string; isEn?: boolean; maxHours: number }
-export interface NewsSearchResult { items: (NewsItem & { aboutOther?: true })[]; query?: string; attempts: NewsAttempt[] }
+export interface NewsSearchResult { items: (NewsItem & NewsMarks)[]; query?: string; attempts: NewsAttempt[] }
 
 export class NewsProviderUnavailable extends Error {
   constructor(readonly attempts: NewsAttempt[]) { super('News provider unavailable'); }
@@ -52,7 +53,7 @@ export async function searchNews(request: NewsSearchRequest): Promise<NewsSearch
   };
   let recent: NewsSearchResult['items'] = items ? select(items) : [];
   attempts.push({ locale: isEn ? 'en-US' : 'ko-KR', status: items ? recent.length ? 'ok' : 'empty' : 'unavailable', count: recent.length });
-  if (!isEn && !topic && !recent.some(item => !item.aboutOther)) {
+  if (!isEn && !topic && !hasOwnNews(recent)) {
     try {
       const fallback = rule?.queries[1] || query!;
       // US companies may have no Korean-language coverage. Search their
@@ -61,7 +62,7 @@ export async function searchNews(request: NewsSearchRequest): Promise<NewsSearch
       const fallbackLocale = english ? 'hl=en&gl=US&ceid=US:en' : 'hl=ko&gl=US&ceid=US:ko';
       const feed = await loadFeed(`https://news.google.com/rss/search?q=${encodeURIComponent(boundedQuery(fallback))}&${fallbackLocale}`, 3500);
       const found = select(feed), titles = new Set(found.map(item => item.title));
-      recent = [...found, ...recent.filter(item => !titles.has(item.title))].slice(0, 15); items = feed;
+      recent = byNewsRank([...found, ...recent.filter(item => !titles.has(item.title))]).slice(0, 15); items = feed;
       attempts.push({ locale: english ? 'en-US' : 'ko-US', status: found.length ? 'ok' : 'empty', count: found.length });
     } catch { attempts.push({ locale: 'fallback', status: 'unavailable', count: 0 }); }
   }

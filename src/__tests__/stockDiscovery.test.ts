@@ -52,6 +52,12 @@ describe("return visit evidence", () => {
     const news = recentDiscoveryNews([other, article("삼성전자 공매도 감소", now - 7200000), article("삼성전자, 공장 착공", now - 3600000)], now);
     expect(news.map((item) => item.title)).toEqual(["삼성전자, 공장 착공", "삼성전자 공매도 감소", other.title]);
   });
+  it("puts templated analysis behind every story, even when it is newest", () => {
+    const chart: NewsItem = { ...article("마이크론 주가, 저항선 부근 횡보", now - 60000), templated: true };
+    const other: NewsItem = { ...article("삼성전자 급등…마이크론 고객 이동", now - 7200000), aboutOther: true };
+    const news = recentDiscoveryNews([chart, other, article("마이크론, 공장 착공", now - 86400000)], now);
+    expect(news.map((item) => item.title)).toEqual(["마이크론, 공장 착공", other.title, chart.title]);
+  });
   it("only labels articles published after the acknowledged visit as new", () => {
     const previous = {
       viewedAt: now - 7200000,
@@ -86,6 +92,14 @@ describe("return visit evidence", () => {
       compareDiscovery(previous, { ...current, price: undefined }, [])
         .priceChange,
     ).toBeNull();
+  });
+  it("does not count templated analysis as a new article, so an older story stays ahead of it", () => {
+    const previous = { viewedAt: now - 7200000, news: [], price: 100, quoteAt: now - 7200000, currency: "USD" };
+    const chart: NewsItem = { ...article("새 차트 분석", now - 60000), templated: true };
+    const other: NewsItem = { ...article("새 다른 회사 기사", now - 120000), aboutOther: true };
+    const { news, newItems } = compareDiscovery(previous, { viewedAt: now, news: [] }, [chart, other, article("지난 기사", now - 86400000)]);
+    expect(newItems.map((n) => n.title)).toEqual([other.title]);
+    expect(news.map((n) => n.title)).toEqual(["지난 기사", other.title, chart.title]);
   });
   it("passes dated public headlines only and revises caches when evidence changes", () => {
     const safe = publicQuestionNews(

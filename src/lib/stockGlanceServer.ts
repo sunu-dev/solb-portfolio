@@ -5,6 +5,7 @@ import { deliveredCompanyBusiness } from '@/lib/companyBusiness/delivery';
 import { getEarningsReports } from '@/lib/earningsEvents';
 import { companyName, isPrivateLife } from '@/lib/companyNewsRule';
 import { headlineTier, orderHeadlines } from '@/lib/headlineOrder';
+import { newsRank } from '@/lib/newsRank';
 import { newsSearchQuery, searchNews } from '@/lib/newsSearch';
 import { withDeadline } from '@/lib/withDeadline';
 import { completeYahooQuote } from '@/utils/yahooQuote';
@@ -58,7 +59,7 @@ async function loadNews(symbol: string): Promise<{ news: GlanceNews[]; status: S
     // 카드는 맨 앞 기사 하나를 보이므로, 개인 사생활 기사는 남은 것이 그것뿐이어도 쓰지 않는다.
     const news = orderHeadlines(result.items.filter(item => !isPrivateLife(item.title))).slice(0, 3).map(item => ({
       title: item.title, source: item.source, at: new Date(Date.parse(item.pubDate)).toISOString(), url: item.link, terms: termsInHeadline(item.title),
-      event: !item.aboutOther && /[가-힣]/.test(item.title) && headlineTier(item.title) === 0,
+      event: newsRank(item) === 0 && /[가-힣]/.test(item.title) && headlineTier(item.title) === 0,
     }));
     return { news, status: news.length ? 'ok' : result.attempts.some(attempt => attempt.status === 'unavailable') ? 'unavailable' : 'empty' };
   } catch { return { news: [], status: 'unavailable' }; }

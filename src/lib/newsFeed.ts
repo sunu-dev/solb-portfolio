@@ -1,4 +1,5 @@
 import { STOCK_KR, type NewsItem, type StockItem } from '@/config/constants';
+import { byNewsRank, newsRank } from '@/lib/newsRank';
 
 export type NewsFetchResult =
   | { status: 'ok'; items: NewsItem[] }
@@ -107,13 +108,13 @@ export function mergeRelatedNews(results: { target: NewsTarget; response: NewsRe
     for (const item of response.result.items.slice(0, 6)) {
       const key = item.link || item.title;
       const existing = articles.get(key);
-      if (existing) {
-        if (!existing.relatedNames.includes(target.name)) existing.relatedNames.push(target.name);
-      } else articles.set(key, { ...item, relatedNames: [target.name] });
+      const relatedNames = [...new Set([...(existing?.relatedNames ?? []), target.name])];
+      // 삼성전자에는 남의 회사 기사여도 비에이치가 주인공이면 비에이치 소식으로 앞에 둔다.
+      articles.set(key, { ...(existing && newsRank(existing) <= newsRank(item) ? existing : item), relatedNames });
     }
   }
   const timestamp = (date: string) => new Date(date).getTime() || 0;
-  return [...articles.values()].sort((a, b) => timestamp(b.pubDate) - timestamp(a.pubDate)).slice(0, 20);
+  return byNewsRank([...articles.values()].sort((a, b) => timestamp(b.pubDate) - timestamp(a.pubDate))).slice(0, 20);
 }
 
 export function decodeNewsTitle(text: string): string {

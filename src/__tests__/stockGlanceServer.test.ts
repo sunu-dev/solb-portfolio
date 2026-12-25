@@ -20,6 +20,12 @@ it('종목 카드는 이 회사 기사를 먼저 보이고, 이름만 나온 다
   ]);
 });
 
+it('틀에 맞춘 분석 글은 있었던 일로 세지 않고, 가격만 말하는 기사보다도 뒤에 둔다', async () => {
+  answerWith(['마이크론 주식 움직였습니다: 변동을 뒷받침하는 사실', '마이크론 주가 1.2% 상승', '마이크론, 새 HBM 출하 시작']);
+  const glance = await loadStockGlance('MU');
+  expect(glance.news.map(item => [item.title, item.event])).toEqual([['마이크론, 새 HBM 출하 시작', true], ['마이크론 주가 1.2% 상승', false], ['마이크론 주식 움직였습니다: 변동을 뒷받침하는 사실', false]]);
+});
+
 it('등록 이름이 케이티인 회사는 KT로 찾고 KT로 부른다', async () => {
   const fetcher = answerWith(['KT&amp;G, 출소자 사회 복귀 돕는다', 'KT, 요금제 개편']);
   const glance = await loadStockGlance('030200.KS');

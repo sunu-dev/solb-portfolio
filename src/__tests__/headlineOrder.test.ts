@@ -24,6 +24,12 @@ describe('첫 기사 고르기', () => {
     expect(orderHeadlines([other, price, english, own])).toEqual([own, price, english, other]);
   });
 
+  it('틀에 맞춘 분석 글과 시세 쪽은 한글 제목이어도 다른 회사 기사보다 뒤에 둔다', () => {
+    const chart = { title: '마이크론 주식 움직였습니다: 변동을 뒷받침하는 사실', templated: true as const }, both = { title: '삼성전자 반등에 마이크론도 지지선 확인', templated: true as const, aboutOther: true as const };
+    const other = { title: 'Samsung slides, Micron customers wait', aboutOther: true as const }, outlook = { title: 'Micron price target raised' };
+    expect(orderHeadlines([chart, both, other, outlook])).toEqual([outlook, other, chart, both]);
+  });
+
   it('한글 제목은 전망 기사라도 영문 제목보다 먼저 보인다', () => {
     expect(titles(['Apple opens a new plant', '애플 주가 전망'])).toEqual(['애플 주가 전망', 'Apple opens a new plant']);
   });

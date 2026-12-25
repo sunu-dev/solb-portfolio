@@ -1,4 +1,5 @@
 import type { NewsItem } from "@/config/constants";
+import { newsRank } from "@/lib/newsRank";
 
 export const DISCOVERY_PREFIX = "joobi_discovery_v1:";
 export interface DiscoverySnapshot {
@@ -108,8 +109,8 @@ export function recentDiscoveryNews(
       seen.add(key);
       return true;
     })
-    // 다른 회사가 주인공인 기사는 최신이어도 뒤에 둔다.
-    .sort((a, b) => Number(!!a.aboutOther) - Number(!!b.aboutOther) || Date.parse(b.pubDate) - Date.parse(a.pubDate))
+    // 다른 회사가 주인공인 기사와 틀에 맞춘 분석 글·시세 쪽은 최신이어도 뒤에 둔다.
+    .sort((a, b) => newsRank(a) - newsRank(b) || Date.parse(b.pubDate) - Date.parse(a.pubDate))
     .slice(0, 12);
 }
 export function publicQuestionNews(
@@ -140,9 +141,11 @@ export function compareDiscovery(
 ) {
   const news = recentDiscoveryNews(items, current.viewedAt);
   // An article absent from an earlier short feed is not automatically a new event.
+  // 틀에 맞춘 분석 글과 시세 쪽은 새로 올라와도 새 기사로 세지 않는다. 새 기사를 먼저 보이는 화면에서도 맨 뒤에 남는다.
   const newItems = previous
     ? news.filter(
         (n) =>
+          !n.templated &&
           Date.parse(n.pubDate) > previous.viewedAt &&
           !previous.news.includes(newsKey(n)),
       )

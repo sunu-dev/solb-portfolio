@@ -228,6 +228,22 @@ it('never uses a story about a person\'s private life or a personal post as evid
   expect(packet.evidence.filter(item => item.url.startsWith('https://example.com/')).map(item => item.title)).toEqual(['SOOP, 스트리머 대상 개최']);
 });
 
+it('searches by name as well when the first search only finds templated analysis, and cites that analysis last', async () => {
+  vi.useFakeTimers(); const now = Date.parse('2026-12-24T07:00:00Z'); vi.setSystemTime(now);
+  state.companies.mockResolvedValue({ cards: [], warnings: [] }); state.policies.mockResolvedValue({ cards: [], warnings: [] });
+  state.market.mockResolvedValue({ servedAt: new Date(now).toISOString(), runs: [], events: [] });
+  const chart = 'SOOP 주가, 지지선 부근 횡보', second = 'SOOP 주가, 저항선 앞두고 숨 고르기', other = '네이버 급등…SOOP 이용자 이동 기대', report = 'SOOP, 스트리머 대상 개최';
+  const row = (title: string, id: number) => { const source = title === chart || title === second ? 'Traders Union' : '매체'; return `<item><title>${title} - ${source}</title><link>https://example.com/${id}</link><pubDate>${new Date(now - 7200000 * (id + 1)).toUTCString()}</pubDate><source>${source}</source></item>`; };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (!url.includes('news.google')) return Response.json({ chart: { result: [{ meta: { regularMarketTime: Date.parse('2026-12-24T06:30:00Z') / 1000, currency: 'KRW', exchangeTimezoneName: 'Asia/Seoul' },
+      timestamp: ['2026-12-23', '2026-12-24'].map(d => Date.parse(d + 'T00:00:00Z') / 1000), indicators: { quote: [{ close: [50000, 51000] }] } }] } });
+    const byName = new URL(url).searchParams.get('q')!.startsWith('"SOOP"');
+    return new Response(`<rss><channel>${(byName ? [second, report] : [chart, other]).map((title, id) => row(title, id + (byName ? 0 : 2))).join('')}</channel></rss>`);
+  }));
+  const packet = await collectAssistantEvidence('067160.KQ', '5d');
+  expect(packet.evidence.filter(item => item.url.startsWith('https://example.com/')).map(item => item.title)).toEqual([report, other, second, chart]);
+});
+
 it('searches by name as well when the first search only finds another company\'s story, and keeps that story last', async () => {
   vi.useFakeTimers(); const now = Date.parse('2026-12-24T07:00:00Z'); vi.setSystemTime(now);
   state.companies.mockResolvedValue({ cards: [], warnings: [] }); state.policies.mockResolvedValue({ cards: [], warnings: [] });

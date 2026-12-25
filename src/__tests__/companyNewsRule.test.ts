@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { companyName, companyNewsRule, listedMentions } from '@/lib/companyNewsRule';
+import { isTemplated } from '@/lib/serverNewsFeed';
 
 // 제목은 대부분 2026-12-24 뉴스 검색 결과에 실제로 있던 것이다.
 const matching = (symbol: string, titles: string[]) => titles.filter(companyNewsRule(symbol).matches);
@@ -83,6 +84,112 @@ describe('이 회사 기사인가', () => {
   it('이름에 blog가 들어간 매체의 기사는 그대로 보인다', () => {
     const article = { title: 'Tesla Model 3 Doors Trapped Father and Son in Fire, Lawsuit Claims', source: 'Autoblog' };
     expect(companyNewsRule('TSLA').select([article])).toEqual([article]);
+  });
+
+  // 대부분 2026-12-25에 영어로 찾은 결과에 실제로 있던 제목
+  it.each([
+    ['V', ['Visa Stock Hits Record High: What’s Driving the Rally?', 'Visa and Mastercard Shares Both Hit Record Highs as Payment Giants Become Safe Havens', 'How Mastercard and Visa Make Money', 'Visa Sees Canadian E-Commerce Growth Outpace U.S.: A Growth Catalyst?', 'Here’s What Strengthens Visa’s (V) Durable Competitive Position'], ['French Visa Refused in the U.S. as Incomplete, but Nobody Asked for the Missing Document', 'Hainan Widens Visa-Free Entry to 81 Countries: What it Means for Travellers', 'Trump’s white-collar visa clampdown threatens India’s $100B GCC sector']],
+    ['SNAP', ['Snap’s CEO wants us to stop staring at our phones. His solution? $2,200 glasses.', '3 Key Insights Investors Should Know About Snap Stock'], ['New farm bill delays SNAP funding changes as Nevada food pantries face growing demand', 'Trump signs sweeping farm bill into law as Snap cuts delayed', 'New 2026 Law Changes SNAP: What You Need to Know', 'Key Snap Counts, Critical Stats, Studs and Duds After Packers Beat Dolphins']],
+    ['MSTR', ['Strategy Buys More Bitcoin as Saylor Downplays Quantum Threat', 'Strategy (MSTR) Stock May Be Cheap Despite Fresh Bitcoin Transfer Concerns'], ['Stroll credits ’good strategy’ for points finish in his home Grand Prix', 'Pentagon unveils new cyber strategy that highlights AI threats and opportunities', 'A Bitcoin Strategy for Cautious Retirees', 'The company’s Strategy wins over investors']],
+    ['TGT', ['Target COO Lisa Roath wants to make work easier for the retailer’s 350,000 workers', 'Target (TGT) Dropped, So What Is Drawing Fresh Attention?', 'Target Stock Is Up About 66% in 2026. Here’s the Price at Which I Think It’s a Buy.', 'Target shares gain as Telsey lifts price target'], ['Yankees Potential Free Agent Target: J.P. Crawford', 'Atalanta set asking price for Juventus target Bernasconi', '4 Reasons Nvidia’s Biggest Fan on Wall Street Cut His Stock Target', 'Micron Gets a $1,300 Price Target Says Top Analyst']],
+    ['TOST', ['Toast Expands Restaurant Footprint With Vertex to Drive Growth', 'Toast: The FTC Lawsuit Does Not Threaten The Real Moat (NYSE:TOST)'], ['Wine investors toast gains after three years in the red', 'A Toast to Winter']],
+    ['XYZ', ['Cash App operator Block Inc. fined nearly $1B for ’willfully’ ignoring money laundering policies', 'Cash App’s Block fined nearly $1B over money laundering violations'], ['AG Coleman announces $5M settlement with H&R Block for deceptive tax practices', 'H&R Block agrees to pay $5 million', 'Jefferson Street Block Party', 'LFR fights duplex fire in 1900 block of 23rd Street']],
+    ['BOX', ['Box adds Anthropic plugin to let agents into enterprises'], ['Four dead after car, box truck collision on NYS Thruway', 'Dune 3 Box Office Passes Huge Milestone 6X Quicker Than The OG Movie']],
+    ['CHWY', ['‘Important milestone’ as Chewy opens Seattle-area practice', 'Why Chewy (CHWY) Stock Is Up Today'], ['Mark "Chewy" A. Charlton obituary', 'Jinx Salmon Bites, Soft & Chewy Jerky Dog Treats, 15oz']],
+    ['WDAY', ['Workday co-founder and billionaire David Duffield sells $17.7 million in shares', 'Workday’s $1.9B Cloud Deal Is 1.8x Its Prior Hosting Total'], ['The 9-to-5 Workday May Be Dying. But Workers Could Lose Something Else Along With It', 'They’re not done when the workday is over', 'Invasive Species Removal Volunteer Workday']],
+    ['GAP', ['Gap: Core Brand Revival At Cheap P/E Multiples (Rating Upgrade) (NYSE:GAP)'], ['Can drones fill the gap as Japan mulls navy downsize?', 'The Gap Between Production Planning and Shop Floor Reality', 'Closing the Gap: Addressing Geographical Discrepancies in Paediatric Cholestatic Liver Disease']],
+    ['SNOW', ['AT&T Settles US FCC Snowflake Breach Probe for $90M', 'Snowflake CEO on the Future of Software Consolidation'], ['Snowflake formation: The science behind their unique shapes', 'Holbrook vs Snowflake Girls Basketball - Dec 19, 2026', 'Heavy snow cancels Bellevue’s Snowflake Lane for Dec. 20']],
+    ['DKNG', ['California AG Bonta sues DraftKings over DFS platform', 'California sues DraftKings, seeks to halt its operations'], ['Use DraftKings promo code to get $150 bonus bets for Texans-Eagles, Thursday Night Football', 'NFL DFS Picks: Best DraftKings Fantasy Football Plays for Week 15', 'Tracking the leaders for DraftKings King of the Court: Tuesday 12/22/26', 'DraftKings Sunday Showdown: Week 15']],
+    ['FSLR', ['New tariffs won’t hit First Solar, but it’s raising panel prices anyway'], ['Aptera delivers its first solar-powered three-wheeler, promising up to 400 miles per charge']],
+  ])('영어로 찾은 제목에서는 낱말이나 다른 뜻이 아니라 회사로 쓰였을 때만 인정한다: %s', (symbol, own, words) => {
+    expect(matching(symbol, [...own, ...words])).toEqual(own);
+  });
+
+  it.each([
+    ['SNAP', '스냅($SNAP), AI 안경 출시 앞두고 5% 상승'], ['V', 'Visa·Mastercard, 스테이블코인 결제 확대'], ['BOX', 'Box, 뉴욕 증시서 2% 상승 마감'], ['TGT', 'Target, 목표주가 상향에 3% 상승'], ['MSTR', '마이크로스트래티지(Strategy), 부채 발행 중단'],
+  ])('우리말 제목에 적힌 영문 이름은 낱말로 보지 않는다: %s', (symbol, title) => expect(matching(symbol, [title])).toEqual([title]));
+
+  it.each([
+    ['EBAY', 'Who Owns Etsy? Its Shareholders, and eBay Now Has Depop'], ['MNDY', 'Why monday.com shares are sliding today'], ['ELF', 'e.l.f. Beauty names new chief brand officer'],
+  ])('등록 이름이 소문자로 시작하는 회사는 소문자로 적혀도 인정한다: %s', (symbol, title) => expect(matching(symbol, [title])).toEqual([title]));
+});
+
+/** 2026-12-24와 12-25에 회사 이름으로 찾은 결과에 실제로 있던 제목. 규칙마다 하나씩 둔다. */
+const TEMPLATED = [
+  // 시장과 견준 하루 움직임
+  'Why Affirm Holdings (AFRM) Dipped More Than Broader Market Today', 'Advanced Micro Devices (AMD) Suffers a Larger Drop Than the General Market: Key Insights', 'Why the Market Dipped But Meta Platforms (META) Gained Today',
+  'DraftKings Inc. Cl A stock rises Thursday, outperforms market', 'Plug Power Inc. stock underperforms Tuesday when compared to competitors', 'Advanced Micro Devices Inc Stock (AMD) Opened Down by 7.09% on Dec 22: Facts Behind the Movement',
+  'Taiwan Semiconductor Manufacturing Co Ltd (TSM) 주식 움직였습니다 상승 3.22%에 11월27일: 변동을 뒷받침하는 사실',
+  // 종목 소개와 값 매기기
+  'Meta Platforms, Inc. (META) Is a Trending Stock: Facts to Know Before Betting on It', 'Investors Heavily Search Enphase Energy, Inc. (ENPH): Here is What You Need to Know', 'Zscaler, Inc. (ZS) is Attracting Investor Attention: Here is What You Should Know',
+  'Why Is Workday (WDAY) Down 9.8% Since Last Earnings Report?', 'ChargePoint Holdings, Inc. (CHPT) Hit a 52 Week High, Can the Run Continue?', 'Bull of the Day: Cisco Systems (CSCO)', "Here's Why Lockheed Martin (LMT) is a Strong Value Stock",
+  'Are You Looking for a Top Momentum Pick? Why Cisco Systems (CSCO) is a Great Choice', 'How Much Upside is Left in Super Micro (SMCI)? Wall Street Analysts Think 53.5%', 'Zoom (ZM) Is Considered a Good Investment by Brokers: Is That True?',
+  'Analysts Offer Insights on Communication Services Companies: AT&T (T) and Meta Platforms (META)', 'Following Lightbridge And Meta News Is Oklo (OKLO) Still Below Fair Value?', 'Intel Corporation Stock 12‑Month Price Target Cut to $85.47, Implies 50% Upside',
+  'Celsius Holdings, Inc. 12개월 목표주가 40.79달러로 상향, 상승 여력 18%',
+  // 살지 말지, 얼마가 될지
+  'Nvidia vs. Broadcom: Which Is the Better AI Chip Stock for 2027?', "Should You Buy Micron Technology Stock While It's Below $1,000?", 'Down 96% Over the Last 5 Years, Is Plug Power Stock a Buy for 2027?', 'Micron Stock Is Down 34% From Its Record. Time to Buy the Dip?',
+  'Micron Has Soared 171% This Year, but Memory Fears Linger. What Will It Take to Get MU Stock Back to $800?', "Prediction: Here's the Micron Stock Price I Expect at the End of 2028", 'A $500 Investment in Micron Could Be Worth This Much by the End of 2027',
+  "If You'd Invested $1,000 in Plug Power 5 Years Ago, Here's What You'd Have Today",
+  // 시세·옵션·재무·공시 자료 쪽
+  'OKLO Jan 2027 16.000 call (OKLO270108C00016000) Stock Price, News, Quote & History', 'CELH Stock Price and Chart — NASDAQ:CELH', 'Upstart Holdings, Inc. Price, UPSTc Price, Live Charts, and Marketcap - Coinbase Mexico',
+  'D-Wave Quantum Tokenized Stock (Backpack Securities): Funding, Investors, Team and Key Events', 'Meta Platforms Inc (ZMET.NE) Seasonal Returns Chart - Yahoo Finance', 'OKLO Feb 2027 25.000 put (OKLO270219P00025000) Stock Historical Prices & Data - Yahoo Finance',
+  'NuScale Power Corporation (SMR) Options Chain - Yahoo Finance', 'TJX,ULTA,KO,F,CAKE,EXPE,WSM,TOL,BUD,COST,ETSY,CAVA,CVNA,BKNG,AMZN,WMT,CART | Stock Prices | Quote Comparison - Yahoo Finance', 'IBM vs QBTS stock comparison - side by side',
+  'Advanced Micro Devices, Inc. Market Cap – FWB:AMD', 'Wells Fargo & Company Indicators | RSI, Moving Averages & Strength vs BTC', 'Wells Fargo & Company Seasonality | WFC Monthly Returns by Year', 'MU|Micron Technology Inc|가격:769.980|Chg%:-1.050',
+  'CarGurus, Inc. (CARG) Stock Forecasts', 'Oklo Inc (OKLO) Stock Forecast & Analyst Price Targets', 'ASTS Stock Price Prediction: $96 Bull and $44 Bear', 'Advanced Micro Devices, Inc. (AMD03.BK) Analyst insights, Price targets and Recommendations',
+  'Super Micro Computer Inc (MS51.HA) Analyst Ratings, Estimates & Forecasts - Yahoo Finance', 'AXP 예상 & 목표가', 'Hims & Hers Health Inc (82W.HM) cash flow', 'Hims & Hers Health Inc. R (82W.HM) Q4 FY2025 earnings call transcript',
+  'Transcript : Zoom Communications, Inc. Presents at 55th Annual Nasdaq Investor Conference, Dec-08-2026 02:00 PM', 'Super Micro Computer Inc (MS51.HA) valuation measures and financial statistics', 'Workday (WDAY) Earnings Dates, Call Summary & Reports',
+  'First Solar (0R06) Q1 2024 Earnings Report - Results, Call & Slides', 'Zoom Communications (ZM) Dividend History, Yield & Ex-Date', 'UPST dividend - Upstart Holdings Inc. dividend history & ex-dates', 'Super Micro Computer Inc (MS51.HA) Stock Major Holders - Yahoo Finance',
+  'Roku Inc (R35.HM) insider ownership and holdings', 'Chewy Inc (3HH.DE) recent insider transactions', 'ENPHASE ENERGY, INC. - COMMON STOCK - Lucy McBath Congressional Trade on Feb. 23, 2023', 'Applied Materials: Little Has 15,498 Shares Withheld for Taxes',
+  'Wells Fargo & (WFC): Auto-callable notes tied to lowest of three indexes, due 2030', 'Form 4 Advanced Micro Devices For: 18 December By Investing.com', "Affirm Officer O'Hare Proposes to Sell 5,539 Shares | AFRM SEC Filing - Form 144",
+  'UiPath, Inc. (PATH) latest stock news and headlines – Yahoo Finance', 'Conagra Brands Inc (CAG) Stock News Today', 'Rocket Lab Corporation (RKLB) Company Profile & Facts - Yahoo Finance', 'Upstart Holdings Inc. Company & People | UPST',
+  'Oklo Inc (7X5.HM) Stock Forum & Discussion - Yahoo Finance', 'ChargePoint Holdings, Inc. Podcast | CHPT Podcasts & Related Content', 'AMD - Advanced Micro Devices, Inc. | News',
+];
+/** 위의 틀과 같은 낱말이 들었지만 있었던 일을 전하는 기사. */
+const REPORTED: [title: string, source: string][] = [
+  ['Upstart CEO calls shares ’most undervalued stock I know of’', 'Investing.com'], ['Micron Earnings: Lowering Fair Value Estimate on Dangerous Deceleration', 'Morningstar'], ['Micron (MU) Q1 2027 Earnings Call Transcript', 'The Motley Fool'],
+  ['60 Minutes Transcript: Singapore, the U.S., China and Nvidia AI chips', 'CBS News'], ['The Annual: Pinterest predicts 2027', 'Campaign Middle East'], ['Amazon drone delivery now live in Fort Wayne', 'WPTA'],
+  ['Rocket Lab Wraps Up Iridium Buy, Solidifying Vertical Integration Push', 'Dealbreaker'], ['Best Buy class action claims price match guarantee a bait-and-switch scheme', 'Top Class Actions'], ['Oklo general counsel sells $3,949 in stock to cover taxes', 'Investing.com'],
+  ['Intel wins China purchase commitments for AI chips worth up to $22B: report (INTC)', 'Seeking Alpha'], ['Meta Platforms Insider Sold Shares Worth $1,062,850, According to a Recent SEC Filing', 'marketscreener.com'],
+  ['General Mills profit outlook prompts Jefferies to cut forecasts', 'Yahoo Finance'], ['Micron, Broadcom, CrowdStrike Insiders Cash Out Millions As AI Stocks Regain Momentum', 'Yahoo Finance'], ['From AI euphoria to anxiety: Nvidia’s turbulent 2026 in five charts', 'Reuters'],
+  ['Cisco Stock Has Surged 73% in 2026 but Its Dividend Grew Just 2.4%', 'The Globe and Mail'], ['자동차도 전자기기 시대…전장 부품주에 매수세 몰린다', '핀포인트뉴스'], ['오늘 알리바바 주가가 오른 이유는?', 'Investing.com 한국어'],
+];
+
+describe('틀에 맞춘 분석 글과 시세 쪽', () => {
+  it('회사 이름만 바꿔 되풀이하는 문장과 시세 자료 쪽은 어디에서 왔든 알아본다', () => {
+    expect(TEMPLATED.filter(title => !isTemplated({ title, source: 'Yahoo Finance' }))).toEqual([]);
+  });
+
+  it('같은 낱말이 들어도 있었던 일을 전하는 기사는 그대로 둔다', () => {
+    expect(REPORTED.filter(([title, source]) => isTemplated({ title, source }))).toEqual([]);
+  });
+
+  it('거의 모든 글이 그런 곳은 제목을 보지 않는다', () => {
+    const title = 'Micron opens new Idaho plant';
+    const sources = ['TIKR.com', 'Simply Wall St', 'GuruFocus', 'MarketBeat', 'Trefis', 'Kalkine', 'Kalkine Media', 'kalkine.com', 'kalkine.ca', 'kalkine.co.uk', 'StockInvest.us', 'Stock Traders Daily', 'StocksToTrade', 'CoinCodex', 'Mitrade', 'LiteFinance', 'Pluang', '富途牛牛', 'extraETF'];
+    expect(sources.filter(source => !isTemplated({ title, source }))).toEqual([]);
+    expect(isTemplated({ title, source: 'Reuters' })).toBe(false);
+    expect(isTemplated({ title })).toBe(false);
+  });
+
+  it.each([
+    ['Traders Union', '삼성전자 주가, 주요 가격대 부근 횡보 속 ₩173,850 지지선 유지', 'KT, 800억 원 펀드 결성해 AI 반도체·피지컬 AI 투자 확대'],
+    ['Traders Union', 'Adobe stock price outlook: MA-50 caps the rebound', '헬스케어주 강세 주도 종목들이 숨 고르기에 들어가며 모더나 주가 거의 3% 하락'],
+    ['FinanceFeeds', '샌디스크 주가 전망: 낸드 수요가 관건', '샌디스크 주가 7.5% 하락, 칩 수출 매도세 영향'],
+    ['TradingKey', '팔란티어 주가 예측: 2027년 어디까지', 'Visa and Mastercard Shares Both Hit Record Highs as Payment Giants Become Safe Havens'],
+  ])('기사와 분석 글을 함께 올리는 곳은 제목으로 가린다: %s', (source, analysis, news) => {
+    expect([analysis, news].map(title => isTemplated({ title, source }))).toEqual([true, false]);
+  });
+
+  it('차트 용어는 다른 언론이 쓰면 기사로 둔다', () => {
+    expect(isTemplated({ title: '코스피, 기관 매수세에 2.7% 오른 5290 마감', source: '증권일보' })).toBe(false);
+  });
+
+  it('숨기지 않고, 다른 회사가 주인공인 기사보다도 뒤에 둔다. 국내 회사도 같다', () => {
+    const chart = { title: '삼성전자 주가, 주요 가격대 부근 횡보 속 ₩173,850 지지선 유지', source: 'Traders Union' };
+    const both = { title: '비에이치, 삼성전자 반등에 박스권 돌파', source: 'Traders Union' };
+    const other = { title: '비에이치 주가 22% 급등…삼성전자·북미 로봇 고객사 확대 기대', source: '뉴스핌' };
+    const own = { title: '삼성전자, 평택 공장 착공', source: '연합뉴스' };
+    expect(companyNewsRule('005930.KS').select([chart, both, other, own])).toEqual([own, { ...other, aboutOther: true }, { ...chart, templated: true }, { ...both, templated: true }]);
   });
 });
 
@@ -178,6 +285,8 @@ describe('제목 속 상장사 찾기', () => {
   it('비정상적으로 긴 제목에서도 멈추지 않는다', () => {
     const started = performance.now();
     for (const piece of ['삼성전자, ', '한국 ', '에 속 ', '"', '… ', '[특징주] ']) companyNewsRule('005930.KS').select([{ title: piece.repeat(20000) + '삼성전자' }]);
+    for (const piece of ['Snap ', '(A) stock ', 'vs a: ', 'is a b ', 'form 4 for ', '$1 in ', 'price ', '12-month price target '])
+      for (const source of ['Yahoo Finance', 'Traders Union']) companyNewsRule('SNAP').select([{ title: piece.repeat(20000) + 'Snap CEO', source }, { title: 'Snap CEO ' + piece.repeat(20000), source }]);
     expect(performance.now() - started).toBeLessThan(3000);
   });
 
