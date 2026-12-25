@@ -20,7 +20,7 @@
     "lint:darkmode": "node scripts/lint-darkmode.mjs",
     "lint:darkmode:soft": "node scripts/lint-darkmode.mjs --soft",
     "lint:tour-anchors": "node scripts/lint-tour-anchors.mjs",
-    "prebuild": "npm run lint:ui && npm run lint:alerts && npm run lint:korean && npm run lint:darkmode && npm run lint:tour-anchors && npm test && npm run test:explanations && npm run test:tools",
+    "prebuild": "export NODE_ENV=production && npm run lint:ui && npm run lint:alerts && npm run lint:korean && npm run lint:darkmode && npm run lint:tour-anchors && npm test && npm run test:explanations && npm run test:tools",
     "test:explanations": "EXPLANATION_AUDIT_RUN=1 vitest run src/__tests__/explanationGraphAudit.test.ts src/__tests__/fundGraphAudit.test.ts",
     "typecheck": "tsc --noEmit",
     "verify": "npm run typecheck && npm run lint:ui && npm run lint:alerts && npm run lint:korean && npm run lint:darkmode && npm run lint:tour-anchors && npm test && npm run test:tools",

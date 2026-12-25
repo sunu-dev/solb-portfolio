@@ -6,20 +6,20 @@ import type { DiscoveryHistory } from '@/lib/stockDiscovery';
 
 const now = Date.parse('2026-12-26T04:10:00+09:00'), hour = 3600_000;
 const visit = vi.hoisted(() => ({ version: 1, lessons: {}, questions: {}, stocks: {} }) as DiscoveryHistory);
-const button = vi.hoisted(() => ({ press: () => {} }));
 vi.mock('@/hooks/useDiscoveryHistory', () => ({ useDiscoveryHistory: () => ({ ready: true, history: visit }) }));
 vi.mock('@/hooks/useNow', () => ({ useNow: () => Date.parse('2026-12-26T04:10:00+09:00') }));
 vi.mock('@/lib/usageTelemetry', () => ({ usageEvent: vi.fn() }));
 vi.mock('@/lib/stockDiscovery', async original => ({ ...await original<object>(), updateDiscovery: (_: string, mutate: (history: DiscoveryHistory) => void) => { mutate(visit); return true; } }));
-// 화면을 문자열로만 그리므로, '여기까지 확인했어요'를 누를 때 할 일은 그릴 때 받아 둔다.
-vi.mock('react/jsx-dev-runtime', async original => {
-  const runtime = await original<typeof import('react/jsx-dev-runtime')>();
-  return { ...runtime, jsxDEV: (...args: Parameters<typeof runtime.jsxDEV>) => {
-    const props = args[1] as { onClick?: () => void };
-    if ('data-brief-ack' in props) button.press = props.onClick!;
-    return runtime.jsxDEV(...args);
-  } };
+// 화면을 문자열로만 그리므로, '여기까지 확인했어요'를 누를 때 할 일은 그릴 때 받아 둔다. JSX를 만드는 모듈은 시험 모드와 운영 모드(Vercel 빌드)가 달라 둘 다 지켜본다.
+const button = vi.hoisted(() => {
+  const found = { press: () => {}, watch: async (original: () => Promise<object>) => Object.fromEntries(Object.entries(await original()).map(([name, make]) => [name, typeof make !== 'function' ? make : (...args: [unknown, { onClick: () => void }]) => {
+    if ('data-brief-ack' in args[1]) found.press = args[1].onClick;
+    return make(...args);
+  }])) };
+  return found;
 });
+vi.mock('react/jsx-dev-runtime', button.watch);
+vi.mock('react/jsx-runtime', button.watch);
 import StockReturnBrief from '@/components/analysis/StockReturnBrief';
 import StockVisitSummary from '@/components/analysis/StockVisitSummary';
 
