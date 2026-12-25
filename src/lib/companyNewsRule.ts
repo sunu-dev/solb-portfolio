@@ -4,6 +4,7 @@ import { STOCK_KR } from '@/config/constants';
 import { EXTRA_ALIASES } from '@/config/stockSearchAliases';
 import { COMPANY_NEWS_ALIASES, PRESS_NAMES, companyNewsIdentity, nameTail, readsAsCompany } from './companyNewsIdentity';
 import { fundNewsRule } from './fundNewsRule';
+import { isPersonalPost } from './serverNewsFeed';
 import { getStoredIndustry } from './storedIndustry';
 
 const compact = (name: string) => name.replace(/\s+/g, '').toLowerCase();
@@ -32,8 +33,8 @@ const SAME_NAME: Record<string, RegExp> = {
   '217500.KQ': /지수|편입/, '313760.KQ': /머라이어/, '079370.KQ': /컴투스|오만의 신/, '000910.KS': /퍼시픽|웨스턴|유럽 유니온/, '034310.KS': /Nice SpA/i,
 };
 
-/** 기사가 아닌 제목: 기사를 옮긴 블로그 글("…20억 더 줬다 : 네이버 블로그")과 사진 설명("사진=FNC엔터테인먼트"). */
-const NOT_ARTICLE = /: 네이버 블로그$|^\s*사진\s?=/;
+/** 기사가 아니라 사진 설명인 제목: "사진=FNC엔터테인먼트". */
+const PHOTO_CREDIT = /^\s*사진\s?=/;
 
 interface ListedName { key: string; tail: RegExp; symbols: string[] }
 const HANGUL_TAIL = new RegExp(`^${nameTail('가')}`), LATIN_TAIL = new RegExp(`^${nameTail('A')}`, 'i');
@@ -147,7 +148,7 @@ export interface CompanyNewsRule {
   queries: string[];
   matches(title: string): boolean;
   aboutOther(title: string): boolean;
-  /** 이 회사 기사만 남기고, 다른 회사나 개인이 주인공인 기사는 맨 뒤로 보낸다. 숨기지는 않는다. */
+  /** 이 회사 기사만 남기고(개인이 올린 글은 뺀다), 다른 회사나 개인이 주인공인 기사는 맨 뒤로 보낸다. 숨기지는 않는다. */
   select<T extends { title: string; source?: string }>(items: readonly T[]): (T & { aboutOther?: true })[];
 }
 
@@ -203,11 +204,11 @@ export function companyNewsRule(symbol: string, requestedQuery?: string): Compan
     }
     return false;
   };
-  const matches = (title: string) => !NOT_ARTICLE.test(title) && (identity.hasTicker(title) || read(title.slice(0, TITLE_LIMIT)).own.length > 0);
+  const matches = (title: string) => !PHOTO_CREDIT.test(title) && (identity.hasTicker(title) || read(title.slice(0, TITLE_LIMIT)).own.length > 0);
   return {
     queries: identity.queries, matches, aboutOther,
     select(items) {
-      const own = items.filter(item => matches(item.title));
+      const own = items.filter(item => !isPersonalPost(item.source) && matches(item.title));
       const others = own.filter(item => aboutOther(item.title));
       return [...own.filter(item => !others.includes(item)), ...others.map(item => ({ ...item, aboutOther: true as const }))];
     },

@@ -1,4 +1,13 @@
 export interface NewsItem { title: string; link: string; pubDate: string; source: string; description: string }
+
+/**
+ * 언론사가 아니라 누구나 글을 올리는 곳. 회사 뉴스 검색에 실제로 나온 이름만, 구글 뉴스에 적힌 그대로 둔다('블로그'는 네이버 블로그의 휴대폰 주소).
+ * Autoblog 같은 매체가 있어 'blog'가 든 이름을 통째로 막지 않는다.
+ */
+const PERSONAL_SOURCES = new Set(['네이버 프리미엄콘텐츠', '브런치', '티스토리', '블로그', 'Naver Blog', 'Moomoo', 'Substack', 'YouTube']);
+/** 기사가 아니라 개인이 올린 글인가. */
+export const isPersonalPost = (source = '') => PERSONAL_SOURCES.has(source);
+
 const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36';
 
 function xmlText(value: string): string {

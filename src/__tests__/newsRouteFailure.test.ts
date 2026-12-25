@@ -3,7 +3,7 @@ import {NextRequest} from 'next/server';
 vi.mock('@/lib/serverLogger',()=>({logServerApi:vi.fn()}));
 import {GET} from '@/app/api/news/route';
 const feed=(body='')=>new Response(`<rss><channel>${body}</channel></rss>`);
-const item=(title:string,date:string)=>`<item><title>${title} - Source</title><link>https://example.com/${title}</link><pubDate>${date}</pubDate><source>Source</source></item>`;
+const item=(title:string,date:string,source='Source')=>`<item><title>${title} - ${source}</title><link>https://example.com/${title}</link><pubDate>${date}</pubDate><source>${source}</source></item>`;
 let request:ReturnType<typeof vi.fn>;
 beforeEach(()=>{request=vi.fn();vi.stubGlobal('fetch',request)});
 afterEach(()=>vi.unstubAllGlobals());
@@ -56,6 +56,12 @@ describe('company feed window and identity', () => {
   expect(response.status).toBe(502);
   expect(response.headers.get('cache-control')).toBe('no-store');
   expect((await response.json())._meta).toMatchObject({status:'unavailable',attempts:[{status:'empty'},{status:'unavailable'}]});
+ });
+ it('searches again by name when the first search only finds a personal post',async()=>{
+  const now=new Date().toUTCString();
+  request.mockResolvedValueOnce(feed(item('셀바스AI 심층 기업 분석',now,'브런치'))).mockResolvedValueOnce(feed(item('셀바스AI, 음성인식 공급 계약',now)));
+  const response=await load('symbol=108860.KQ&maxHours=168');
+  expect((await response.json()).items.map((row:{title:string})=>row.title)).toEqual(['셀바스AI, 음성인식 공급 계약']);
  });
  it('checks English company coverage when Korean US-company news is empty',async()=>{
   request.mockResolvedValueOnce(feed()).mockResolvedValueOnce(feed(item('CarGurus reports new product',new Date().toUTCString())));

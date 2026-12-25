@@ -1,5 +1,6 @@
 import { nameTail } from './companyNewsIdentity';
 import type { CompanyNewsRule } from './companyNewsRule';
+import { isPersonalPost } from './serverNewsFeed';
 
 /**
  * 미국 상장상품(ETF)의 기사 규칙. 기사는 상품을 등록 이름이 아니라 종목 코드로 부른다: 2026-12-25에 JEPI를 'JP MORGAN EQUITY PREMIUM INCOME 주가'로 찾으면 이레 동안 0건이었다.
@@ -13,8 +14,8 @@ const PRESS = new Set([
   'ETF.com', 'ETF Trends', 'ETF Database', 'Invezz', 'FXEmpire', 'FinanceBuzz', "Schaeffer's Investment Research", 'CoinDesk', 'Cointelegraph', 'The Block', 'Decrypt', 'GlobeNewswire', 'PR Newswire', 'Business Wire',
   'The Economic Times', 'BeInCrypto', 'Chosunbiz', 'SBS Biz', 'YTN', 'JTBC', 'Daum',
 ]);
-/** 우리말 이름의 출처는 거의 모두 언론사다. 개인 글을 모은 곳만 뺀다. */
-const isPress = (source: string) => /[가-힣]/.test(source) ? !/블로그|브런치|티스토리|프리미엄콘텐츠/.test(source) : PRESS.has(source);
+/** 우리말 이름의 출처는 거의 모두 언론사다. 개인이 글을 올리는 곳만 뺀다. */
+const isPress = (source: string) => /[가-힣]/.test(source) ? !isPersonalPost(source) : PRESS.has(source);
 
 /** 기사를 쓰는 곳에도 있는 시세·옵션·비교표 쪽. */
 const PAGE = /\bstock price, news\b|\bhistorical prices\b|\bperformance history\b|\b(?:stock|fund|returns) chart\b|\boptions? chain\b|\boptions (?:now available|begin trading)\b|\b(?:put|call) options for\b|\bpress releases\b|\bholdings 20\d\d\b|\bETF overview\b|\biNAV\b|\bETF comparison(?: analysis)?$|\bforecast & price target\b/i;

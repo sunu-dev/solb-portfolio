@@ -69,12 +69,20 @@ describe('이 회사 기사인가', () => {
   });
 
   it.each([
-    ['035420.KS', '네이버, 새 서비스 공개', 'IBK투자증권, 글로벌텍스프리 ‘매수’ 신규 제시 : 네이버 블로그'],
-    ['173940.KQ', 'FNC엔터, 외부서 돈 빌리면서…오너 회사엔 사옥 보증금 20억 더 줬다', 'FNC엔터, 외부서 돈 빌리면서…오너 회사엔 사옥 보증금 20억 더 줬다 : 네이버 블로그'],
     ['173940.KQ', '[사진] FNC엔터테인먼트 새 사옥 준공', '사진=FNC엔터테인먼트'],
     ['041510.KQ', 'SM엔터테인먼트, 새 레이블 설립', '사진= SM엔터테인먼트 제공'],
-  ])('기사를 옮긴 블로그 글과 사진 설명은 뺀다: %s', (symbol, article, copy) => {
-    expect(matching(symbol, [copy, article])).toEqual([article]);
+  ])('사진 설명은 뺀다: %s', (symbol, article, credit) => {
+    expect(matching(symbol, [credit, article])).toEqual([article]);
+  });
+
+  it.each(['네이버 프리미엄콘텐츠', '브런치', '티스토리', '블로그', 'Naver Blog', 'Moomoo', 'Substack', 'YouTube'])('개인이 글을 올리는 곳의 글은 제목이 맞아도 뺀다: %s', source => {
+    const title = '셀바스AI 심층 기업 분석';
+    expect(companyNewsRule('108860.KQ').select([{ title, source }, { title, source: '뉴시스' }])).toEqual([{ title, source: '뉴시스' }]);
+  });
+
+  it('이름에 blog가 들어간 매체의 기사는 그대로 보인다', () => {
+    const article = { title: 'Tesla Model 3 Doors Trapped Father and Son in Fire, Lawsuit Claims', source: 'Autoblog' };
+    expect(companyNewsRule('TSLA').select([article])).toEqual([article]);
   });
 });
 
