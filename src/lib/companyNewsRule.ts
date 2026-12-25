@@ -3,11 +3,13 @@ import snapshot from '../../public/stock-catalog.json';
 import { STOCK_KR } from '@/config/constants';
 import { EXTRA_ALIASES } from '@/config/stockSearchAliases';
 import { COMPANY_NEWS_ALIASES, PRESS_NAMES, companyNewsIdentity, nameTail, readsAsCompany } from './companyNewsIdentity';
+import { fundNewsRule } from './fundNewsRule';
 import { getStoredIndustry } from './storedIndustry';
 
 const compact = (name: string) => name.replace(/\s+/g, '').toLowerCase();
 const korean = snapshot.stocks.filter(stock => /\.K[SQ]$/.test(stock.symbol) && !('isEtp' in stock && stock.isEtp));
 const exchangeNames = new Map(korean.map(stock => [stock.symbol, stock.description]));
+const usFunds = new Set(snapshot.stocks.filter(stock => 'isEtp' in stock && stock.isEtp && !/\.K[SQ]$/.test(stock.symbol)).map(stock => stock.symbol));
 
 /**
  * 기사에서 이 회사를 찾을 때 쓰는 이름. 국내는 거래소의 짧은 이름이 언론이 쓰는 이름이라 먼저 둔다(케이티 → KT, 한국전력공사 → 한국전력).
@@ -139,10 +141,18 @@ const COUNTERPART = /^(?:에|에서|에게|을|를|와|과|보다|로|으로)(?:
 /** 이름이 든 마디가 까닭으로 끝난다: "삼성생명 지분 팔라는 요구에…", "LG 양산 승부수 꺼내자 …". '투자·적자·관리자'는 까닭이 아니다. */
 const CAUSE = /^[^,]*?(?:[가-힣](?<!만)에도?|\s속|덕에?|탓에?|(?:하|되|르|(?<!관)리|(?<!지)지|뛰|오|서|히|내|솟)자(?:마자)?)["'”’]*(?:\s|$)/;
 
-export type CompanyNewsRule = ReturnType<typeof companyNewsRule>;
-
 /** 종목 카드·종목 화면·주비 답변이 함께 쓰는 규칙: 무엇으로 검색하고, 어떤 제목이 이 회사 기사이며, 그중 다른 회사가 주인공인 것은 무엇인가. */
-export function companyNewsRule(symbol: string, requestedQuery?: string) {
+export interface CompanyNewsRule {
+  /** 첫 검색어와, 이 회사 기사가 없을 때 쓰는 둘째 검색어. */
+  queries: string[];
+  matches(title: string): boolean;
+  aboutOther(title: string): boolean;
+  /** 이 회사 기사만 남기고, 다른 회사나 개인이 주인공인 기사는 맨 뒤로 보낸다. 숨기지는 않는다. */
+  select<T extends { title: string; source?: string }>(items: readonly T[]): (T & { aboutOther?: true })[];
+}
+
+export function companyNewsRule(symbol: string, requestedQuery?: string): CompanyNewsRule {
+  if (usFunds.has(symbol)) return fundNewsRule(symbol);
   const identity = companyNewsIdentity(symbol, newsNames(symbol), requestedQuery);
   const isThis = (name: { symbols: readonly string[] }) => name.symbols.some(code => issuer(code) === issuer(symbol));
   const isReporter = REPORTERS.has(symbol) || /증권$/.test(exchangeNames.get(symbol) ?? '');
@@ -196,8 +206,7 @@ export function companyNewsRule(symbol: string, requestedQuery?: string) {
   const matches = (title: string) => !NOT_ARTICLE.test(title) && (identity.hasTicker(title) || read(title.slice(0, TITLE_LIMIT)).own.length > 0);
   return {
     queries: identity.queries, matches, aboutOther,
-    /** 이 회사 기사만 남기고, 다른 회사나 개인이 주인공인 기사는 맨 뒤로 보낸다. 숨기지는 않는다. */
-    select<T extends { title: string }>(items: readonly T[]): (T & { aboutOther?: true })[] {
+    select(items) {
       const own = items.filter(item => matches(item.title));
       const others = own.filter(item => aboutOther(item.title));
       return [...own.filter(item => !others.includes(item)), ...others.map(item => ({ ...item, aboutOther: true as const }))];

@@ -4,7 +4,7 @@ import { loadFeed, type NewsItem } from '@/lib/serverNewsFeed';
 
 /**
  * 뉴스 검색 — /api/news와 소개 화면의 종목 한눈 보기(/api/stock-glance)가 같은 규칙으로 기사를 찾는다.
- * 종목이면 회사 이름 규칙(companyNewsRule)으로 제목을 거르고 다른 회사나 개인이 주인공인 기사는 뒤로 보낸다. 이 회사가 주인공인 한국어 기사가 없으면
+ * 종목이면 회사 이름 규칙(companyNewsRule, 미국 상장상품은 종목 코드로 찾는 fundNewsRule)으로 제목을 거르고 다른 회사나 개인이 주인공인 기사는 뒤로 보낸다. 이 회사가 주인공인 한국어 기사가 없으면
  * 미국 회사는 영어, 한국 회사는 다른 지역 한국어로 이름만 찾는 검색을 한 번 더 하고, 먼저 찾은 기사는 그 뒤에 둔다. 공급자가 실패했는데 빈 결과로 보이지 않게 예외를 던진다.
  */
 export type NewsAttempt = { locale: string; status: 'ok' | 'empty' | 'unavailable'; count: number };
