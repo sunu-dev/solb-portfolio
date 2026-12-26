@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Script from 'next/script';
-import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
+import VisitStats from '@/components/common/VisitStats';
 // Pretendard ships inside the app CSS so first paint no longer waits on a second origin (2026-12-09).
 import '@/fonts/pretendard/pretendard-dynamic-subset.css';
 import './globals.css';
@@ -75,7 +75,7 @@ export default function RootLayout({
           } catch (e) {}
         `}</Script>
         {children}
-        <Analytics />
+        <VisitStats />
         <SpeedInsights />
         {/* Kakao SDK loads only where a 카카오톡 share button appears (src/lib/kakaoSdk.ts). */}
         {process.env.NODE_ENV === 'production' ? (

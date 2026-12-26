@@ -52,6 +52,18 @@ export function parseUsagePayload(body: unknown, now = Date.now()): { visitorId:
   return { visitorId: b.visitorId, samples };
 }
 
+/**
+ * 세지 않기로 한 브라우저(/visit-off)의 지난 방문을 빼는 표시. 표에 칸을 늘리지 않으려고, 방문 번호 자리에 브라우저 번호를 그대로 적은 행 하나를 쓴다
+ * (보통 행의 방문 번호는 따로 뽑은 무작위 값이라 같을 수 없다). 지난 기록보다 늦게 남으므로 30일 정리 때도 먼저 지워지지 않는다.
+ */
+export function offMark(visitorId: string, now = new Date().toISOString()): UsageSample {
+  return { id: crypto.randomUUID(), session_id: visitorId, started_at: now, ended_at: now, active_ms: 0, feature: 'other', event: 'view' };
+}
+export function countedRows<T extends { session_id: string; visitor_id: string | null }>(rows: T[]): T[] {
+  const off = new Set(rows.filter(r => r.visitor_id && r.session_id === r.visitor_id).map(r => r.visitor_id));
+  return off.size ? rows.filter(r => !off.has(r.visitor_id)) : rows;
+}
+
 /** A delayed/background timer never fills the suspended interval with activity. */
 export function activeElapsed(previous: number, now: number, lastInteraction: number, foreground: boolean): number {
   if (!foreground || now < previous || now - previous > 10000) return 0;

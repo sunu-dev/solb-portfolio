@@ -4,6 +4,7 @@ import { requireServiceClient } from '@/lib/supabaseServer';
 import { getAiMonthlyBudgetStatus } from '@/lib/aiBudgetGuard';
 import { withAbortDeadline } from '@/lib/withAbortDeadline';
 import { getAnalysisDay } from '@/utils/analysisQuota';
+import { countedRows } from '@/lib/usageMetrics';
 
 /**
  * 관리자 첫 화면 "오늘 한눈에"(2026-12-17 사용자 선택 A안).
@@ -37,11 +38,11 @@ async function signups(db: Db, today: string) {
 }
 
 async function visitors(db: Db, today: string, signal: AbortSignal) {
-  const { data, error } = await db.from('usage_samples').select('visitor_id, user_id')
+  const { data, error } = await db.from('usage_samples').select('session_id, visitor_id, user_id')
     .gte('started_at', kstMidnightIso(today)).limit(5000).abortSignal(signal);
   if (error || !Array.isArray(data)) throw new Error('visitors_unavailable');
   const all = new Set<string>(), members = new Set<string>();
-  for (const row of data as { visitor_id: string | null; user_id: string | null }[]) {
+  for (const row of countedRows(data as { session_id: string; visitor_id: string | null; user_id: string | null }[])) {
     if (row.visitor_id) all.add(row.visitor_id);
     if (row.user_id) members.add(row.user_id);
   }

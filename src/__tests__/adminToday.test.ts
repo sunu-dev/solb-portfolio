@@ -66,6 +66,11 @@ describe('관리자 오늘 한눈에', () => {
     expect(body.todo.reports).toBe(2);
   });
 
+  it('방문 수에서 뺀 브라우저는 오늘 방문에도 세지 않는다', async () => {
+    mocks.rows.usage_samples = [{ session_id: 's1', visitor_id: 'robot', user_id: null }, { session_id: 'robot', visitor_id: 'robot', user_id: null }, { session_id: 's2', visitor_id: 'v2', user_id: null }];
+    expect((await (await GET(request())).json()).visitors).toEqual({ today: 1, members: 0 });
+  });
+
   it('2단계 인증을 마치지 않은 관리자에게는 열지 않는다', async () => {
     expect((await GET(request('aal1'))).status).toBe(403);
   });

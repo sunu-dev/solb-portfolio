@@ -44,6 +44,20 @@ describe('usage route boundaries',()=>{
     const req=new NextRequest('https://joobi.test/api/admin/usage');expect((await GET(req)).status).toBe(401);
     mocks.outcome.mockResolvedValue({status:'ok',user:{id:'member',email:'member@test.invalid'}});expect((await GET(req)).status).toBe(403);expect(mocks.from).not.toHaveBeenCalled();
   });
+  it('방문 수에서 뺀 브라우저는 관리자 이용 현황의 어느 숫자에도 들어가지 않는다(2026-12-26)',async()=>{
+    mocks.outcome.mockResolvedValue({status:'ok',user:{id:'admin',email:'admin@test.invalid',aal:'aal2'}});
+    const robot=randomUUID(),guest=randomUUID(),at=(m:number)=>new Date(Date.now()-m*60000).toISOString();
+    const row=(visitor:string,minutes:number,extra={})=>({id:randomUUID(),session_id:randomUUID(),user_id:null,visitor_id:visitor,started_at:at(minutes),ended_at:at(minutes),active_ms:1000,feature:'insights',event:null,...extra});
+    const first=row(robot,60*24*2); const rows=[first,row(robot,5),row(guest,4,{feature:'news'}),row(robot,1,{session_id:robot,active_ms:0,feature:'other',event:'view'})];
+    mocks.from.mockImplementation((table:string)=>{ const q:Record<string,unknown>={}; for(const m of ['select','gte','lte','order','limit','gt']) q[m]=()=>q;
+      q.then=(done:(v:unknown)=>unknown)=>done(table==='usage_samples'?{data:rows,error:null}:{count:0,error:null}); return q; });
+    const res=await GET(new NextRequest('https://joobi.test/api/admin/usage?days=7')); expect(res.status).toBe(200);
+    const body=await res.json();
+    expect(body.guests.wau).toBe(1); expect(body.sessions).toBe(1); expect(body.funnel.guestSessions).toBe(1);
+    expect(body.funnel.recent.map((v:{path:string[]})=>v.path)).toEqual([['뉴스']]);
+    expect(body.features.map((f:{id:string})=>f.id)).toEqual(['news']);
+    expect(body.firstSampleAt).toBe(first.started_at); // 측정을 시작한 때는 그대로 알려 준다
+  });
   it('단계 기록 허용 목록이 아직 DB에 없으면(check 위반) 예전 종류만 저장해 기존 기록을 지킨다',async()=>{
     const b=payload(); const now=Date.now();
     b.samples.push({id:randomUUID(),session_id:b.samples[0].session_id,started_at:new Date(now-1000).toISOString(),ended_at:new Date(now-1000).toISOString(),active_ms:0,feature:'about',event:'about_pick'} as never);

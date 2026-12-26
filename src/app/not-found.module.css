@@ -10,6 +10,6 @@
   text-align: center;
 }
 .title { margin: 20px 0 8px; font-size: 22px; font-weight: 700; line-height: 1.4; letter-spacing: -.03em; word-break: keep-all; }
-.body { margin: 0 0 28px; max-width: 320px; color: var(--text-body); font-size: 15px; line-height: 1.7; word-break: keep-all; }
+.body { margin: 0 0 28px; max-width: 320px; color: var(--text-body); font-size: 15px; line-height: 1.7; word-break: keep-all; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .actions a { min-height: 44px; text-decoration: none; }

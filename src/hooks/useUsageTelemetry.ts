@@ -3,13 +3,15 @@
 import { useEffect, useRef } from 'react';
 import { attachUsageRecorder } from '@/lib/usageTelemetry';
 import { activeElapsed, kstDay, type UsageFeature, type UsageSample, USAGE_EVENTS, USAGE_FEATURES, type UsageEvent } from '@/lib/usageMetrics';
+import { visitorId, visitsOff } from '@/lib/visitsOff';
 
-function visitorId(): string {
-  try {
-    const stored = localStorage.getItem('joobi_usage_visitor');
-    if (stored && /^[0-9a-f-]{36}$/i.test(stored)) return stored;
-    const id = crypto.randomUUID(); localStorage.setItem('joobi_usage_visitor', id); return id;
-  } catch { return crypto.randomUUID(); }
+/**
+ * 지금 보고 있는 화면인가. PC는 창을 여러 개 띄워 두므로 초점이 있는 창만 센다.
+ * 손가락으로 쓰는 기기는 보이는 화면이 곧 보는 화면이라 초점을 묻지 않는다. 스레드·인스타그램 같은 앱 안 브라우저는 화면이 보여도
+ * hasFocus()가 false라(안드로이드는 처음 누를 때까지, 아이폰은 그대로) 홍보 글에서 온 방문이 0초로 남았다(2026-12-26 iOS 27.3·안드로이드 16에서 확인).
+ */
+function watching(): boolean {
+  return document.visibilityState === 'visible' && (document.hasFocus() || window.matchMedia('(pointer: coarse)').matches);
 }
 
 /**
@@ -61,7 +63,7 @@ export function useUsageTelemetry({ enabled, userId, feature, guestOnly = false 
   const featureRef = useRef(feature);
   useEffect(() => { featureRef.current = feature; }, [feature]);
   useEffect(() => {
-    if (!enabled || navigator.webdriver) return;
+    if (!enabled || navigator.webdriver || visitsOff()) return;
     let disposed = false;
     let stop: (() => void) | undefined;
     const identity: { token?: string } = {};
@@ -72,7 +74,7 @@ export function useUsageTelemetry({ enabled, userId, feature, guestOnly = false 
       touchSession(sessionId, Date.now(), who);
       let previous = performance.now();
       let lastInteraction = previous;
-      let foreground = document.visibilityState === 'visible' && document.hasFocus();
+      let foreground = watching();
       let current = readingFeature(featureRef.current);
       let pending: UsageSample[] = [];
       let sending = false;
@@ -127,7 +129,11 @@ export function useUsageTelemetry({ enabled, userId, feature, guestOnly = false 
         lastInteraction = now;
         touchSession(sessionId, Date.now(), who);
       };
-      const focus = () => { measure(); foreground = document.visibilityState === 'visible' && document.hasFocus(); if (foreground) interact(); else flush(); };
+      const focus = (e: Event) => {
+        measure(); foreground = watching();
+        if (!foreground) flush();
+        else if (e.type !== 'blur' || document.hasFocus()) interact(); // 휴대폰에서 초점만 잃은 것은 손댄 것이 아니다.
+      };
       const place = (kind: UsageEvent) => {
         if (kind === 'explore_step' || kind === 'related_company') current = 'company';
         if (kind.startsWith('learning_')) current='learning';
