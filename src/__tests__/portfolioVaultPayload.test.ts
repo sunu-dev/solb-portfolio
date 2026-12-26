@@ -53,7 +53,8 @@ describe('portfolio vault payload contract', () => {
     expect(reopened.snapshots).toEqual(payload.snapshots);
     expect(reopened.history).toEqual(payload.history);
     const serialized = JSON.stringify(record);
-    for (const privateText of ['TEST', '123.45', 'fixture private investment note', 'CSV']) {
+    // 암호문은 매번 무작위라 'CSV'처럼 짧은 낱말은 우연히 들어 있을 수 있다(4만 번 가운데 161번). 따옴표까지 붙여, 원문이 그대로 남았을 때만 걸리게 한다.
+    for (const privateText of ['"TEST"', '123.45', 'fixture private investment note', '"CSV"']) {
       expect(serialized).not.toContain(privateText);
     }
   });
