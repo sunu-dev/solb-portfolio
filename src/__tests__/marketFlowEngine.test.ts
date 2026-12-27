@@ -90,6 +90,32 @@ describe('evidence-led market flow engine', () => {
     expect(brief.headline).toContain('변화가 크지');
     expect(brief.severity).toBe('ordinary');
   });
+  it('says which index rose and which fell when they part ways', () => {
+    const kr = (kospi: number, kosdaq: number) => buildMarketFlowBriefs([move('^KS11', kospi, '2026-10-30T06:30:00Z'), move('^KQ11', kosdaq, '2026-10-30T06:30:00Z')], runs, now)[0];
+    const us = (sp: number, nasdaq: number) => buildMarketFlowBriefs([move('^GSPC', sp), move('^IXIC', nasdaq)], runs, now)[0];
+    expect(kr(.44, -.45)).toMatchObject({ pattern: 'mixed', headline: '코스피는 올랐고 코스닥은 내렸어요', summary: '코스피 +0.44%, 코스닥 -0.45%예요.' });
+    expect(kr(-1.2, 2.1).headline).toBe('코스피는 내렸고 코스닥은 올랐어요');
+    expect(us(-.6, .9).headline).toBe('S&P 500은 내렸고 나스닥은 올랐어요');
+  });
+  it('names the index that moved first when the other one barely did', () => {
+    const headline = (kospi: number, kosdaq: number) => buildMarketFlowBriefs([move('^KS11', kospi, '2026-10-30T06:30:00Z'), move('^KQ11', kosdaq, '2026-10-30T06:30:00Z')], runs, now)[0].headline;
+    expect(headline(.5, .1)).toBe('코스피는 올랐고 코스닥은 변화가 크지 않아요');
+    expect(headline(-.5, .29)).toBe('코스피는 내렸고 코스닥은 변화가 크지 않아요');
+    expect(headline(-.1, 1.4)).toBe('코스닥은 올랐고 코스피는 변화가 크지 않아요');
+    expect(headline(0, -.3)).toBe('코스닥은 내렸고 코스피는 변화가 크지 않아요');
+  });
+  it('talks about differences between industries only when some rose and some fell', () => {
+    const sectors = ['XLK', 'XLC', 'XLY', 'XLP', 'XLE', 'XLF', 'XLV', 'XLI', 'XLB', 'XLRE', 'XLU'];
+    const breadth = (changes: number[]) => buildMarketFlowBriefs([move('^GSPC', .71), move('^IXIC', .63), ...changes.map((change, i) => move(sectors[i], change))], runs, now)[0].summary.replace(/^.*?예요\.\s?/, '');
+    const some = (up: number, down: number, flat = 0) => [...Array(up).fill(.4), ...Array(down).fill(-.4), ...Array(flat).fill(0)];
+    expect(breadth(some(11, 0))).toBe('확인된 미국 업종 ETF 11개가 모두 올라 상승이 여러 업종에 걸쳤어요.');
+    expect(breadth(some(0, 11))).toBe('확인된 미국 업종 ETF 11개가 모두 내려 하락이 여러 업종에 걸쳤어요.');
+    expect(breadth(some(9, 2))).toBe('확인된 미국 업종 ETF 11개 중 9개가 올라 상승이 여러 업종에 걸쳤어요.');
+    expect(breadth(some(3, 8))).toBe('미국 업종 ETF 11개 중 8개는 내리고 3개는 올라 업종별 차이가 있어요.');
+    expect(breadth(some(6, 0, 4))).toBe('미국 업종 ETF 10개 중 6개가 올랐어요.');
+    expect(breadth(some(0, 0, 11))).toBe('');
+    expect(breadth(some(7, 0))).toBe('');
+  });
   it('does not promote related headlines to causal evidence', () => {
     const news = { ...move('INTC', -28.6), kind: 'market-news' as const, status: 'reported' as const,
       sources: [{ title: '급락 원인 확정이라는 미검증 제목', label: 'fixture', url: 'https://example.com/news', at: stamp }] };

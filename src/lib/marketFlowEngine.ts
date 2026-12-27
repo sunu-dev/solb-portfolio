@@ -1,4 +1,5 @@
 import { WATCH_TARGETS } from '@/config/marketWatch';
+import { withEunNeun } from '@/utils/koreanJosa';
 import type { WatchEvent, WatchRun } from './marketWatch';
 import { VERIFIED_MARKET_FLOW_EVIDENCE } from './marketFlowEvidence';
 import { afterClose } from './recordedClose';
@@ -44,6 +45,27 @@ function comparableTime(left: string, right: string, market: 'kr' | 'us', date: 
   return Math.abs(Date.parse(left) - Date.parse(right)) <= 45 * 60000 || (afterClose(left, market, date) && afterClose(right, market, date));
 }
 
+/** 이보다 작은 움직임은 올랐다고도 내렸다고도 하지 않는다(%). */
+const MOVED = 0.3;
+/** 두 지수가 함께 움직이지 않은 날의 제목. 반대로 움직였는지, 하나만 움직였는지를 그대로 말한다. */
+function splitHeadline(benchmarks: FlowMeasure[]): string {
+  const [first, second] = Math.abs(benchmarks[0].change) >= MOVED ? benchmarks : [...benchmarks].reverse();
+  const topic = (item: FlowMeasure) => withEunNeun(item.label.replace(' 종합', ''));
+  const rest = Math.abs(second.change) < MOVED ? '변화가 크지 않아요' : second.change > 0 ? '올랐어요' : '내렸어요';
+  return `${topic(first)} ${first.change > 0 ? '올랐고' : '내렸고'} ${topic(second)} ${rest}`;
+}
+/** 업종 ETF가 몇 개나 오르고 내렸는지. 한쪽으로 몰린 날에는 업종별 차이를 말하지 않는다. */
+function breadthSentence({ available, declining, advancing }: NonNullable<MarketFlowBrief['breadth']>): string {
+  const most = Math.max(declining, advancing); const down = declining >= advancing;
+  if (available < 8 || !most) return '';
+  if (most / available >= 0.75) {
+    const count = most === available ? `${available}개가 모두` : `${available}개 중 ${most}개가`;
+    return ` 확인된 미국 업종 ETF ${count} ${down ? '내려 하락이' : '올라 상승이'} 여러 업종에 걸쳤어요.`;
+  }
+  if (declining && advancing) return ` 미국 업종 ETF ${available}개 중 ${declining}개는 내리고 ${advancing}개는 올라 업종별 차이가 있어요.`;
+  return ` 미국 업종 ETF ${available}개 중 ${most}개가 ${down ? '내렸어요' : '올랐어요'}.`;
+}
+
 /** Public observations only. Holdings, amounts and account IDs are deliberately
  * absent. Price co-movement is an observation, never a discovered cause.
  * Thresholds are editorial triage rules, not calibrated return predictions.
@@ -82,24 +104,21 @@ export function buildMarketFlowBriefs(events: WatchEvent[], runs: WatchRun[], no
       sourceUrl: event.sources.find(source => safeUrl(source.url))!.url });
     const benchmarks = indexEvents.map(event => toMeasure(event!));
     const broad = benchmarks[0].change; const growth = benchmarks[1].change;
-    const pattern = broad <= -0.3 && growth <= -0.3 ? 'decline' : broad >= 0.3 && growth >= 0.3 ? 'advance' : 'mixed';
+    const pattern = broad <= -MOVED && growth <= -MOVED ? 'decline' : broad >= MOVED && growth >= MOVED ? 'advance' : 'mixed';
     const severity = Math.abs(broad) >= 1.5 || Math.abs(growth) >= 2 ? 'large-move'
       : Math.abs(broad) >= 0.75 || Math.abs(growth) >= 1 ? 'notable' : 'ordinary';
     const sectorMoves = comparable.filter(event => SECTOR_SYMBOLS.has(event.measure!.symbol)).map(toMeasure);
     const breadth = market === 'us' ? { available: sectorMoves.length, total: 11,
       declining: sectorMoves.filter(item => item.change < 0).length, advancing: sectorMoves.filter(item => item.change > 0).length } : null;
-    const widespread = !!breadth && breadth.available >= 8 && breadth.declining / breadth.available >= 0.75;
     const techLed = market === 'us' && pattern === 'decline' && growth - broad <= -0.75;
     const name = market === 'us' ? '미국' : '한국';
     const headline = pattern === 'decline'
       ? techLed ? '나스닥이 S&P 500보다 더 크게 내렸어요'
         : `${name} 주요 지수가 함께 내렸어요`
       : pattern === 'advance' ? `${name} 주요 지수가 함께 올랐어요`
-        : Math.max(Math.abs(broad), Math.abs(growth)) < 0.3 ? `${name} 주요 지수의 변화가 크지 않아요`
-          : `${name} 주요 지수의 움직임 폭이 서로 달라요`;
-    let summary = `${benchmarks.map(item => `${item.label} ${signed(item.change)}`).join(', ')}예요.`;
-    if (widespread) summary += ` 확인된 미국 업종 ETF ${breadth!.available}개 중 ${breadth!.declining}개가 내려 하락이 여러 업종에 걸쳤어요.`;
-    else if (breadth && breadth.available >= 8) summary += ` 미국 업종 ETF ${breadth.available}개 중 ${breadth.declining}개 하락, ${breadth.advancing}개 상승으로 업종별 차이가 있어요.`;
+        : Math.max(Math.abs(broad), Math.abs(growth)) < MOVED ? `${name} 주요 지수의 변화가 크지 않아요`
+          : splitHeadline(benchmarks);
+    const summary = `${benchmarks.map(item => `${item.label} ${signed(item.change)}`).join(', ')}예요.${breadth ? breadthSentence(breadth) : ''}`;
     const sectors = [...sectorMoves].sort((a, b) => a.change - b.change);
     const low = sectors[0]; const high = sectors.at(-1);
     const sectorExplanation = sectors.length >= 8 && low && high ? `${low.label} ${signed(low.change)}, ${high.label} ${signed(high.change)}로 차이는 ${round(high.change - low.change).toFixed(2)}%포인트예요.${high.change < 0 ? ' 상대적으로 강한 쪽도 하락했어요.' : ''} 이 차이만으로 자금 이동을 단정하지 않아요.` : null;
