@@ -2,7 +2,7 @@ import { STOCK_LESSONS } from '@/config/stockLearning';
 import { LEARNING_TERMS } from '@/config/stockLearningGraph';
 import { FUNDS } from './fundExploration';
 import { benchmarkLesson, FUND_FOUNDATIONS } from './fundLearning';
-import { CIRCUIT_RULE_URL } from '@/config/marketWatch';
+import { CIRCUIT_RULE_URL, SIDECAR_RULE_URL } from '@/config/marketWatch';
 
 export interface FinancialTerm {
   id:string; title:string; aliases:readonly string[]; meaning:string; example?:string;
@@ -20,7 +20,7 @@ const LAW_BW='https://www.law.go.kr/법령/상법/제516조의2';
 const LAW_CB='https://www.law.go.kr/법령/상법/제513조';
 const LAW_NEW_SHARES='https://www.law.go.kr/법령/상법/제416조';
 const LAW_BONUS_ISSUE='https://www.law.go.kr/법령/상법/제461조';
-const LAW_BUYBACK='https://www.law.go.kr/법령/상법/제341조';
+const LAW_BUYBACK='https://www.law.go.kr/법령/상법/제341조의4';
 const LAW_SHORT_SALE='https://www.law.go.kr/법령/자본시장과금융투자업에관한법률/제180조';
 const RULE_REFIXING='https://www.law.go.kr/행정규칙/증권의발행및공시등에관한규정/제5-23조';
 const DART_URL='https://dart.fss.or.kr/';
@@ -86,7 +86,7 @@ export const FINANCIAL_TERMS:FinancialTerm[]=[
   {id:'sidecar',title:'사이드카 · 프로그램 대량 주문을 5분 멈추는 장치',aliases:['사이드카'],
     meaning:'주식시장과 연결된 선물시장(정해진 미래 시점의 거래를 약속하는 시장)의 가격이 크게 움직일 때, 컴퓨터 프로그램으로 한꺼번에 내는 주문의 효력을 5분 동안 멈추는 장치예요. 개인이 내는 일반 주식 주문은 계속할 수 있어요.',
     example:'시장 전체의 거래를 멈추는 서킷브레이커와는 달라요. 사이드카가 발동됐다는 사실만으로 주가가 어느 방향으로 갈지는 알 수 없어요.',
-    source:CIRCUIT_RULE_URL,related:['index','stock']},
+    source:SIDECAR_RULE_URL,related:['index','stock']},
   {id:'stop-loss',title:'손절 · 손실이 더 커지지 않게 파는 것',aliases:['손절','손절가','손절매'],
     meaning:'주가가 내려 손실이 난 상태에서, 손실이 더 커지지 않게 미리 정한 가격이나 비율에서 파는 것을 말해요. 정한 가격에 닿으면 팔리도록 주문해 두는 방법도 있지만, 가격이 빠르게 움직이면 정한 가격과 다른 가격에 거래될 수 있어요.',
     example:'가상으로 10만원에 산 주식의 손절가를 9만원으로 적어 두면, 가격이 9만원에 닿았을 때 주비가 알려줘요. 주비가 대신 팔지는 않고, 팔지 말지는 직접 정해요.',
@@ -106,8 +106,8 @@ export const FINANCIAL_TERMS:FinancialTerm[]=[
   {id:'chart-bollinger',title:'볼린저밴드 · 평균 주변의 가격 흔들림',aliases:['볼린저밴드','볼린저 밴드'],meaning:'가운데 평균선과 그 위아래의 두 경계선이에요. 최근 가격이 평균에서 많이 흩어져 있으면 두 경계 사이도 넓어져요. 경계에 닿았다는 사실만으로 사고팔 시점을 알려주지는 않아요.',example:'주비의 5분 차트는 받은 가격 20개의 평균을 가운데에 놓고, 그 가격들의 흔들림 크기의 2배를 위아래에 더하거나 빼서 그려요.',source:'https://www.bollingerbands.com/bollinger-band-rules',related:['chart-average','chart-rsi']},
   {id:'chart-rsi',title:'RSI · 최근 오른 폭과 내린 폭의 비교',aliases:['RSI'],meaning:'최근 가격이 오른 폭과 내린 폭을 비교해 0~100 사이 숫자로 나타낸 거예요. 70 이상이나 30 이하인지 살펴보기도 하지만, 그 값만으로 이후 방향을 알 수는 없어요.',example:'주비의 5분 차트는 14개 구간을 기준으로 계산해요. RSI가 낮은 채로 가격이 계속 내려갈 수도 있어요.',source:technicalSource+'RSI',related:['chart-average','chart-macd']},
   {id:'chart-macd',title:'MACD · 두 가격 평균 사이의 변화',aliases:['MACD'],meaning:'최근 가격에 더 비중을 둔 짧은 평균과 긴 평균의 차이예요. 그 차이가 벌어지거나 줄어드는 모습을 함께 봐요.',example:'주비는 12개·26개 구간 평균의 차이와, 그 차이의 9개 구간 평균을 비교해요. 모두 5분봉 기준이며 일봉 지표와는 달라요.',source:technicalSource+'macd',related:['chart-average','chart-rsi']},
-  {id:'chart-candle',title:'5분봉 · 한 구간의 가격을 그린 모양',aliases:['5분봉','캔들'],meaning:'한 구간에서 첫 가격·마지막 가격·가장 높고 낮은 가격을 함께 그린 거예요. 몸통은 첫 가격과 마지막 가격 사이, 위아래 꼬리는 그 밖에서 거래된 가격을 보여줘요.',source:'https://scs.fidelity.com/webcontent/ap010098-etf-content/18.12.0/help/research/cef/advancedChart.shtml',related:['chart-average']},
-  {id:'chart-volume',title:'거래량 · 거래된 주식 수',aliases:['거래량'],meaning:'정해진 시간 동안 거래된 주식이 몇 주인지 세는 수치예요. 거래량이 많다는 사실만으로 가격이 오를지 내릴지, 누가 샀는지는 알 수 없어요.',example:'가령 5분 동안 100주, 200주, 50주가 차례로 거래됐다면 그 구간의 거래량은 350주예요. 거래한 사람 수나 거래 금액과는 달라요.',source:'https://www.fidelity.com/webcontent/ap002390-mlo-content/19.09/help/help_definition_v.shtml#volume'},
+  {id:'chart-candle',title:'5분봉 · 한 구간의 가격을 그린 모양',aliases:['5분봉','캔들'],meaning:'한 구간에서 첫 가격·마지막 가격·가장 높고 낮은 가격을 함께 그린 거예요. 몸통은 첫 가격과 마지막 가격 사이, 위아래 꼬리는 그 밖에서 거래된 가격을 보여줘요.',source:'https://www.cmegroup.com/education/courses/technical-analysis/chart-types-candlestick-line-bar.html',related:['chart-average']},
+  {id:'chart-volume',title:'거래량 · 거래된 주식 수',aliases:['거래량'],meaning:'정해진 시간 동안 거래된 주식이 몇 주인지 세는 수치예요. 거래량이 많다는 사실만으로 가격이 오를지 내릴지, 누가 샀는지는 알 수 없어요.',example:'가령 5분 동안 100주, 200주, 50주가 차례로 거래됐다면 그 구간의 거래량은 350주예요. 거래한 사람 수나 거래 금액과는 달라요.',source:'https://www.cmegroup.com/education/courses/introduction-to-futures/what-is-volume.html'},
   {id:'chart-turns',title:'고점·저점 · 비교 범위의 높고 낮은 가격',aliases:['고점','저점','차트 전환점'],meaning:'고점과 저점은 어떤 범위와 비교하는지에 따라 달라요. 52주 고점은 최근 52주 동안 가장 높은 가격이에요. 차트에서 방향이 돌아선 곳을 찾을 때는 주변 가격보다 높거나 낮은 지점을 살펴봐요.',example:'이 화면은 받은 가격의 앞뒤 2개씩과 비교해 전환점을 찾아요. 마지막 가격은 뒤의 자료가 아직 없어 같은 방식으로 확정하지 않아요.',source:'https://www.fidelity.com/learning-center/trading-investing/technical-analysis/using-technical-analysis'},
   // 2026-12-08 주식비서 필수 용어 보강: 사채·증자·주문·시장 제도·공시. 출처는 SEC 투자자 안내, 국가법령정보센터, 전자공시, 한국거래소.
   {id:'warrant',title:'워런트 · 정해진 가격에 새 주식을 살 수 있는 권리',aliases:['워런트','신주인수권','신주인수권증권'],
@@ -191,7 +191,7 @@ export const FINANCIAL_TERMS:FinancialTerm[]=[
     example:'1주당 1주를 나눠 주면 10주가 20주가 되고, 한 주 가격은 그만큼 낮게 조정돼요.',
     source:LAW_BONUS_ISSUE,related:['paid-in-increase','stock-split']},
   {id:'buyback',title:'자사주 매입·소각 · 회사가 자기 주식을 사들이기',aliases:['자사주 매입','자사주 소각','자기주식','자사주'],
-    meaning:'회사가 자기 회사 주식을 시장에서 사들이는 거예요. 사들인 주식을 없애면(소각) 전체 주식 수가 줄어요. 사기만 하고 갖고 있으면 나중에 다시 팔 수도 있어요.',
+    meaning:'회사가 자기 회사 주식을 시장에서 사들이는 거예요. 사들인 주식을 없애면(소각) 전체 주식 수가 줄어요. 한국에서는 2026년 3월부터 산 주식을 1년 안에 소각하는 것이 원칙이고, 주주총회가 승인하면 갖고 있거나 처분할 수 있어요.',
     example:'주식 100만 주 가운데 10만 주를 사서 소각하면 90만 주가 돼요. 이익이 같다면 주당순이익은 늘어나요.',
     source:LAW_BUYBACK,related:['eps','market-cap']},
   {id:'disclosure',title:'공시 · 회사가 투자자에게 알리는 공식 정보',aliases:['공시','전자공시','DART'],
@@ -214,8 +214,8 @@ export const FINANCIAL_TERMS:FinancialTerm[]=[
     meaning:'가격이 짧은 기간에 지나치게 오르거나 특정 계좌에 거래가 몰리면 한국거래소가 투자자에게 알리려고 지정하는 단계예요. 투자주의, 투자경고, 투자위험 순으로 올라가고, 경고·위험 단계에서는 거래가 잠시 멈추거나 신용거래가 제한될 수 있어요.',
     example:'며칠 사이 가격이 몇 배로 뛴 종목이 투자경고로 지정되면, 그 뒤에도 더 오르면 하루 거래가 멈출 수 있어요.',
     source:KRX_URL,related:['trading-halt','margin']},
-  {id:'extended-hours',title:'프리마켓·애프터마켓 · 미국 정규장 앞뒤의 거래',aliases:['프리마켓','애프터마켓','시간외 거래','장전 거래','장후 거래'],
-    meaning:'미국 정규장(한국 시간 밤 11시 30분~다음 날 오전 6시, 미국 서머타임 기간에는 한 시간 빠름) 앞뒤에 열리는 거래 시간이에요. 거래하는 사람이 적어 가격이 크게 움직이거나 원하는 가격에 체결되지 않을 수 있어요.',
+  {id:'extended-hours',title:'프리마켓·애프터마켓 · 정규장 앞뒤에 열리는 거래',aliases:['프리마켓','애프터마켓','시간외 거래','장전 거래','장후 거래'],
+    meaning:'정규장이 열리기 전과 닫힌 뒤에 열리는 거래 시간이에요. 미국 정규장은 한국 시간으로 밤 11시 30분~다음 날 오전 6시(미국 서머타임 기간에는 한 시간 빠름)이고, 그 앞이 프리마켓, 뒤가 애프터마켓이에요. 한국에서는 넥스트레이드가 오전 8시에 프리마켓을 열고, 2026년 9월 14일부터는 한국거래소에도 오후 4시~저녁 8시 애프터마켓이 있어요. 거래하는 사람이 적어 가격이 크게 움직이거나 원하는 가격에 체결되지 않을 수 있어요.',
     example:'미국 기업이 정규장이 끝난 뒤 실적을 발표하면, 애프터마켓에서 가격이 먼저 크게 움직이기도 해요.',
     source:`${INVESTOR_GLOSSARY}/after-hours-trading`,related:['day-market','quote']},
   {id:'day-market',title:'주간거래·대체거래소 · 한국 낮에 미국 주식을 사고파는 시간',aliases:['주간거래','데이마켓','대체거래소'],

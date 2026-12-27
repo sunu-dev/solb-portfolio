@@ -13,6 +13,6 @@ it('returns confirmed schedules even when all other sources and observations sta
   const feed = await pending;
   expect(feed.events.some(event => event.key === 'cpi:2026-10' && event.at === '2026-11-10T13:30:00.000Z')).toBe(true);
   expect(feed.warnings).toContain('일부 발표 수치를 확인하지 못했어요. 미확인 결과는 브리핑에 넣지 않아요.');
-  expect(feed.warnings.some(warning => warning.includes('2026-09-19'))).toBe(true);
+  expect(feed.warnings.some(warning => warning.includes('2026-12-27'))).toBe(true);
   expect(feed.events.find(event => event.key === 'cpi:2026-10')?.result).toBeUndefined();
 });

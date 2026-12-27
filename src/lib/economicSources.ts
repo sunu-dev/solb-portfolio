@@ -108,7 +108,10 @@ export function inspectFedCalendar(html: string, now = Date.now()): { events: Ec
       const statements = [...block.matchAll(/href="(?:https?:\/\/www\.federalreserve\.gov)?\/newsevents\/pressreleases\/monetary(\d{4})(\d{4})a\.htm"/gi)];
       if (statements.some(([, stated]) => stated !== year)) problems.push(`${date}: statement from another year`);
       count++;
+      // 이틀 회의만 받으므로(위 검사) 첫날은 결정일 하루 전이다. 달을 넘기는 회의도 같다.
+      const from = days[2] ? new Date(stamp - 86400000).toISOString().slice(0, 10) : date;
       events.push({ key: `fomc:${date}`, kind: 'fomc', title: '미국 FOMC 금리 결정', at: zonedIso(date, '14:00'), timeKnown: true, sourceUrl: SOURCES.fed,
+        meeting: { from, projections: dayText.endsWith('*') },
         ...(statements.some(([, y, md]) => `${y}-${md.slice(0, 2)}-${md.slice(2)}` === date) ? { result: { headline: '연준의 금리 결정문이 공개됐어요.', sourceUrl: fomcStatementUrl(date), note: '금리 수치와 향후 정책 설명은 공식 결정문에서 확인할 수 있어요.' } } : {}) });
     }
     if (count < FOMC_CALENDAR_LIMITS.minPerYear || count > FOMC_CALENDAR_LIMITS.maxPerYear) problems.push(`${year}: ${count} regular meetings`);
@@ -138,6 +141,24 @@ export function parseBokCalendar(html: string): EconomicEvent[] {
       ...(pdf ? { result: { headline: '한국은행의 기준금리 결정문이 공개됐어요.', sourceUrl: `https://www.bok.or.kr${pdf[1].replaceAll('&amp;','&')}`, note: '기준금리와 결정 이유는 한국은행 원문에서 확인할 수 있어요.' } } : {}) });
   }
   return out;
+}
+export const BOK_BASE_RATE_URL = 'https://www.bok.or.kr/portal/singl/baseRate/list.do?dataSeCd=01&menuNo=200643';
+/**
+ * 한국은행 '기준금리 추이' 표를 [바뀐 날, 연 이율(%)]로 읽는다. 오래된 순서.
+ * 표에는 금리가 바뀐 날만 있다. 한 줄이라도 모양이 다르면 잘못 읽은 것으로 보고 빈 목록을 준다.
+ */
+export function parseBokBaseRates(html: string): [string, number][] {
+  const table = html.match(/<table\b[^>]*>(?:(?!<\/table>)[\s\S])*?기준금리(?:(?!<\/table>)[\s\S])*?<\/table>/)?.[0];
+  if (!table) return [];
+  const rows: [string, number][] = [];
+  for (const row of table.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) ?? []) {
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(([, value]) => value.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;/gi, ' ').replace(/\s+/g, ' ').trim());
+    if (!cells.length) continue;
+    const day = cells[1]?.match(/^(\d{1,2})월 (\d{1,2})일$/), rate = Number(cells[2]);
+    if (!/^(?:19|20)\d{2}$/.test(cells[0]) || !day || !/^\d{1,2}(?:\.\d{1,2})?$/.test(cells[2] ?? '') || !Number.isFinite(rate)) return [];
+    rows.push([`${cells[0]}-${pad(Number(day[1]))}-${pad(Number(day[2]))}`, rate]);
+  }
+  return rows.reverse().every(([date], i, list) => !i || list[i - 1][0] < date) ? rows : [];
 }
 export function parseFredHistory(csv: string, series: string): Map<string, number> {
   const lines = csv.trim().split(/\r?\n/);

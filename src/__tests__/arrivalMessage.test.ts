@@ -32,6 +32,10 @@ describe('arrival message follows both exchange calendars', () => {
   it('does not call a Korean-only 2027 substitute holiday a shared day off', () => {
     expect(getArrivalMessage(new Date('2027-02-09T03:00:00Z')).restful).toBe(false);
   });
+  it('waits until 10:00 on the first Korean trading day of 2027', () => {
+    expect(getArrivalMessage(new Date('2027-01-04T09:30:00+09:00')).context).toBe('한국 증시 개장 전');
+    expect(getArrivalMessage(new Date('2027-01-04T10:00:00+09:00')).context).toBe('한국 증시 정규장 거래 중');
+  });
   it('uses a neutral message before hydration and outside the verified calendar', () => {
     expect(getArrivalMessage(new Date('2028-01-03T03:00:00Z'))).toEqual(getArrivalMessage());
     expect(getArrivalMessage(new Date('invalid'))).toEqual(getArrivalMessage());

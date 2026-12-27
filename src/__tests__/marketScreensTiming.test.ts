@@ -36,7 +36,8 @@ describe('국내장 다음 일정은 실제로 다음에 일어날 일', () => {
   it('주말·성탄절·연말 휴장을 건너뛴다', () => {
     expect(getKrMarketLabel(new Date('2026-12-04T16:00:00+09:00')).text).toBe('국장 마감 · 월요일 09:00 개장');
     expect(getKrMarketLabel(new Date('2026-12-24T16:00:00+09:00')).text).toBe('국장 마감 · 월요일 09:00 개장');
-    expect(new Date(nextKrOpen(new Date('2026-12-30T16:00:00+09:00'))!).toISOString()).toBe('2027-01-04T00:00:00.000Z');
+    // 새해 첫 거래일은 10시에 연다(한국거래소 2026-12 공지).
+    expect(new Date(nextKrOpen(new Date('2026-12-30T16:00:00+09:00'))!).toISOString()).toBe('2027-01-04T01:00:00.000Z');
     expect(getKrMarketLabel(new Date('2026-12-25T10:00:00+09:00')).next).toBe('12월 28일(월) 09:00 정규장 시작');
   });
   it('장중·개장 전은 오늘 일정을 말한다', () => {

@@ -1,4 +1,4 @@
-import { KR_HOLIDAY_YEARS, MARKET_HOLIDAYS } from '@/config/marketHolidays';
+import { KR_HOLIDAY_YEARS, MARKET_HOLIDAYS, krSessionMinutes } from '@/config/marketHolidays';
 import { usCalendarDay } from '@/config/usTradingCalendar';
 import { isKoreanStockSymbol } from './stockCurrency';
 
@@ -26,7 +26,8 @@ export function marketBenchmarkFor(symbol: string): MarketBenchmark | null {
 }
 
 const ZONE = { KR: 'Asia/Seoul', US: 'America/New_York' } as const;
-const OPEN_MINUTE = { KR: 9 * 60, US: 9 * 60 + 30 } as const;
+/** 그날 정규장이 열리는 시각(분). 한국은 새해 첫 거래일에 한 시간 늦게 연다. */
+const openMinute = (market: 'KR' | 'US', date: string) => market === 'KR' ? krSessionMinutes(date).open : 9 * 60 + 30;
 
 function localParts(at: Date, zone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -57,7 +58,7 @@ export function latestSessionDate(market: 'KR' | 'US', now: Date): string | null
   let cursor = new Date(`${date}T12:00:00Z`);
   const today = isTradingDay(market, date);
   if (today === null) return null;
-  if (today && minute >= OPEN_MINUTE[market]) return date;
+  if (today && minute >= openMinute(market, date)) return date;
   for (let i = 0; i < 14; i++) {
     cursor = new Date(cursor.getTime() - 86_400_000);
     const key = cursor.toISOString().slice(0, 10);

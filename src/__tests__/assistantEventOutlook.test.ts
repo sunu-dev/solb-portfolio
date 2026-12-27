@@ -45,7 +45,9 @@ it('reads the next meeting from the reviewed schedule after the static list ends
   expect(event.next).toMatch(/1\.28\(목\) 04:00 한국 시간/);
   expect(event.last).toMatch(/12\.10\(목\) 04:00/);
   expect(assistantEventOutlook('다음 FOMC 언제 발표해?', after)!.next).toBeUndefined();
-  expect(nextEconRelease(new Date('2026-12-19T00:00:00Z'), releases)?.id).toBe('fomc');
+  // The 2027 jobs report (Jan 8) comes before the January meeting.
+  expect(nextEconRelease(new Date('2026-12-19T00:00:00Z'), releases)?.id).toBe('us-jobs');
+  expect(nextEconRelease(new Date('2026-12-19T00:00:00Z'), releases.filter(r => r.id === 'fomc'))?.id).toBe('fomc');
   // BOJ is not in the reviewed schedule and keeps the static entries.
   expect(releases.some(r => r.id === 'boj')).toBe(true);
 });

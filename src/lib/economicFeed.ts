@@ -1,7 +1,7 @@
 import { unstable_cache } from 'next/cache';
 import snapshot from '@/data/economic-schedule.json';
 import { MARKET_HOLIDAYS } from '@/config/marketHolidays';
-import { BLS_RELEASE_SCHEDULES, SOURCES, inspectFedCalendar, isOwnFomcStatement, parseBlsReleaseSchedule, parseBokCalendar, parseCalendarIcs, parseFredHistory } from './economicSources';
+import { BLS_RELEASE_SCHEDULES, BOK_BASE_RATE_URL, SOURCES, inspectFedCalendar, isOwnFomcStatement, parseBlsReleaseSchedule, parseBokBaseRates, parseBokCalendar, parseCalendarIcs, parseFredHistory } from './economicSources';
 import type { EconomicEvent, EconomicFeed, EconomicResult } from './economicEvents';
 import { boundedFetch } from './boundedFetch';
 import { withDeadline } from './withDeadline';
@@ -34,9 +34,11 @@ export async function readEconomicSchedule(source: keyof typeof SOURCES): Promis
   return events;
 }
 // v3: entries written by the v2 Fed parser (every year read as the first panel's year) must not be served again.
-const schedules = unstable_cache(readEconomicSchedule, ['economic-schedules-v3'], { revalidate: 3600 });
+// v4: meetings now carry their first day and whether projections come with them.
+const schedules = unstable_cache(readEconomicSchedule, ['economic-schedules-v4'], { revalidate: 3600 });
 const history = unstable_cache(async (series: string) => {
-  const start = new Date(); start.setUTCFullYear(start.getUTCFullYear() - 2);
+  // 1년 전과 비교한 값을 1년 치 보이려면 26개월이 필요하다(마지막 달은 한 달쯤 늦게 나온다).
+  const start = new Date(); start.setUTCDate(1); start.setUTCMonth(start.getUTCMonth() - 26);
   const rows = parseFredHistory(await text(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${series}&cosd=${start.toISOString().slice(0,10)}`), series);
   if (!rows.size) throw new Error('empty observations');
   return [...rows];
@@ -54,6 +56,19 @@ const nyFedTargets = unstable_cache(async () => {
   if (!targets.length) throw new Error('empty New York Fed rates');
   return targets;
 }, ['nyfed-targets-v1'], { revalidate: 900 });
+const bokBaseRates = unstable_cache(async () => {
+  const rows = parseBokBaseRates(await text(BOK_BASE_RATE_URL));
+  if (!rows.length) throw new Error('empty Bank of Korea base rates');
+  return rows;
+}, ['bok-base-rates-v1'], { revalidate: 3600 });
+/** 한국은행 기준금리가 바뀐 날과 그때의 연 이율. 공개 일정 화면용. 읽지 못하면 빈 목록(화면은 그 칸을 뺀다). */
+export async function getBokBaseRates(): Promise<[string, number][]> {
+  return withDeadline(bokBaseRates(), 5500).catch(() => []);
+}
+/** 공개 일정 화면의 '최근 흐름'에 쓰는 공식 시계열. 읽지 못한 것은 빈 Map으로 준다. */
+export async function getMacroHistory(ids: readonly string[]): Promise<Map<string, number>[]> {
+  return Promise.all(ids.map(id => withDeadline(history(id), 5500).then(rows => new Map(rows), () => new Map<string, number>())));
+}
 const shiftMonth = (period: string, delta: number) => { const d = new Date(`${period}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + delta); return d.toISOString().slice(0,10); };
 const pct = (n: number) => `${n.toFixed(1)}%`;
 export function attachEconomicResult(event: EconomicEvent, series: Record<string, Map<string, number>>, now: number): EconomicEvent {
@@ -100,17 +115,18 @@ function applyCalendar(items: Map<string, EconomicEvent>, source: keyof typeof S
   events.forEach(e => items.set(e.key, e));
 }
 
-/** Scheduled FOMC/CPI/jobs dates only (no published figures): the same reviewed list as the 경제 일정 page,
- * for assistant answers and the "다음 발표" line. Never throws; a slow or failed calendar leaves the snapshot. */
-export async function getReleaseSchedule(deadlineMs = 3000): Promise<EconomicEvent[]> {
+/** Scheduled release dates only (no published figures): the same reviewed list as the 경제 일정 page, for assistant answers
+ * and the "다음 발표" line (FOMC·CPI·jobs) and for the link preview pictures (every calendar).
+ * Never throws; a slow or failed calendar leaves the snapshot. */
+export async function getReleaseSchedule(deadlineMs = 3000, sources: readonly (keyof typeof SOURCES)[] = ['fed', 'bls']): Promise<EconomicEvent[]> {
   const items = new Map((snapshot.events as EconomicEvent[]).map(e => [e.key, e]));
-  const sources = ['fed', 'bls'] as const;
   const calendars = await Promise.allSettled(sources.map(key => withDeadline(schedules(key), deadlineMs)));
   calendars.forEach((res, i) => { if (res.status === 'fulfilled') applyCalendar(items, sources[i], res.value); });
   return [...items.values()];
 }
 
-export async function getEconomicFeed(): Promise<EconomicFeed> {
+/** `pastDays`: 지난 발표를 며칠 전까지 담을지. 앱 화면은 120일, 한 해 일정을 보이는 공개 화면은 더 길게 쓴다. */
+export async function getEconomicFeed({ pastDays = 120 }: { pastDays?: number } = {}): Promise<EconomicFeed> {
   const warnings: string[] = [];
   const items = new Map((snapshot.events as EconomicEvent[]).map(e => [e.key, e]));
   const ids = ['DFEDTARL','DFEDTARU','CPIAUCNS','PCEPI','UNRATE','PAYEMS'];
@@ -138,7 +154,7 @@ export async function getEconomicFeed(): Promise<EconomicFeed> {
   }
   if (rows.some(row => row.status === 'rejected')) warnings.push('일부 발표 수치를 확인하지 못했어요. 미확인 결과는 브리핑에 넣지 않아요.');
   const now = Date.now();
-  const events = [...items.values()].filter(e => Date.parse(e.at) > now - 120 * 86400000).map(e => attachEconomicResult(e,data,now));
+  const events = [...items.values()].filter(e => Date.parse(e.at) > now - pastDays * 86400000).map(e => attachEconomicResult(e,data,now));
   for (const h of MARKET_HOLIDAYS) events.push({ key: `holiday:${h.market}:${h.date}`, kind: 'holiday', title: `${h.market === 'US' ? '미국' : h.market === 'KR' ? '국내' : '국내·미국'} 휴장 · ${h.label}`, at: `${h.date}T00:00:00+09:00`, timeKnown: false, timingNote: '휴장', sourceUrl: h.market === 'US' ? 'https://www.nyse.com/markets/hours-calendars' : 'https://global.krx.co.kr/' });
   return { events: events.sort((a,b) => Date.parse(a.at)-Date.parse(b.at)), checkedAt: new Date(now).toISOString(), warnings };
 }

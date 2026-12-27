@@ -1,7 +1,10 @@
 {
   "checkedAt": "2026-09-19T06:16:21.293Z",
   "sourceCheckedAt": {
-    "fed": "2026-12-01T15:37:09.000Z"
+    "fed": "2026-12-27T07:12:33.000Z",
+    "bls": "2026-12-27T07:12:33.000Z",
+    "bea": "2026-12-27T07:12:33.000Z",
+    "bok": "2026-12-27T07:20:00.000Z"
   },
   "events": [
     {
@@ -37,6 +40,10 @@
         "headline": "연준의 금리 결정문이 공개됐어요.",
         "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260128a.htm",
         "note": "금리 수치와 향후 정책 설명은 공식 결정문에서 확인할 수 있어요."
+      },
+      "meeting": {
+        "from": "2026-01-27",
+        "projections": false
       }
     },
     {
@@ -81,6 +88,10 @@
         "headline": "연준의 금리 결정문이 공개됐어요.",
         "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260318a.htm",
         "note": "금리 수치와 향후 정책 설명은 공식 결정문에서 확인할 수 있어요."
+      },
+      "meeting": {
+        "from": "2026-03-17",
+        "projections": true
       }
     },
     {
@@ -116,6 +127,10 @@
         "headline": "연준의 금리 결정문이 공개됐어요.",
         "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260429a.htm",
         "note": "금리 수치와 향후 정책 설명은 공식 결정문에서 확인할 수 있어요."
+      },
+      "meeting": {
+        "from": "2026-04-28",
+        "projections": false
       }
     },
     {
@@ -160,6 +175,10 @@
         "headline": "연준의 금리 결정문이 공개됐어요.",
         "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260617a.htm",
         "note": "금리 수치와 향후 정책 설명은 공식 결정문에서 확인할 수 있어요."
+      },
+      "meeting": {
+        "from": "2026-06-16",
+        "projections": true
       }
     },
     {
@@ -195,6 +214,10 @@
         "headline": "연준의 금리 결정문이 공개됐어요.",
         "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260729a.htm",
         "note": "금리 수치와 향후 정책 설명은 공식 결정문에서 확인할 수 있어요."
+      },
+      "meeting": {
+        "from": "2026-07-28",
+        "projections": false
       }
     },
     {
@@ -257,6 +280,10 @@
         "headline": "연준의 금리 결정문이 공개됐어요.",
         "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260916a.htm",
         "note": "금리 수치와 향후 정책 설명은 공식 결정문에서 확인할 수 있어요."
+      },
+      "meeting": {
+        "from": "2026-09-15",
+        "projections": true
       }
     },
     {
@@ -305,6 +332,10 @@
         "headline": "연준의 금리 결정문이 공개됐어요.",
         "sourceUrl": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm",
         "note": "금리 수치와 향후 정책 설명은 공식 결정문에서 확인할 수 있어요."
+      },
+      "meeting": {
+        "from": "2026-10-27",
+        "projections": false
       }
     },
     {
@@ -366,7 +397,11 @@
       "title": "미국 FOMC 금리 결정",
       "at": "2026-12-09T19:00:00.000Z",
       "timeKnown": true,
-      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "meeting": {
+        "from": "2026-12-08",
+        "projections": true
+      }
     },
     {
       "key": "cpi:2026-11",
@@ -387,12 +422,104 @@
       "sourceUrl": "https://www.bea.gov/news/schedule"
     },
     {
+      "key": "jobs:2026-12",
+      "kind": "jobs",
+      "period": "2026-12",
+      "title": "미국 고용보고서",
+      "at": "2027-01-08T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
+    },
+    {
+      "key": "cpi:2026-12",
+      "kind": "cpi",
+      "period": "2026-12",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-01-13T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
+    },
+    {
+      "key": "bok:2027-01-14",
+      "kind": "bok",
+      "title": "한국은행 기준금리 결정",
+      "at": "2027-01-14T00:00:00+09:00",
+      "timeKnown": false,
+      "sourceUrl": "https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?menuNo=200755&mtgSe=A"
+    },
+    {
       "key": "fomc:2027-01-27",
       "kind": "fomc",
       "title": "미국 FOMC 금리 결정",
       "at": "2027-01-27T19:00:00.000Z",
       "timeKnown": true,
-      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "meeting": {
+        "from": "2027-01-26",
+        "projections": false
+      }
+    },
+    {
+      "key": "pce:2026-12",
+      "kind": "pce",
+      "period": "2026-12",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-01-28T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
+    },
+    {
+      "key": "jobs:2027-01",
+      "kind": "jobs",
+      "period": "2027-01",
+      "title": "미국 고용보고서",
+      "at": "2027-02-05T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
+    },
+    {
+      "key": "cpi:2027-01",
+      "kind": "cpi",
+      "period": "2027-01",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-02-11T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
+    },
+    {
+      "key": "bok:2027-02-25",
+      "kind": "bok",
+      "title": "한국은행 기준금리 결정",
+      "at": "2027-02-25T00:00:00+09:00",
+      "timeKnown": false,
+      "sourceUrl": "https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?menuNo=200755&mtgSe=A"
+    },
+    {
+      "key": "pce:2027-01",
+      "kind": "pce",
+      "period": "2027-01",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-02-25T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
+    },
+    {
+      "key": "jobs:2027-02",
+      "kind": "jobs",
+      "period": "2027-02",
+      "title": "미국 고용보고서",
+      "at": "2027-03-05T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
+    },
+    {
+      "key": "cpi:2027-02",
+      "kind": "cpi",
+      "period": "2027-02",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-03-10T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
     },
     {
       "key": "fomc:2027-03-17",
@@ -400,7 +527,46 @@
       "title": "미국 FOMC 금리 결정",
       "at": "2027-03-17T18:00:00.000Z",
       "timeKnown": true,
-      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "meeting": {
+        "from": "2027-03-16",
+        "projections": true
+      }
+    },
+    {
+      "key": "pce:2027-02",
+      "kind": "pce",
+      "period": "2027-02",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-03-31T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
+    },
+    {
+      "key": "jobs:2027-03",
+      "kind": "jobs",
+      "period": "2027-03",
+      "title": "미국 고용보고서",
+      "at": "2027-04-02T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
+    },
+    {
+      "key": "bok:2027-04-09",
+      "kind": "bok",
+      "title": "한국은행 기준금리 결정",
+      "at": "2027-04-09T00:00:00+09:00",
+      "timeKnown": false,
+      "sourceUrl": "https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?menuNo=200755&mtgSe=A"
+    },
+    {
+      "key": "cpi:2027-03",
+      "kind": "cpi",
+      "period": "2027-03",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-04-13T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
     },
     {
       "key": "fomc:2027-04-28",
@@ -408,7 +574,64 @@
       "title": "미국 FOMC 금리 결정",
       "at": "2027-04-28T18:00:00.000Z",
       "timeKnown": true,
-      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "meeting": {
+        "from": "2027-04-27",
+        "projections": false
+      }
+    },
+    {
+      "key": "pce:2027-03",
+      "kind": "pce",
+      "period": "2027-03",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-04-29T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
+    },
+    {
+      "key": "jobs:2027-04",
+      "kind": "jobs",
+      "period": "2027-04",
+      "title": "미국 고용보고서",
+      "at": "2027-05-07T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
+    },
+    {
+      "key": "cpi:2027-04",
+      "kind": "cpi",
+      "period": "2027-04",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-05-12T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
+    },
+    {
+      "key": "bok:2027-05-27",
+      "kind": "bok",
+      "title": "한국은행 기준금리 결정",
+      "at": "2027-05-27T00:00:00+09:00",
+      "timeKnown": false,
+      "sourceUrl": "https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?menuNo=200755&mtgSe=A"
+    },
+    {
+      "key": "pce:2027-04",
+      "kind": "pce",
+      "period": "2027-04",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-05-27T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
+    },
+    {
+      "key": "jobs:2027-05",
+      "kind": "jobs",
+      "period": "2027-05",
+      "title": "미국 고용보고서",
+      "at": "2027-06-04T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
     },
     {
       "key": "fomc:2027-06-09",
@@ -416,7 +639,55 @@
       "title": "미국 FOMC 금리 결정",
       "at": "2027-06-09T18:00:00.000Z",
       "timeKnown": true,
-      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "meeting": {
+        "from": "2027-06-08",
+        "projections": true
+      }
+    },
+    {
+      "key": "cpi:2027-05",
+      "kind": "cpi",
+      "period": "2027-05",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-06-10T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
+    },
+    {
+      "key": "pce:2027-05",
+      "kind": "pce",
+      "period": "2027-05",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-06-25T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
+    },
+    {
+      "key": "jobs:2027-06",
+      "kind": "jobs",
+      "period": "2027-06",
+      "title": "미국 고용보고서",
+      "at": "2027-07-02T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
+    },
+    {
+      "key": "cpi:2027-06",
+      "kind": "cpi",
+      "period": "2027-06",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-07-14T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
+    },
+    {
+      "key": "bok:2027-07-15",
+      "kind": "bok",
+      "title": "한국은행 기준금리 결정",
+      "at": "2027-07-15T00:00:00+09:00",
+      "timeKnown": false,
+      "sourceUrl": "https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?menuNo=200755&mtgSe=A"
     },
     {
       "key": "fomc:2027-07-28",
@@ -424,7 +695,73 @@
       "title": "미국 FOMC 금리 결정",
       "at": "2027-07-28T18:00:00.000Z",
       "timeKnown": true,
-      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "meeting": {
+        "from": "2027-07-27",
+        "projections": false
+      }
+    },
+    {
+      "key": "pce:2027-06",
+      "kind": "pce",
+      "period": "2027-06",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-07-29T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
+    },
+    {
+      "key": "jobs:2027-07",
+      "kind": "jobs",
+      "period": "2027-07",
+      "title": "미국 고용보고서",
+      "at": "2027-08-06T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
+    },
+    {
+      "key": "cpi:2027-07",
+      "kind": "cpi",
+      "period": "2027-07",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-08-11T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
+    },
+    {
+      "key": "pce:2027-07",
+      "kind": "pce",
+      "period": "2027-07",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-08-25T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
+    },
+    {
+      "key": "bok:2027-08-26",
+      "kind": "bok",
+      "title": "한국은행 기준금리 결정",
+      "at": "2027-08-26T00:00:00+09:00",
+      "timeKnown": false,
+      "sourceUrl": "https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?menuNo=200755&mtgSe=A"
+    },
+    {
+      "key": "jobs:2027-08",
+      "kind": "jobs",
+      "period": "2027-08",
+      "title": "미국 고용보고서",
+      "at": "2027-09-03T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
+    },
+    {
+      "key": "cpi:2027-08",
+      "kind": "cpi",
+      "period": "2027-08",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-09-14T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
     },
     {
       "key": "fomc:2027-09-15",
@@ -432,7 +769,46 @@
       "title": "미국 FOMC 금리 결정",
       "at": "2027-09-15T18:00:00.000Z",
       "timeKnown": true,
-      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "meeting": {
+        "from": "2027-09-14",
+        "projections": true
+      }
+    },
+    {
+      "key": "pce:2027-08",
+      "kind": "pce",
+      "period": "2027-08",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-09-30T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
+    },
+    {
+      "key": "jobs:2027-09",
+      "kind": "jobs",
+      "period": "2027-09",
+      "title": "미국 고용보고서",
+      "at": "2027-10-08T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
+    },
+    {
+      "key": "cpi:2027-09",
+      "kind": "cpi",
+      "period": "2027-09",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-10-14T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
+    },
+    {
+      "key": "bok:2027-10-15",
+      "kind": "bok",
+      "title": "한국은행 기준금리 결정",
+      "at": "2027-10-15T00:00:00+09:00",
+      "timeKnown": false,
+      "sourceUrl": "https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?menuNo=200755&mtgSe=A"
     },
     {
       "key": "fomc:2027-10-27",
@@ -440,7 +816,38 @@
       "title": "미국 FOMC 금리 결정",
       "at": "2027-10-27T18:00:00.000Z",
       "timeKnown": true,
-      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "meeting": {
+        "from": "2027-10-26",
+        "projections": false
+      }
+    },
+    {
+      "key": "pce:2027-09",
+      "kind": "pce",
+      "period": "2027-09",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-10-28T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
+    },
+    {
+      "key": "jobs:2027-10",
+      "kind": "jobs",
+      "period": "2027-10",
+      "title": "미국 고용보고서",
+      "at": "2027-11-05T12:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
+    },
+    {
+      "key": "cpi:2027-10",
+      "kind": "cpi",
+      "period": "2027-10",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-11-10T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
     },
     {
       "key": "fomc:2027-11-17",
@@ -448,7 +855,55 @@
       "title": "미국 FOMC 금리 결정",
       "at": "2027-11-17T19:00:00.000Z",
       "timeKnown": true,
-      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+      "sourceUrl": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "meeting": {
+        "from": "2027-11-16",
+        "projections": true
+      }
+    },
+    {
+      "key": "pce:2027-10",
+      "kind": "pce",
+      "period": "2027-10",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-11-24T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
+    },
+    {
+      "key": "bok:2027-11-25",
+      "kind": "bok",
+      "title": "한국은행 기준금리 결정",
+      "at": "2027-11-25T00:00:00+09:00",
+      "timeKnown": false,
+      "sourceUrl": "https://www.bok.or.kr/portal/singl/crncyPolicyDrcMtg/listYear.do?menuNo=200755&mtgSe=A"
+    },
+    {
+      "key": "jobs:2027-11",
+      "kind": "jobs",
+      "period": "2027-11",
+      "title": "미국 고용보고서",
+      "at": "2027-12-03T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/empsit.htm"
+    },
+    {
+      "key": "cpi:2027-11",
+      "kind": "cpi",
+      "period": "2027-11",
+      "title": "미국 소비자물가 CPI",
+      "at": "2027-12-10T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bls.gov/schedule/news_release/cpi.htm"
+    },
+    {
+      "key": "pce:2027-11",
+      "kind": "pce",
+      "period": "2027-11",
+      "title": "미국 소비지출 물가 PCE",
+      "at": "2027-12-22T13:30:00Z",
+      "timeKnown": true,
+      "sourceUrl": "https://www.bea.gov/news/schedule"
     }
   ]
 }

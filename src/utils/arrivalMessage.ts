@@ -1,4 +1,4 @@
-import { KR_HOLIDAY_YEARS, MARKET_HOLIDAYS } from '@/config/marketHolidays';
+import { KR_HOLIDAY_YEARS, MARKET_HOLIDAYS, krSessionMinutes } from '@/config/marketHolidays';
 import { getUsTradingSession } from '@/utils/usTradingSession';
 
 export type ArrivalMessage = { text: string; context: string; restful: boolean };
@@ -17,16 +17,17 @@ export function getArrivalMessage(now?: Date): ArrivalMessage {
   );
   const usDayOff = us.phase === 'weekend' || us.phase === 'holiday';
   const minutes = kst.getUTCHours() * 60 + kst.getUTCMinutes();
+  const kr = krSessionMinutes(kst.toISOString().slice(0, 10));
   if (krDayOff && usDayOff) return {
     text: '오늘은 잠깐 쉬어가도 좋아요.', context: '한국·미국 증시 쉬는 날', restful: true,
   };
-  if (!krDayOff && minutes >= 540 && minutes < 930) return {
+  if (!krDayOff && minutes >= kr.open && minutes < kr.close) return {
     text: '오늘의 흐름, 차분히 살펴봐요.', context: '한국 증시 정규장 거래 중', restful: false,
   };
   if (us.phase === 'open') return {
     text: '오늘의 흐름, 차분히 살펴봐요.', context: '미국 증시 정규장 거래 중', restful: false,
   };
-  if (!krDayOff && minutes < 540) return {
+  if (!krDayOff && minutes < kr.open) return {
     text: '시작 전에, 알아둘 소식부터.', context: '한국 증시 개장 전', restful: false,
   };
   if (us.phase === 'pre') return {

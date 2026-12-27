@@ -64,4 +64,6 @@ export const WATCH_TARGETS: WatchTarget[] = [
 ];
 
 export const KRX_RSS_URL = 'https://kind.krx.co.kr/disclosure/rsstodaydistribute.do?method=searchRssTodayDistribute&mktTpCd=0&currentPageSize=3000';
-export const CIRCUIT_RULE_URL = 'https://www.easylaw.go.kr/CSP/CnpClsMain.laf?ccfNo=3&cciNo=1&cnpClsNo=1&csmSeq=1701';
+/** 제도 설명의 출처(한국거래소 규정 해설). 전에 쓰던 생활법령정보 주소는 이제 그 누리집 첫 화면으로 넘어간다(2026-12-27 확인). */
+export const CIRCUIT_RULE_URL = 'https://regulation.krx.co.kr/contents/RGL/03/03010402/RGL03010402.jsp';
+export const SIDECAR_RULE_URL = 'https://regulation.krx.co.kr/contents/RGL/03/03010404/RGL03010404.jsp';

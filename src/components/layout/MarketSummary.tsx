@@ -7,6 +7,8 @@ import type { MacroEntry } from '@/config/constants';
 import { getMarketStatus, usSessionRows } from '@/utils/marketStatus';
 import { useNow } from '@/hooks/useNow';
 import { isTodayHoliday, getUpcomingHolidaysForMarket } from '@/config/marketHolidays';
+import { krxPopoverRows } from '@/config/krTradingHours';
+import { kstDate } from '@/utils/kstDate';
 import type { MacroIndicatorsResponse } from '@/app/api/macro-indicators/route';
 
 type MarketKey = 'KR' | 'US';
@@ -259,13 +261,7 @@ function MarketPopover({ id, market, ms, now, areaRef, onClose }: { id: string; 
   // 미국 장 시간은 한국 시간을 먼저 보여준다(서머타임에 따라 한 시간 달라진다).
   const us = usSessionRows(new Date(now));
 
-  const sessions = isKR ? [
-    { label: '동시호가', time: '08:30 – 09:00', note: '매수·매도 주문 접수' },
-    { label: '정규장', time: '09:00 – 15:30', note: '종가 동시호가 포함 · KRX 기준' },
-    { label: '종가단일가', time: '15:20 – 15:30', note: '종가 결정' },
-    { label: '시간외 종가', time: '15:40 – 16:00', note: '당일 종가로 거래' },
-    { label: '시간외 단일가', time: '16:00 – 18:00', note: '10분 단위 단일가 거래' },
-  ] : us.rows;
+  const sessions = isKR ? krxPopoverRows(kstDate(now).key) : us.rows;
 
   return (
     <div id={id} style={{

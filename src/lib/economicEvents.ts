@@ -18,6 +18,8 @@ export interface EconomicEvent {
   symbol?: string;
   timingNote?: string;
   sourceUrl: string;
+  /** FOMC만: 회의 첫날(미국 날짜)과 경제 전망·점도표가 함께 나오는 회의인지(연준 일정의 * 표시). */
+  meeting?: { from: string; projections: boolean };
   result?: EconomicResult;
 }
 export interface EconomicFeed {

@@ -19,6 +19,9 @@ describe('가장 최근 거래일', () => {
   it('개장 전이면 전 거래일, 개장 후면 오늘', () => {
     expect(latestSessionDate('KR', kst('2026-12-03T08:59:00'))).toBe('2026-12-02');
     expect(latestSessionDate('KR', kst('2026-12-03T09:00:00'))).toBe('2026-12-03');
+    // 새해 첫 거래일은 10시에 연다.
+    expect(latestSessionDate('KR', kst('2027-01-04T09:30:00'))).toBe('2026-12-30');
+    expect(latestSessionDate('KR', kst('2027-01-04T10:00:00'))).toBe('2027-01-04');
   });
   it('주말과 휴장일을 건너뛴다', () => {
     expect(latestSessionDate('KR', kst('2026-12-06T14:00:00'))).toBe('2026-12-04'); // 일요일 → 금요일

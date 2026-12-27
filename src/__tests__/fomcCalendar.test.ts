@@ -99,7 +99,21 @@ describe('fallback and snapshot', () => {
     }
     expect(fomcRows.filter(e => [0, 6].includes(weekday(e.key)))).toEqual([]);
     expect(fomcRows.filter(e => e.result && !isOwnFomcStatement(e, e.result.sourceUrl))).toEqual([]);
-    expect(snapshot.sourceCheckedAt.fed.slice(0, 10)).toBe('2026-12-01');
+    expect(snapshot.sourceCheckedAt.fed.slice(0, 10)).toBe('2026-12-27');
+  });
+  it('carries the first meeting day and the projections mark (*)', () => {
+    const parsed = parseFedCalendar(official);
+    for (const row of fomcRows) expect(row.meeting?.from, row.key).toBe(parsed.find(e => e.key === row.key)?.meeting?.from);
+    expect(fomcRows.find(e => e.key === 'fomc:2027-01-27')?.meeting?.from).toBe('2027-01-26');
+    // A meeting across two months starts on the last day of the first one.
+    expect(parsed.find(e => e.key === 'fomc:2024-05-01')?.meeting?.from).toBe('2024-04-30');
+    const marked = (events: EconomicEvent[], year: string) => events.filter(e => e.key.startsWith(`fomc:${year}`) && e.meeting?.projections).map(e => e.key.slice(5));
+    const in2026 = ['2026-03-18', '2026-06-17', '2026-09-16', '2026-12-09'];
+    expect(marked(parsed, '2026')).toEqual(in2026);
+    expect(marked(fomcRows, '2026')).toEqual(in2026);
+    // The Fed marked the 2027 meetings on 2026-12-09, after this page was saved (checked again 2026-12-27).
+    expect(marked(parsed, '2027')).toEqual([]);
+    expect(marked(fomcRows, '2027')).toEqual(['2027-03-17', '2027-06-09', '2027-09-15', '2027-11-17']);
   });
   it('falls back to the snapshot and logs when the official page is misread', async () => {
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(asOf);
@@ -111,7 +125,7 @@ describe('fallback and snapshot', () => {
     const feed = await getEconomicFeed();
     expect(keysOf(feed.events, '2026-1')).toEqual(['fomc:2026-10-28', 'fomc:2026-12-09']);
     expect(keysOf(feed.events, '2027')).toEqual(OFFICIAL[2027].map(d => `fomc:2027-${d}`));
-    expect(feed.warnings).toContain('연준 일정: 2026-12-01에 확인한 목록이에요. 변경 여부는 공식 일정을 확인해주세요.');
+    expect(feed.warnings).toContain('연준 일정: 2026-12-27에 확인한 목록이에요. 변경 여부는 공식 일정을 확인해주세요.');
     expect(error).toHaveBeenCalledWith('Economic schedule source unavailable:', expect.objectContaining({ source: 'fed', reason: expect.stringMatching(/^Fed calendar rejected/) }));
   });
 });

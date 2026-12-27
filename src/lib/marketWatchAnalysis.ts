@@ -1,4 +1,4 @@
-import { CIRCUIT_RULE_URL, type WatchTarget } from '@/config/marketWatch';
+import { CIRCUIT_RULE_URL, SIDECAR_RULE_URL, type WatchTarget } from '@/config/marketWatch';
 import { sidecarDirection, sidecarPhase, type SidecarNotice, type WatchCandidate, type WatchEvent, type WatchSource } from './marketWatch';
 import { buildYahooQuote } from '@/utils/yahooQuote';
 import { euroRo, withEulReul } from '@/utils/koreanJosa';
@@ -112,7 +112,7 @@ export function krxWatchEvents(items: RssItem[], now: number): WatchCandidate[] 
       limits: '거래소 RSS는 실시간 공시와 시차가 있을 수 있어요. 마지막 확인 공시를 보여주며, 가격 하락 원인이나 다음 주가 방향을 뜻하지 않아요.',
       sectors: [], status: sidecar ? phase === 'released' ? 'resumed' : 'observed' : resumed ? 'resumed' : closed ? 'closed' : 'halted', priority: circuit ? 100 : 85,
       sources: [...notices.map(item => ({ label: '한국거래소 KIND · 공시 원문', url: item.url, at: item.at, title: item.title })),
-        { label: '제도 설명 · 생활법령정보', url: CIRCUIT_RULE_URL, at: last.at }],
+        { label: '제도 설명 · 한국거래소', url: circuit ? CIRCUIT_RULE_URL : SIDECAR_RULE_URL, at: last.at }],
       asOf: last.at, fingerprint: notices.map(item => item.url).join('|'),
     } satisfies WatchCandidate;
   });
