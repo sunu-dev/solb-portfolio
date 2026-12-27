@@ -3,6 +3,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Check } from 'lucide-react';
 import JoobiLockup from '@/components/brand/JoobiLockup';
+import SiteFooter from '@/components/public/SiteFooter';
+import { SITE_IMAGE, publicMetadata } from '@/lib/publicMetadata';
 import StockPicker from './StockPicker';
 import AboutTelemetry from './AboutTelemetry';
 import styles from './page.module.css';
@@ -10,26 +12,7 @@ import styles from './page.module.css';
 const title = '주비 소개 — 내 주식을 이해하는 개인 주식비서';
 const description = '내 종목의 변화, 주요 경제 발표, 어려운 투자 용어까지. 주식이 처음이어도 시장과 내 투자를 차근차근 이해하도록 주비가 함께해요.';
 
-export const metadata: Metadata = {
-  title,
-  description,
-  alternates: { canonical: 'https://joobi.kr/about' },
-  openGraph: {
-    title,
-    description,
-    url: 'https://joobi.kr/about',
-    type: 'website',
-    locale: 'ko_KR',
-    siteName: '주비',
-    images: [{ url: 'https://joobi.kr/opengraph-image', width: 1200, height: 630, alt: title }],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title,
-    description,
-    images: ['https://joobi.kr/opengraph-image'],
-  },
-};
+export const metadata: Metadata = { ...publicMetadata({ title, description, path: '/about', image: SITE_IMAGE }), title };
 
 const questions = [
   {
@@ -143,17 +126,7 @@ export default function AboutPage() {
         </section>
       </main>
 
-      <footer className={`${styles.container} ${styles.footer}`}>
-        <div className={styles.footerTop}>
-          <div><JoobiLockup variant="header" /><p>내 주식을 이해하는 개인 주식비서</p></div>
-          <nav aria-label="서비스 안내" className={styles.footerLinks}>
-            <Link href="/help">이용 도움말</Link>
-            <Link href="/terms">이용약관</Link>
-            <Link href="/privacy">개인정보처리방침</Link>
-          </nav>
-        </div>
-        <p className={styles.footerNote}>주비는 투자 정보를 이해하도록 돕는 서비스예요. 정보의 기준 시점과 출처를 확인하고, 투자 판단은 신중하게 해주세요.</p>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

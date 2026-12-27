@@ -2,11 +2,11 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import appUI from '@/components/ui/AppUI.module.css';
 import { NOTICES } from '@/config/notices';
+import { SITE_IMAGE, publicMetadata } from '@/lib/publicMetadata';
 
-export const metadata = {
-  title: '주비 — 공지사항',
-  description: '주비의 약관·방침 변경과 이용 방식 변경을 알려드려요.',
-};
+export const metadata = publicMetadata({
+  title: '공지사항', description: '주비의 약관·방침 변경과 이용 방식 변경을 알려드려요.', path: '/notices', image: SITE_IMAGE,
+});
 
 const DAY = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' });
 const dayLabel = (date: string) => DAY.format(new Date(`${date}T12:00:00+09:00`));

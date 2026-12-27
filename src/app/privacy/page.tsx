@@ -1,9 +1,8 @@
 import { PRIVACY_VERSION, PRIVACY_EFFECTIVE_DATE } from '@/config/legalVersions';
 import appUI from '@/components/ui/AppUI.module.css';
+import { SITE_IMAGE, publicMetadata } from '@/lib/publicMetadata';
 
-export const metadata = {
-  title: '주비 — 개인정보처리방침',
-};
+export const metadata = publicMetadata({ title: '개인정보처리방침', description: '주비가 어떤 개인정보를 왜 모으고 얼마나 보관하는지 알려드려요.', path: '/privacy', image: SITE_IMAGE });
 
 export default function PrivacyPage() {
   return (

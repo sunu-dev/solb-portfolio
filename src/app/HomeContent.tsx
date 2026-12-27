@@ -15,6 +15,7 @@ import JoobiAssistantLauncher from '@/components/learning/JoobiAssistantLauncher
 import type { useAuth } from '@/hooks/useAuth';
 import { useNotification } from '@/hooks/useNotification';
 import Header from '@/components/layout/Header';
+import HomeFooter from '@/components/layout/HomeFooter';
 import frameStyles from './AppFrame.module.css';
 import MarketSummary from '@/components/layout/MarketSummary';
 import OfflineNotice from '@/components/common/OfflineNotice';
@@ -321,12 +322,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
         </aside>
       </div>
 
-      <footer
-        className="flex min-h-[120px] items-start justify-center border-t border-[#F2F4F6] px-4 pt-7 pb-[88px] text-center md:min-h-[96px] md:items-center md:py-8"
-        style={{ color: 'var(--text-secondary, #8B95A1)', fontSize: 13, lineHeight: 1.5 }}
-      >
-        <div><a href="/about" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'var(--text-body)', fontWeight: 600 }}>주비 서비스 소개</a><p>© 2026 Joobi · made by sunulab</p></div>
-      </footer>
+      <HomeFooter />
 
       <EconomicCalendar />
       <BriefingDialog

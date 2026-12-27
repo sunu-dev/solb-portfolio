@@ -1,0 +1,832 @@
+/* 달력 한 장 — 이 화면들의 얼굴. 벽걸이 일력처럼 위에 달, 가운데 큰 날짜, 아래에 요일을 적는다. */
+.sheet {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  flex-shrink: 0;
+  width: 116px;
+  height: 138px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text-primary);
+  text-align: center;
+  line-height: 1;
+  overflow: hidden;
+}
+
+.sheetTop {
+  padding: 9px 0 8px;
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.sheetMain {
+  align-self: center;
+  font-size: 58px;
+  font-weight: 780;
+  letter-spacing: -0.05em;
+}
+
+.sheetBottom {
+  padding-bottom: 14px;
+  color: var(--text-body);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sheetSmall {
+  width: 72px;
+  height: 86px;
+  border-radius: 11px;
+}
+
+.sheetSmall .sheetTop {
+  padding: 6px 0 5px;
+  font-size: 12px;
+}
+
+.sheetSmall .sheetMain {
+  font-size: 33px;
+}
+
+.sheetSmall .sheetBottom {
+  padding-bottom: 9px;
+  font-size: 11px;
+}
+
+/* 맨 위의 답 */
+.answer {
+  margin-top: 32px;
+  padding: 28px;
+  border-radius: 22px;
+  background: var(--bg-subtle);
+}
+
+.next {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.nextText {
+  min-width: 0;
+}
+
+.nextLabel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 26px;
+  color: var(--text-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.countdown {
+  padding: 2px 10px;
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.nextWhen {
+  margin-top: 6px;
+  color: var(--text-primary);
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.04em;
+}
+
+.nextWhen strong {
+  font-weight: 760;
+}
+
+.nextWhen span {
+  white-space: nowrap;
+}
+
+.nextNote,
+.nextDone {
+  margin-top: 6px;
+  color: var(--text-body);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.latest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 20px;
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.latest dt {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+
+.latest dt span {
+  color: var(--text-body);
+  font-weight: 500;
+}
+
+.latest dd {
+  margin: 0;
+  color: var(--text-body);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.latest .latestValue {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--text-primary);
+  font-size: 26px;
+  font-weight: 760;
+  letter-spacing: -0.04em;
+  text-align: right;
+}
+
+/* 전체 일정 화면의 답: 왼쪽은 가장 가까운 일정, 오른쪽은 이어지는 세 가지 */
+.answerWide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 32px;
+}
+
+.upcoming {
+  padding-left: 32px;
+  border-left: 1px solid var(--border-strong);
+}
+
+.upcoming h2 {
+  color: var(--text-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.upcoming ul {
+  margin-top: 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.upcoming a {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.upcoming a span {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 표 */
+.table {
+  width: 100%;
+  margin-top: 20px;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.table th,
+.table td {
+  padding: 14px 12px 14px 0;
+  border-bottom: 1px solid var(--border-strong);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table thead th {
+  padding-block: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+.table tbody th {
+  color: var(--text-primary);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table td {
+  color: var(--text-body);
+  /* 칸이 좁아도 '부처님오신날' 같은 낱말을 자르지 않는다. */
+  overflow-wrap: normal;
+}
+
+.table td strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.table small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.table a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.keep {
+  white-space: nowrap;
+}
+
+.time {
+  margin-left: 8px;
+  color: var(--text-body);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mark,
+.nextMark {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.mark {
+  background: var(--surface-warm);
+  color: var(--text-primary);
+}
+
+.nextMark {
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
+}
+
+/* 흐름 그림 */
+.chart {
+  margin-top: 24px;
+}
+
+.readout {
+  color: var(--text-body);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.readout strong {
+  margin-right: 6px;
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+
+.plotRow {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  padding: 18px 6px 0 0;
+}
+
+.yAxis {
+  position: relative;
+}
+
+.yAxis span {
+  position: absolute;
+  left: 0;
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.plot {
+  position: relative;
+  height: 190px;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.plot:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 8px;
+  border-radius: 4px;
+}
+
+.plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.gridline {
+  position: absolute;
+  inset-inline: 0;
+  height: 1px;
+  background: var(--border-strong);
+}
+
+.line {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--text-primary);
+}
+
+.crosshair {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--text-secondary);
+}
+
+.xAxis {
+  position: relative;
+  height: 20px;
+  margin: 12px 6px 0 48px;
+}
+
+.xAxis span {
+  position: absolute;
+  transform: translateX(-50%);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.xAxis span[data-edge='start'] {
+  transform: none;
+}
+
+.xAxis span[data-edge='end'] {
+  right: 0;
+  left: auto !important;
+  transform: none;
+}
+
+.chartNote {
+  margin-top: 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+/* 일정 카드 */
+.topics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topic {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 100%;
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.topicText {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.topicText strong {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: -0.03em;
+}
+
+.topicText > span {
+  color: var(--text-body);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.topicText > .topicWhen {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* 한 해 모아 보기. 넓은 화면에서는 두 단으로 나눠 위에서 아래로 읽는다. */
+.months {
+  columns: 2;
+  column-gap: 64px;
+  margin-top: 28px;
+}
+
+.month {
+  break-inside: avoid;
+  padding-bottom: 40px;
+}
+
+.month h3 {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.month ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-strong);
+}
+
+.month li {
+  display: grid;
+  grid-template-columns: 112px 104px minmax(0, 1fr);
+  align-items: center;
+  min-height: 48px;
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--text-body);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.month li > span:first-child {
+  color: var(--text-primary);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.month li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--text-primary);
+}
+
+.month li[data-market='closed'] a {
+  color: var(--text-body);
+}
+
+@media (hover: hover) {
+  .topic:hover {
+    background: var(--surface-hover);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+
+  .month li a:hover,
+  .upcoming a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+
+@media (max-width: 1020px) {
+  .topics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .months {
+    columns: 1;
+  }
+
+  .month:last-child {
+    padding-bottom: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .answer {
+    margin-top: 26px;
+    padding: 22px 20px;
+    border-radius: 18px;
+  }
+
+  .answerWide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+
+  .upcoming {
+    padding: 18px 0 0;
+    border-top: 1px solid var(--border-strong);
+    border-left: 0;
+  }
+
+  .next {
+    gap: 18px;
+  }
+
+  .answer .sheet:not(.sheetSmall) {
+    width: 92px;
+    height: 112px;
+  }
+
+  .answer .sheet:not(.sheetSmall) .sheetMain {
+    font-size: 44px;
+  }
+
+  .answer .sheet:not(.sheetSmall) .sheetBottom {
+    padding-bottom: 11px;
+  }
+
+  .nextWhen {
+    font-size: 21px;
+  }
+
+  .nextWhen strong {
+    display: block;
+  }
+
+  .nextNote {
+    font-size: 14px;
+  }
+
+  .latest .latestValue {
+    font-size: 21px;
+  }
+
+  .table {
+    font-size: 14px;
+  }
+
+  .time {
+    display: block;
+    margin-left: 0;
+    font-size: 13px;
+  }
+
+  .plot {
+    height: 160px;
+  }
+
+  .topics {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .topic {
+    padding: 16px;
+  }
+
+  .month li {
+    grid-template-columns: 98px minmax(0, 1fr);
+    padding-block: 10px;
+    font-size: 14px;
+  }
+
+  .month li > span:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 13px;
+  }
+
+  .month li > span:nth-child(2):empty {
+    display: none;
+  }
+
+  .month li a {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    min-height: 44px;
+  }
+
+  .month li > span:nth-child(2):empty + a {
+    grid-row: 1;
+  }
+}
+
+/* 하루 시간표 */
+.marketNow {
+  min-height: 27px;
+  color: var(--text-body);
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.marketNow strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.answer .marketNow {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.bigTime {
+  color: var(--text-primary);
+  font-size: 30px;
+  font-weight: 760;
+  line-height: 1.4;
+  letter-spacing: -0.045em;
+}
+
+.board {
+  --board-label: 268px;
+
+  margin-top: 26px;
+}
+
+.boardAxis {
+  position: relative;
+  height: 20px;
+  margin-left: var(--board-label);
+}
+
+.boardAxis span {
+  position: absolute;
+  bottom: 2px;
+  transform: translateX(-50%);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.boardAxis span[data-edge='start'] {
+  transform: none;
+}
+
+.boardAxis span[data-edge='end'] {
+  transform: translateX(-100%);
+}
+
+.boardAxis .boardNow {
+  bottom: 22px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--brand-highlight);
+  color: var(--text-on-highlight);
+  font-weight: 700;
+}
+
+.board ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-strong);
+}
+
+.board li {
+  display: grid;
+  grid-template-columns: var(--board-label) minmax(0, 1fr);
+  align-items: center;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.boardText {
+  padding-right: 24px;
+}
+
+.boardText strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.boardText span {
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.boardText p {
+  margin-top: 2px;
+  color: var(--text-body);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.track {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+}
+
+.trackFill {
+  position: absolute;
+  inset-block: 0;
+  min-width: 5px;
+  border-radius: 7px;
+  background: var(--text-tertiary);
+}
+
+.trackFill[data-main] {
+  background: var(--text-primary);
+}
+
+.trackNow {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 4px;
+  margin-left: -2px;
+  border: 1px solid var(--bg);
+  border-radius: 2px;
+  background: var(--brand-highlight);
+}
+
+@media (max-width: 760px) {
+  .board {
+    --board-label: 0px;
+  }
+
+  .board li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .boardText {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    padding-right: 0;
+  }
+
+  .boardText strong,
+  .boardText span {
+    font-size: 14px;
+  }
+
+  .boardText p {
+    grid-column: 1 / -1;
+  }
+
+  .bigTime {
+    font-size: 25px;
+  }
+}
+
+/* 폭 360 안팎에서는 '다음' 표시를 날짜 아래로 내려 표가 화면을 넘지 않게 한다. */
+@media (max-width: 380px) {
+  .table .nextMark {
+    display: block;
+    width: fit-content;
+    margin: 2px 0 0;
+  }
+}
+
+@media (max-width: 340px) {
+  .keep {
+    white-space: normal;
+  }
+}

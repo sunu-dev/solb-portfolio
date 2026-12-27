@@ -1,9 +1,8 @@
 import { TERMS_VERSION, TERMS_EFFECTIVE_DATE } from '@/config/legalVersions';
 import appUI from '@/components/ui/AppUI.module.css';
+import { SITE_IMAGE, publicMetadata } from '@/lib/publicMetadata';
 
-export const metadata = {
-  title: '주비 — 이용약관',
-};
+export const metadata = publicMetadata({ title: '이용약관', description: '주비를 이용할 때의 조건과 서로의 권리·의무를 정한 약관이에요.', path: '/terms', image: SITE_IMAGE });
 
 export default function TermsPage() {
   return (

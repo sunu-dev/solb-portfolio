@@ -4,6 +4,7 @@ import { Bell, BookOpen, HelpCircle, LayoutGrid, Menu, Moon, Search, Settings, S
 import JoobiLockup from '@/components/brand/JoobiLockup';
 import { PRIMARY_SECTIONS } from '@/lib/menuRegistry';
 import AccountAccessStatus from '@/components/auth/AccountAccessStatus';
+import HomeFooter from './HomeFooter';
 import nav from './Navigation.module.css';
 import frame from '@/app/AppFrame.module.css';
 import appUI from '@/components/ui/AppUI.module.css';
@@ -56,6 +57,7 @@ export default function StartupShell({ slow = false }: { slow?: boolean }) {
         </main>
         <aside className={frame.sidebar} aria-hidden="true" />
       </div>
+      <HomeFooter />
       <nav className={`mobile-bottom-nav ${nav.bottom}`} aria-hidden="true">
         {[...PRIMARY_SECTIONS.map(item => ({ label: item.navLabel ?? item.label, Icon: item.Icon })), { label: '더보기', Icon: Menu }].map((tab, index) =>
           <span key={tab.label} className={nav.bottomItem} aria-current={index === 0 ? 'page' : undefined}>
