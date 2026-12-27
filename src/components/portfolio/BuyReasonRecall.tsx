@@ -68,7 +68,7 @@ const readDismissedSnapshot = () => readDismissedBuyReasonsRaw();
 const serverDismissedSnapshot = () => null;
 
 /**
- * 크게 떨어진 날, 내가 적어둔 산 이유를 다시 보여준다.
+ * 크게 오르거나 떨어진 날, 내가 적어둔 산 이유를 다시 보여준다.
  * 사용자의 말·적은 날짜·그날의 움직임만 보여주고 판단은 사용자에게 맡긴다(권유 문구 없음).
  */
 export default function BuyReasonRecall() {
@@ -119,7 +119,7 @@ export default function BuyReasonRecall() {
       <h3 id={titleId} className={styles.title}>
         <span>{name}</span>
         <span className={styles.day}>{recall.dayLabel}</span>
-        <span className={styles.move}>{move}</span>
+        <span className={recall.changePercent > 0 ? styles.up : styles.down}>{move}</span>
       </h3>
 
       {recall.kind === 'note' ? (

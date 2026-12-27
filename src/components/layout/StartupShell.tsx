@@ -4,6 +4,7 @@ import { Bell, BookOpen, HelpCircle, LayoutGrid, Menu, Moon, Search, Settings, S
 import JoobiLockup from '@/components/brand/JoobiLockup';
 import { PRIMARY_SECTIONS } from '@/lib/menuRegistry';
 import AccountAccessStatus from '@/components/auth/AccountAccessStatus';
+import { NewYearCardPlace } from '@/components/newYear/HomeCard';
 import HomeFooter from './HomeFooter';
 import nav from './Navigation.module.css';
 import frame from '@/app/AppFrame.module.css';
@@ -18,7 +19,7 @@ import styles from './StartupShell.module.css';
  * 로그인 기록이 있는 브라우저는 layout의 첫 스크립트가 html[data-auth-hint="member"]를 붙여 기존 로딩 화면을 그대로 본다
  * (손님 화면이 잠깐 보였다가 내 종목 화면으로 바뀌는 깜빡임을 막는다). 버튼은 화면 준비가 끝나기 전에는 동작하지 않는다.
  */
-export default function StartupShell({ slow = false }: { slow?: boolean }) {
+export default function StartupShell({ slow = false, newYear = false }: { slow?: boolean; newYear?: boolean }) {
   return <>
     <div className={styles.guest} data-startup-shell aria-busy="true">
       <header className={`main-header ${nav.header}`}>
@@ -48,6 +49,7 @@ export default function StartupShell({ slow = false }: { slow?: boolean }) {
           <div className={styles.section}><section className={empty.empty} aria-hidden="true">
             <header className={empty.intro}><div><h1>내 투자</h1>
               <p className={empty.eyebrow}>시장의 변화가 내 종목에 어떻게 닿는지 쉬운 말로 챙겨드려요.</p></div></header>
+            {newYear && <div className={empty.newYear}><NewYearCardPlace /></div>}
             {/* 홈과 같은 규칙(.empty button.search)을 받도록 button으로 그리되, 준비 전이라 초점·누름은 받지 않는다. */}
             <button type="button" tabIndex={-1} className={`${appUI.secondaryButton} ${empty.search}`}><Search size={20} strokeWidth={1.8} /><span>어떤 종목을 찾으세요?</span><span className={empty.searchHint}>회사명 · 종목 코드</span></button>
             {/* 홈의 '내 종목 시작하기' 카드와 '기업 둘러보기' 목록 자리. 넓은 화면에서는 홈처럼 좌우 두 칸으로 놓인다. */}

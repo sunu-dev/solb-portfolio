@@ -9,6 +9,8 @@ import { priceText, sharesText } from '@/lib/calculators/amounts';
 import { AVERAGE_EXAMPLE } from '@/lib/calculators/average';
 import { AVERAGE_PATH, HUB_PATH, RETURN_PATH } from '@/lib/calculators/copy';
 import { RETURN_EXAMPLE } from '@/lib/calculators/returns';
+import type { Piece } from '@/lib/newYear/cake';
+import { NEW_YEAR_PATH, NEW_YEAR_TITLE } from '@/lib/newYear/copy';
 import { wordPage } from '@/lib/words';
 import { dayOf, kstDate, type KstDate } from '@/utils/kstDate';
 
@@ -18,7 +20,8 @@ export type ShareImage =
   | { kind: 'word'; name: string; summary: string }
   | { kind: 'grid'; title: string; note: string; columns: 2 | 3 | 4; cells: ShareCell[] }
   | { kind: 'times'; title: string; note: string; rows: { label: string; time: string }[] }
-  | { kind: 'question'; title: string; note: string; facts: string; question: string };
+  | { kind: 'question'; title: string; note: string; facts: string; question: string }
+  | { kind: 'cake'; title: string; note: string; pieces: Pick<Piece, 'pct' | 'rice'>[] };
 
 const dayCell = (day: KstDate): ShareCell => ({ main: `${day.month}월 ${day.day}일`, sub: day.weekday });
 
@@ -82,6 +85,7 @@ export async function shareImage(path: string): Promise<ShareImage | null> {
     return word ? { kind: 'word', name: word.name, summary: word.summary } : null;
   }
   if (area === 'calculators') return calculator(path);
+  if (path === NEW_YEAR_PATH) return { kind: 'cake', title: NEW_YEAR_TITLE, note: '내 계좌를 가래떡처럼 썰어 봐요', pieces: [45, 30, 25].map((pct, rice) => ({ pct, rice })) };
   if (area !== 'calendar') return null;
   if (!slug) return calendar();
   const releaseSlug = RELEASE_SLUGS.find(name => name === slug);
@@ -114,4 +118,5 @@ export async function shareImage(path: string): Promise<ShareImage | null> {
 export const shareImageText = (image: ShareImage): string => image.kind === 'word' ? image.name + image.summary
   : image.kind === 'grid' ? image.title + image.note + image.cells.map(cell => cell.main + (cell.sub ?? '')).join('')
     : image.kind === 'question' ? image.title + image.note + image.facts + image.question
+    : image.kind === 'cake' ? image.title + image.note + image.pieces.map(piece => `${piece.pct}%`).join('')
       : image.title + image.note + image.rows.map(row => row.label + row.time).join('');

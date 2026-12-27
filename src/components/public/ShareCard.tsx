@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { layRow, riceOf, slicePath } from '@/lib/newYear/cake';
 import type { ShareCell, ShareImage } from '@/lib/shareImage';
 
 /**
@@ -44,7 +45,46 @@ function Cell({ cell, columns, size, height }: { cell: ShareCell; columns: numbe
   );
 }
 
+/** 썰어 둔 가래떡 한 줄. 앞 조각의 자른 면이 뒤 조각을 가리도록 오른쪽부터 그린다. */
+function CakeBoard({ pieces }: { pieces: Extract<ShareImage, { kind: 'cake' }>['pieces'] }) {
+  const height = 232, gap = 26, left = 52, rx = 20, ry = 62, cy = 116, use = INNER - left * 2 - gap * (pieces.length - 1);
+  const slices = layRow(pieces, left, use, gap).map(piece => ({ ...riceOf(piece), x0: piece.x0, x1: piece.x1 })).reverse();
+  return (
+    <svg width={INNER} height={height} viewBox={`0 0 ${INNER} ${height}`} fill="none">
+      <rect x="2" y="2" width={INNER - 4} height={height - 4} rx="38" fill="#EBD3AC" stroke="#D3B482" strokeWidth="4" />
+      {slices.map(({ x0, x1, body, face }) => (
+        <g key={x0} stroke="#2B2A26" strokeWidth="4.5" strokeLinejoin="round">
+          <path d={slicePath(x0, x1, cy, rx, ry)} fill={body} />
+          <path d={`M${x0 + 12} ${cy - ry * .58}H${x1 - 24}`} stroke="#FFFFFF" strokeOpacity=".5" strokeWidth="12" strokeLinecap="round" />
+          <ellipse cx={x1} cy={cy} rx={rx} ry={ry} fill={face} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 function Content({ image }: { image: ShareImage }) {
+  if (image.kind === 'cake') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: INNER }}>
+          <div style={{ display: 'flex', position: 'relative' }}>
+            <div style={{ position: 'absolute', left: -10, right: -10, bottom: 14, height: 40, borderRadius: 10, background: MARKER }} />
+            <div style={{ fontFamily: 'Joobi Title', fontSize: 104, lineHeight: 1.25, letterSpacing: '-0.03em' }}>{image.title}</div>
+          </div>
+          <svg width="150" height="150" viewBox="0 0 124 124" fill="none">
+            <g transform="rotate(-9 62 62)" stroke="#D4304A">
+              <circle cx="62" cy="62" r="54" strokeWidth="5" />
+              <circle cx="62" cy="62" r="46" strokeWidth="2" />
+              <path d="M34 78L51 55L66 64L90 32" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="90" cy="32" r="6.5" fill="#D4304A" stroke="none" />
+            </g>
+          </svg>
+        </div>
+        <div style={{ display: 'flex', marginTop: 34 }}><CakeBoard pieces={image.pieces} /></div>
+      </div>
+    );
+  }
   if (image.kind === 'word') {
     const size = fitSize(image.name, INNER, 150);
     return (

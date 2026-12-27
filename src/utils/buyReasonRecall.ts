@@ -1,9 +1,10 @@
 // ==========================================
-// 산 이유 다시 보기 — 크게 떨어진 날, 사용자가 적어둔 메모를 다시 보여준다.
+// 산 이유 다시 보기 — 크게 오르거나 떨어진 날, 사용자가 적어둔 메모를 다시 보여준다.
 // ==========================================
 //
 // 보여주는 것은 사용자 자신의 말, 적은 날짜, 그날의 가격 변화뿐이다(서술).
 // 매매 판단·전망·권유 문구는 만들지 않는다(자본시장법 §6, descriptive only).
+// 오른 날과 떨어진 날을 똑같이 보여준다. 떨어진 날에만 나오면 내 말이 늘 나쁜 소식과 함께 온다(2026-12-28).
 // 기준은 급락 알림과 같은 일일 급등락 기준(DAILY_MOVE_ALERT_PCT, docs/THRESHOLDS.md #3)이다.
 
 import type { QuoteData, StockItem, StockNote } from '@/config/constants';
@@ -23,7 +24,7 @@ type QuoteLike = Pick<QuoteData, 'dp' | 't'>;
 
 interface RecallBase {
   symbol: string;
-  /** 일일 등락률(%). 음수. */
+  /** 일일 등락률(%). */
   changePercent: number;
   /** 시세가 속한 거래소 현지 날짜(YYYY-MM-DD). */
   sessionDate: string;
@@ -92,9 +93,10 @@ interface Group {
 /**
  * 오늘 보여줄 종목을 최대 하나 고른다.
  * - 보유 중(수량 > 0)이고 샘플(demo)이 아닌 종목만.
- * - 일일 등락률이 급락 알림과 같은 기준보다 더 내린 종목만(dp < −기준, 급락 알림과 같은 경계).
+ * - 일일 등락률이 급락 알림과 같은 기준보다 더 움직인 종목만(|dp| > 기준, 급락 알림과 같은 경계).
  * - 메모가 있는 종목을 우선한다. 이 카드의 목적이 '적어둔 이유'를 다시 보여주는 것이기 때문이다.
- *   그 안에서 가장 크게 내린 종목. 메모가 있는 종목이 없으면 가장 크게 내린 종목에 메모 남기기를 제안한다.
+ *   그 안에서 가장 크게 움직인 종목. 메모가 있는 종목이 없으면 가장 크게 내린 종목에 메모 남기기를 제안한다.
+ *   메모를 권하는 카드는 오른 날에는 내지 않는다. 카드가 너무 자주 나온다.
  * - 닫은 종목·날짜는 건너뛴다.
  */
 export function selectBuyReasonRecall(input: BuyReasonRecallInput): BuyReasonRecall | null {
@@ -104,7 +106,7 @@ export function selectBuyReasonRecall(input: BuyReasonRecallInput): BuyReasonRec
   investing.forEach((row, index) => {
     if (!row || row.demo || !(row.shares > 0)) return;
     const quote = readQuote(quotes[row.symbol], now);
-    if (!quote || !(quote.dp < -threshold)) return;
+    if (!quote || !(Math.abs(quote.dp) > threshold)) return;
     const sessionDate = zoneDate(quote.t, exchangeZone(row));
     let group = groups.get(row.symbol);
     if (!group) {
@@ -122,9 +124,9 @@ export function selectBuyReasonRecall(input: BuyReasonRecallInput): BuyReasonRec
     !dismissed?.has(buyReasonDismissKey(group.symbol, group.sessionDate)));
   if (!open.length) return null;
 
-  const byDrop = (a: Group, b: Group) => a.changePercent - b.changePercent || a.symbol.localeCompare(b.symbol);
-  const withNotes = open.filter(group => group.notes.length > 0).sort(byDrop);
-  const chosen = withNotes[0] ?? [...open].sort(byDrop)[0];
+  const byMove = (a: Group, b: Group) => Math.abs(b.changePercent) - Math.abs(a.changePercent) || a.symbol.localeCompare(b.symbol);
+  const chosen = open.filter(group => group.notes.length > 0).sort(byMove)[0] ?? open.filter(group => group.changePercent < 0).sort(byMove)[0];
+  if (!chosen) return null;
 
   const todayKst = zoneDate(now, 'Asia/Seoul');
   const currentYear = todayKst.slice(0, 4);

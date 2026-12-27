@@ -32,6 +32,9 @@ export const TITLE_MARKERS = [
       { file: 'src/app/admin/layout.tsx', pattern: /<AdminDoor title="([^"]+)"/g },
       { file: 'src/components/admin/AdminMfa.tsx', pattern: /<AdminDoor title="([^"]+)"/g },
     ] },
+  // '새'와 '첫'은 글꼴 파일을 만들 때 원본이 없어 같은 글꼴의 획으로 이어 붙였다(scripts/compose-title-glyphs.py). 원본으로 다시 만들면 원래 글자로 바뀐다.
+  { file: 'src/components/newYear/Diary.tsx', marker: '<h1 className={styles.title}>',
+    dynamic: /^NEW_YEAR_TITLE$/, data: [{ file: 'src/lib/newYear/copy.ts', pattern: /NEW_YEAR_TITLE = '([^']+)'/g }] },
 ];
 
 const literal = /'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"/g;

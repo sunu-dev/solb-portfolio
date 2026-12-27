@@ -22,6 +22,8 @@ import { INVESTOR_TYPES } from '@/config/investorTypes';
 import { useActiveAlerts } from '@/hooks/useActiveAlerts';
 import { useNow } from '@/hooks/useNow';
 import UsMarketClockNotice from './UsMarketClockNotice';
+import NewYearHomeCard from '../newYear/HomeCard';
+import { accountPieces } from '@/lib/newYear/account';
 import { amountIn, holdingPrice, holdingTotals, isRegisteredHolding, quoteCurrencyOf } from '@/utils/mergedHoldings';
 import {
   getStockCurrency,
@@ -179,8 +181,8 @@ export default function Dashboard() {
   ]);
 
   // 포트폴리오 건강 점수 + 내 계좌가 무엇에 크게 움직이는지(가장 큰 종목·달러 자산)
-  const { health, exposure } = useMemo(() => {
-    if (!data.hasInvestment || data.krw.value === null) return { health: null, exposure: null };
+  const { health, exposure, cake } = useMemo(() => {
+    if (!data.hasInvestment || data.krw.value === null) return { health: null, exposure: null, cake: [] };
     const investingStocks = (stocks.investing || []).filter(stock => data.isSample ? stock.demo && stock.shares > 0 : isRegisteredHolding(stock)).map(s => {
       return {
         symbol: s.symbol,
@@ -195,8 +197,8 @@ export default function Dashboard() {
     const result = calcHealthScore(investingStocks);
     // 시세·환율을 모두 확인한 경우에만 비중을 말한다(건강 점수와 같은 조건).
     return result.available
-      ? { health: result, exposure: computeAccountExposure(investingStocks) }
-      : { health: null, exposure: null };
+      ? { health: result, exposure: computeAccountExposure(investingStocks), cake: data.isSample ? [] : accountPieces(investingStocks) }
+      : { health: null, exposure: null, cake: [] };
   }, [data.hasInvestment, data.isSample, data.fx, data.krw.value, stocks.investing, macroData]);
 
   return (
@@ -391,6 +393,7 @@ export default function Dashboard() {
             onClick={() => setCurrentSection('insights')}>내 투자 유형 · {typeMeta.nameKr} →</button>}
         </div>
         <UsMarketClockNotice now={currentTime} home />
+        <div className={styles.newYear}><NewYearHomeCard now={currentTime} pieces={cake} /></div>
 
         {/* 최근 알림 미리보기 — Status ≠ Alert이지만 진입점만 추가 (정책 §8) */}
         {topAlerts.length > 0 && (() => {

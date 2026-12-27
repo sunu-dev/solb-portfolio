@@ -14,9 +14,11 @@ interface LoginModalProps {
   returnError?: OAuthReturnFailure | null;
   /** 소개 화면의 가입 버튼(/?signup=1)은 회원가입 쪽으로 바로 연다. */
   initialMode?: 'login' | 'signup';
+  /** 다른 화면에서 하던 일을 이어 하려고 연 창이면 그 일을 먼저 말한다. */
+  purpose?: string;
 }
 
-export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError, initialMode = 'login' }: LoginModalProps) {
+export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError, initialMode = 'login', purpose }: LoginModalProps) {
   const handleOverlayClick = useCallback(
     (e: React.MouseEvent) => {
       if (e.target === e.currentTarget) onClose();
@@ -119,7 +121,7 @@ export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError,
           <div className={styles.formHeading}>
             <span className={styles.formEyebrow}>{mode === 'login' ? '로그인' : '회원가입'}</span>
             <h2 id="login-title" ref={titleRef} tabIndex={-1}>{mode === 'login' ? '주비에 로그인' : '주비 시작하기'}</h2>
-            <p>{mode === 'login' ? '가입한 카카오 계정으로 이어서 이용해요.' : '카카오 계정으로 간편하게 가입해요.'}</p>
+            <p>{purpose ?? (mode === 'login' ? '가입한 카카오 계정으로 이어서 이용해요.' : '카카오 계정으로 간편하게 가입해요.')}</p>
           </div>
           {returnError && <p className={styles.connectError} role="alert">{returnError === 'cancelled'
             ? '카카오 로그인이 취소됐어요. 다시 시도하거나 로그인 없이 둘러볼 수 있어요.'

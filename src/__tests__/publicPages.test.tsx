@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { HOME_LINKS, SITE_LINKS } from '@/config/siteLinks';
-import { CALCULATOR_PATHS, CALENDAR_PATHS, WORD_PATHS } from '@/lib/publicPaths';
+import { CALCULATOR_PATHS, CALENDAR_PATHS, NEW_YEAR_PATHS, WORD_PATHS } from '@/lib/publicPaths';
 import { shareImage, shareImageText } from '@/lib/shareImage';
 import { woffCharacters } from './woffCharacters';
 
@@ -29,7 +29,7 @@ const pageModule = async (path: string): Promise<PageModule> => {
   return (existsSync(join(process.cwd(), own)) ? await import(/* @vite-ignore */ `../app${path}/page.tsx`)
     : await import(/* @vite-ignore */ `../app${path.slice(0, path.lastIndexOf('/'))}/[slug]/page.tsx`)) as PageModule;
 };
-const PATHS = [...CALENDAR_PATHS, ...WORD_PATHS, ...CALCULATOR_PATHS];
+const PATHS = [...CALENDAR_PATHS, ...WORD_PATHS, ...CALCULATOR_PATHS, ...NEW_YEAR_PATHS];
 const pages = new Map<string, { html: string; text: string; meta: Meta }>();
 
 beforeAll(async () => {
@@ -109,7 +109,7 @@ describe('공개 화면을 찾아가는 길', () => {
   it('홈과 공개 화면 아래의 링크는 모두 있는 화면이다', () => {
     const links = [...HOME_LINKS, ...SITE_LINKS.flatMap(group => group.links)];
     expect(links.filter(link => !known.has(link.href))).toEqual([]);
-    for (const path of [...CALENDAR_PATHS, ...CALCULATOR_PATHS]) expect(links.some(link => link.href === path), path).toBe(true);
+    for (const path of [...CALENDAR_PATHS, ...CALCULATOR_PATHS, ...NEW_YEAR_PATHS]) expect(links.some(link => link.href === path), path).toBe(true);
   });
 
   it('용어 화면은 모두 용어 사전에서 바로 갈 수 있다', () => {

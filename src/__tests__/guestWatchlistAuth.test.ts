@@ -20,6 +20,7 @@ import { useAuth as mountAuthHarness } from '@/hooks/useAuth';
 import { usePortfolioStore } from '@/store/portfolioStore';
 import { GUEST_WATCHLIST_KEY, readGuestWatchlist } from '@/lib/guestWatchlist';
 import { addToWatchlist } from '@/lib/watchlistAccess';
+import { BLANK_PAGE, clearNewYearPage, newYearKey, readNewYearPage, updateNewYearPage } from '@/lib/newYear/store';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -49,6 +50,7 @@ beforeEach(() => {
   m.signOut.mockReset().mockResolvedValue({ error: null });
   m.listen.mockImplementation((listener) => { event = listener; return { data: { subscription: { unsubscribe: vi.fn() } } }; });
   usePortfolioStore.setState({ ...initial, portfolioOwnerId: null, portfolioCloudLoadStatus: 'guest', stocks: { investing: [], watching: [], sold: [] } }, true);
+  clearNewYearPage();
 });
 afterEach(() => {
   cleanup?.();
@@ -64,8 +66,12 @@ function mount(sessionUser: string | null) {
   return auth;
 }
 
+/** A New Year page with a reason in it, written in this browser. */
+const writeNewYearPage = () => updateNewYearPage(page => ({ ...page, keep: true, pieces: [{ symbol: 'NVDA', name: '엔비디아', pct: 100, rice: 0 }], reasons: { NVDA: { text: '새해에 적은 이유', from: [] } } }));
+
 /** An account workspace with holdings, plus a guest list from before login that is still waiting for the choice. */
 function signedInWithPendingGuestList() {
+  writeNewYearPage();
   storage.setItem(GUEST_WATCHLIST_KEY, JSON.stringify({ v: 1, items: [{ symbol: 'NVDA', addedAt: '' }] }));
   usePortfolioStore.setState({
     portfolioOwnerId: 'A', portfolioCloudLoadStatus: 'ready', portfolioSyncStatus: 'synced',
@@ -78,6 +84,8 @@ function expectNoAccountData() {
   expect(state.portfolioOwnerId).toBeNull();
   expect(state.stocks).toEqual({ investing: [], watching: [], sold: [] });
   expect(readGuestWatchlist(storage)).toEqual([]);
+  expect(readNewYearPage()).toEqual(BLANK_PAGE);
+  expect(storage.getItem(newYearKey())).toBeNull();
   for (let i = 0; i < storage.length; i++) {
     const value = storage.getItem(storage.key(i)!) ?? '';
     expect(value).not.toContain('AAPL');
@@ -104,6 +112,25 @@ describe('로그인·로그아웃 경계의 비로그인 관심 종목', () => {
     event?.('SIGNED_OUT', null);
     await vi.advanceTimersByTimeAsync(0);
     expectNoAccountData();
+  });
+
+  it('다른 계정으로 바뀌면 새해 첫 장도 함께 지운다', async () => {
+    mount('A');
+    await vi.advanceTimersByTimeAsync(0);
+    signedInWithPendingGuestList();
+    event?.('SIGNED_IN', { user: { id: 'B' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expectNoAccountData();
+  });
+
+  it('로그인하러 다녀와도 새해 첫 장과 넣겠다고 고른 것이 남는다', async () => {
+    mount(null);
+    await vi.advanceTimersByTimeAsync(0);
+    writeNewYearPage();
+    event?.('SIGNED_IN', { user: { id: 'B' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readNewYearPage()).toMatchObject({ keep: true, reasons: { NVDA: { text: '새해에 적은 이유' } } });
+    expect(storage.getItem(newYearKey())).toContain('새해에 적은 이유');
   });
 
   it('비로그인 → 로그인: 화면의 비로그인 관심 항목은 걷어내고, 고르기 전까지 이 브라우저 목록은 남긴다', async () => {

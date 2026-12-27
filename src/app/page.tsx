@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import JsonLd from '@/components/public/JsonLd';
+import { NEW_YEAR_HINT, isNewYearSeason } from '@/lib/newYear/store';
 import HomeEntry from './HomeEntry';
 
 const HOME = 'https://joobi.kr/';
@@ -24,5 +25,7 @@ const SITE = {
 };
 
 export default function Home() {
-  return <><JsonLd data={SITE} /><HomeEntry /></>;
+  // 새해 카드 자리는 화면을 만들 때(배포할 때) 정한다. 1월이 지난 뒤에는 브라우저가 날짜를 보고 카드를 내리고, 다음 배포부터는 자리도 없다.
+  const newYear = isNewYearSeason();
+  return <><JsonLd data={SITE} />{newYear && <script dangerouslySetInnerHTML={{ __html: NEW_YEAR_HINT }} />}<HomeEntry newYear={newYear} /></>;
 }

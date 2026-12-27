@@ -4,6 +4,8 @@ import Image from 'next/image';
 import { ArrowRight, ChevronRight, Search } from 'lucide-react';
 import CompanyMark from '../common/CompanyMark';
 import LineArtDarkFilter from '../common/LineArtDarkFilter';
+import NewYearHomeCard from '../newYear/HomeCard';
+import { useNow } from '@/hooks/useNow';
 import appUI from '../ui/AppUI.module.css';
 import styles from './PortfolioEmptyState.module.css';
 
@@ -22,6 +24,7 @@ type Props = {
   onImport?: () => void;
 };
 export default function PortfolioEmptyState({ title, suggestions, onSearch, onRegister, onStock, onSample, onReport, onBriefing, onImport }: Props) {
+  const now = useNow();
   return <section className={styles.empty} aria-label="내 투자 시작하기">
     <header className={styles.intro}>
       <div><h1>{onReport ? '내 투자' : title}</h1>
@@ -29,6 +32,7 @@ export default function PortfolioEmptyState({ title, suggestions, onSearch, onRe
         <p className={styles.eyebrow}>{onReport ? '시장의 변화가 내 종목에 어떻게 닿는지 쉬운 말로 챙겨드려요.' : '관심 있는 회사와 보유 종목을 모아보세요.'}</p>
       </div>
     </header>
+    <div className={styles.newYear}><NewYearHomeCard now={now} /></div>
     {/* 시장 상태는 위쪽 지수 띠가 이미 보여 주어 제목 아래 상태 문구는 뺐다(2026-12-11 홈 한 초점). */}
     <button type="button" className={`${appUI.secondaryButton} ${styles.search}`} onClick={onSearch}><Search size={20} strokeWidth={1.8} aria-hidden="true" /><span>어떤 종목을 찾으세요?</span><span className={styles.searchHint}>회사명 · 종목 코드</span></button>
     <aside className={styles.start} aria-label="내 투자 화면 시작하기">

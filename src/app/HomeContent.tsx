@@ -41,6 +41,7 @@ import { useDesktopViewport } from '@/hooks/useDesktopViewport';
 import UsageTelemetry from '@/components/common/UsageTelemetry';
 import { useWorkspaceNavigation } from '@/hooks/useWorkspaceNavigation';
 import { readGuestWatchlist } from '@/lib/guestWatchlist';
+import { readNewYearPage, writtenReasons } from '@/lib/newYear/store';
 
 const RightSidebar = dynamic(() => import('@/components/layout/RightSidebar'));
 const BadgeSection = dynamic(() => import('@/components/portfolio/BadgeSection'));
@@ -50,13 +51,14 @@ const EditStockModal = dynamic(() => import('@/components/common/EditStockModal'
 const LoginModal = dynamic(() => import('@/components/auth/LoginModal'));
 const OnboardingStart = dynamic(() => import('@/components/onboarding/OnboardingStart'));
 const GuestWatchlistOffer = dynamic(() => import('@/components/portfolio/GuestWatchlistOffer'));
+const ReasonOffer = dynamic(() => import('@/components/newYear/ReasonOffer'));
 
 const AnalysisSection = dynamic(() => import('@/components/analysis/AnalysisSection'), { loading: () => <p role="status">화면을 불러오고 있어요…</p> });
 const NewsSection = dynamic(() => import('@/components/news/NewsSection'), { loading: () => <p role="status">화면을 불러오고 있어요…</p> });
 const InsightsSection = dynamic(() => import('@/components/insights/InsightsSection'), { loading: () => <p role="status">화면을 불러오고 있어요…</p> });
 const AnalysisPanel = dynamic(() => import('@/components/analysis/AnalysisPanel'), { loading: () => <p role="status">화면을 불러오고 있어요…</p> });
 
-export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
+export default function HomeContent({ auth, newYear = false }: { auth: ReturnType<typeof useAuth>; newYear?: boolean }) {
   const { darkMode } = useDarkMode();
   const { currentSection, loadPortfolio, analysisSymbol, dbPortfolioStatus, editingCat } = usePortfolioStore(useShallow(state => ({
     currentSection: state.currentSection,
@@ -82,6 +84,9 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
   const [showMobileAlerts, setShowMobileAlerts] = useState(false);
   // 로그인 전에 담은 비로그인 관심 종목이 이 브라우저에 남아 있을 때만 선택 창 코드를 불러온다.
   const [hasGuestWatchlist] = useState(() => typeof window !== 'undefined' && readGuestWatchlist().length > 0);
+  // 새해 첫 장에서 '계좌에 넣어 두기'를 고르고 온 사람에게만 이어서 묻는다. 이번 방문에는 그 창 하나만 열고, 자동 브리핑과 관심 종목 옮기기 질문은 다음 방문으로 미룬다.
+  const [cameToKeep] = useState(() => typeof window !== 'undefined' && readNewYearPage().keep && writtenReasons(readNewYearPage()).length > 0);
+  const [keepAnswered, setKeepAnswered] = useState(false);
   const [guideRequest, setGuideRequest] = useState<{ id: MarketGuideId; key: number }>();
   const userId = user?.id;
 
@@ -275,7 +280,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
   useAutoRefresh();
   useRealtimePrice();
 
-  if (!hydrated || authLoading) return <StartupShell />;
+  if (!hydrated || authLoading) return <StartupShell newYear={newYear} />;
 
   const userName =
     user?.user_metadata?.full_name ||
@@ -328,7 +333,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
       <BriefingDialog
         userId={user?.id}
         signedInAt={user?.last_sign_in_at}
-        ready={!showOnboarding && !justOnboarded && !!user && onboardingDecidedFor === user.id && dbPortfolioStatus !== 'unknown'}
+        ready={!showOnboarding && !justOnboarded && !cameToKeep && !!user && onboardingDecidedFor === user.id && dbPortfolioStatus !== 'unknown'}
       />
 
       {/* Overlays */}
@@ -343,6 +348,7 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
         onClose={() => { setShowLogin(false); setOAuthReturnError(null); setLoginInitialMode('login'); }}
         returnError={oauthReturnError}
         initialMode={loginInitialMode}
+        purpose={cameToKeep ? '로그인하면 새해 첫 장에 적은 이유를 종목 메모에 넣을지 물어봐요.' : undefined}
         onKakaoLogin={async () => {
           setOAuthReturnError(null);
           const started = await signInWithKakao();
@@ -360,7 +366,8 @@ export default function HomeContent({ auth }: { auth: ReturnType<typeof useAuth>
       )}
 
       {/* 로그인 전에 이 브라우저에 담은 관심 종목을 계정에 넣을지 한 번 묻는다(자동 합치기 없음). 새 회원은 첫 안내에서 같은 것을 고른다. */}
-      {user && hasGuestWatchlist && !showOnboarding && !justOnboarded && <GuestWatchlistOffer key={user.id} />}
+      {user && hasGuestWatchlist && !showOnboarding && !justOnboarded && !cameToKeep && <GuestWatchlistOffer key={user.id} />}
+      {user && cameToKeep && !keepAnswered && !showOnboarding && onboardingDecidedFor === user.id && <ReasonOffer key={`reasons:${user.id}`} onDone={() => setKeepAnswered(true)} />}
 
       {/* Coach mark tour — 더보기의 '둘러보기'와 도움말에서 시작한다. 가입 직후에는 저절로 시작하지 않는다(2026-12-24). */}
       {!showOnboarding && <CoachMark />}

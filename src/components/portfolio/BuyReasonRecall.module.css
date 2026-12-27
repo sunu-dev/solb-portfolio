@@ -1,7 +1,9 @@
 .card { margin:0 0 16px; padding:16px 18px; border:1px solid var(--border-light); border-radius:12px; background:var(--surface); color:var(--text-primary); }
 .title { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; margin:0 0 10px; font-size:var(--type-label-size); font-weight:650; line-height:1.6; letter-spacing:-.02em; }
 .day { color:var(--text-secondary); font-weight:500; }
-.move { color:var(--color-loss); font-variant-numeric:tabular-nums; }
+.up, .down { font-variant-numeric:tabular-nums; }
+.up { color:var(--color-gain); }
+.down { color:var(--color-loss); }
 .lead { margin:0 0 8px; color:var(--text-secondary); font-size:var(--type-caption-size); line-height:1.6; }
 .note { display:flex; gap:8px; margin:0 0 14px; padding:2px 0 2px 12px; border-left:3px solid var(--border-strong); color:var(--text-primary); font-size:var(--type-body-size); line-height:1.7; }
 .emoji { flex-shrink:0; }

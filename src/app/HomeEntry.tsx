@@ -22,8 +22,8 @@ function PortfolioSync({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
   return null;
 }
 
-/** 홈(/)의 브라우저 쪽 시작점. 서버가 그리는 틀은 page.tsx에 있다. */
-export default function HomeEntry() {
+/** 홈(/)의 브라우저 쪽 시작점. 서버가 그리는 틀은 page.tsx에 있다. newYear: 준비되는 동안 새해 카드 자리를 비워 둘지. */
+export default function HomeEntry({ newYear = false }: { newYear?: boolean }) {
   // 홈만 저장된 로그인 기록으로 먼저 그린다(토큰 갱신 대기 없음, storedSession).
   const auth = useAuth({ provisional: true });
   // 홈 화면 코드는 첫 스크립트와 함께 받는다. 예전에는 첫 스크립트를 실행한 뒤에야 받기 시작해
@@ -64,12 +64,12 @@ export default function HomeEntry() {
     return <PortfolioVaultBoundary key={identity} ownerId={identity} />;
   }
   // 기다리는 동안: 비로그인은 홈 뼈대, 로그인 기록이 있는 브라우저는 로딩 화면(StartupShell). 오류는 모두 같은 복구 화면.
-  if (!failed && !auth.error && (auth.loading || !prepared || prepared.identity !== identity)) return <StartupShell slow={auth.slow} />;
+  if (!failed && !auth.error && (auth.loading || !prepared || prepared.identity !== identity)) return <StartupShell slow={auth.slow} newYear={newYear} />;
   if (failed || auth.error) {
     return <AccountAccessStatus phase={failed ? undefined : 'session'} error onRetry={auth.error ? auth.retry : undefined} message={failed
       ? '이전 기록을 안전하게 보관하지 못했어요. 브라우저 저장 공간을 확인한 뒤 다시 시도해주세요.'
       : undefined} />;
   }
-  const content = <HomeContent key={identity ?? 'guest'} auth={auth} />;
+  const content = <HomeContent key={identity ?? 'guest'} auth={auth} newYear={newYear} />;
   return <><PortfolioSync key={`sync:${identity ?? 'guest'}`} user={auth.user} />{auth.user ? <AccountEntryGate key={auth.user.id} user={auth.user} onSignOut={auth.signOut} onSwitchAccount={auth.switchAccount}>{content}</AccountEntryGate> : content}</>;
 }

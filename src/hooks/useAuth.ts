@@ -8,6 +8,7 @@ import { preserveUnsyncedPortfolio, type LocalPortfolio } from '@/lib/portfolioI
 import { finishPortfolioVaultHandoff } from '@/lib/portfolioVaultHandoff';
 import { releaseBrowserPushOnSignOut } from '@/lib/browserPush';
 import { clearGuestWatchlist } from '@/lib/guestWatchlist';
+import { clearNewYearPage } from '@/lib/newYear/store';
 import { readStoredSessionUser, storedSessionKey } from '@/lib/storedSession';
 import type { User, Session } from '@supabase/supabase-js';
 
@@ -115,6 +116,7 @@ export function useAuth(options: { provisional?: boolean } = {}) {
           console.log('[useAuth] 계정 전환 감지 — 이전 데이터 정리');
           clearUserStorage();
           clearGuestWatchlist();
+          clearNewYearPage();
           usePortfolioStore.getState().resetPortfolio();
         }
 
@@ -126,6 +128,7 @@ export function useAuth(options: { provisional?: boolean } = {}) {
           clearUserStorage();
           // 로그아웃 뒤 비로그인 관심 목록은 빈 상태로 시작한다(아직 고르지 않은 이전 목록도 남기지 않음).
           clearGuestWatchlist();
+          clearNewYearPage();
           usePortfolioStore.getState().resetPortfolio();
           // Signed out without this tab's signOut() (another tab, expired session): stop this browser's
           // push for the old account too. Unsubscribing makes the push service drop the server row (410).
@@ -217,6 +220,7 @@ export function useAuth(options: { provisional?: boolean } = {}) {
     // 원격 로그아웃 응답을 기다리는 동안에도 이전 계정의 조회/저장을 중단한다.
     clearUserStorage();
     clearGuestWatchlist();
+    clearNewYearPage();
     usePortfolioStore.getState().resetPortfolio();
     // supabase.auth.signOut()이 실패해도(네트워크·토큰만료 등) 로컬은 반드시 정리.
     // 정리 누락 시 user=null인데 store 잔존하는 race가 발생함.

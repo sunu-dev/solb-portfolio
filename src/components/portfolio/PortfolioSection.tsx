@@ -574,7 +574,7 @@ export default function PortfolioSection() {
           </div>
         )}
 
-        {/* 크게 떨어진 날, 적어둔 산 이유를 다시 보여준다 (샘플 종목 제외) */}
+        {/* 크게 움직인 날, 적어둔 산 이유를 다시 보여준다 (샘플 종목 제외) */}
         {investingStocks.length > 0 && <BuyReasonRecall />}
 
         {/* Category tabs + 종목 추가 버튼 (같은 줄) */}

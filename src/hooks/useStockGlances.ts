@@ -48,8 +48,11 @@ export function useMarketToday(): MarketTodayItem[] {
   return items;
 }
 
-/** 회사 이름으로 찾기. status는 "없음"과 "찾지 못함(연결 실패)"을 구분한다. */
-export function useStockSearch(query: string): { results: StockPick[]; status: 'idle' | 'searching' | 'done' | 'failed' } {
+/**
+ * 회사 이름으로 찾기. status는 "없음"과 "찾지 못함(연결 실패)"을 구분한다.
+ * funds: 이미 가진 종목을 적는 자리(새해 첫 장)에서는 ETF 같은 상품도 찾는다.
+ */
+export function useStockSearch(query: string, { funds = false }: { funds?: boolean } = {}): { results: StockPick[]; status: 'idle' | 'searching' | 'done' | 'failed' } {
   const text = query.trim();
   const [found, setFound] = useState<{ text: string; results: StockPick[]; failed: boolean }>({ text: '', results: [], failed: false });
   useEffect(() => {
@@ -59,13 +62,13 @@ export function useStockSearch(query: string): { results: StockPick[]; status: '
       void fetchJson<{ result?: { symbol: string; description: string; isEtp?: boolean; isLeverage?: boolean }[] }>(`/api/search?q=${encodeURIComponent(text)}`, 6000)
         .then(body => (body.result ?? [])
           // 상품(ETF·ETN)과 레버리지는 여기서 고르지 않는다 — 주비 안에서 위험 안내와 함께 담는다.
-          .filter(item => !item.isEtp && !item.isLeverage && GLANCE_SYMBOL.test(item.symbol))
+          .filter(item => (funds || (!item.isEtp && !item.isLeverage)) && GLANCE_SYMBOL.test(item.symbol))
           .slice(0, 5).map(item => ({ symbol: item.symbol, name: item.description })))
         .then(results => { if (active) setFound({ text, results, failed: false }); })
         .catch(() => { if (active) setFound({ text, results: [], failed: true }); });
     }, 250);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [text]);
+  }, [text, funds]);
   if (!text) return { results: [], status: 'idle' };
   // 글자를 더 치는 동안에는 앞 결과를 그대로 두어 목록이 깜빡이지 않게 한다.
   return { results: found.results, status: found.text !== text ? 'searching' : found.failed ? 'failed' : 'done' };

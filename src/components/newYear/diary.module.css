@@ -1,0 +1,817 @@
+/* 새해 첫 장(/new-year). 휴대폰에서는 종이 한 장이 화면을 채우고, 넓은 화면에서는 공책을 펼친 두 쪽이 된다. */
+.book {
+  background: var(--paper);
+  color: var(--text-primary);
+  line-height: 1.6;
+}
+
+.leaf {
+  width: min(560px, 100%);
+  margin-inline: auto;
+  padding: 26px 18px 0;
+}
+
+.leaf + .leaf {
+  padding-bottom: 34px;
+}
+
+:where(.book) :where(h1, h2, p, ul, figure) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:where(.book) :where(p) {
+  text-wrap: pretty;
+}
+
+:where(.book) :where(button, a) {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.book button:focus-visible,
+.book a:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+.title {
+  font-family:var(--font-title);font-size:var(--type-page-size);font-weight:var(--type-page-weight);
+  line-height: var(--type-page-leading);
+  letter-spacing: var(--type-page-tracking);
+  text-decoration-line:underline;text-decoration-color:var(--title-marker);text-decoration-thickness:var(--title-marker-thickness);text-underline-offset:var(--title-marker-offset);
+  text-decoration-skip-ink: none;
+}
+
+.lead {
+  margin-top: 10px;
+  color: var(--text-body);
+  font-size: 16px;
+}
+
+.part {
+  margin-top: 30px;
+}
+
+.leaf + .leaf .part:first-child {
+  margin-top: 10px;
+}
+
+.part h2 {
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 740;
+  line-height: 1.45;
+  letter-spacing: -.045em;
+}
+
+.part h2 + p {
+  margin-top: 3px;
+  color: var(--text-body);
+  font-size: 15px;
+}
+
+/* 문장마다 한 덩어리로 두어, 자리가 모자라면 문장 사이에서 먼저 줄이 바뀐다. */
+.line {
+  display: inline-block;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--chip-line);
+  border-radius: 99px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 560;
+}
+
+/* 보이는 크기는 40px, 누를 수 있는 높이는 48px. */
+.chip::after {
+  content: '';
+  position: absolute;
+  inset: -4px -3px;
+}
+
+.chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip[aria-pressed='true'] {
+  --dot-line: var(--chip-on-text);
+  border-color: transparent;
+  background: var(--chip-on);
+  color: var(--chip-on-text);
+}
+
+.chip:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.book .chip:focus-visible {
+  border-radius: 99px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  margin-top: 14px;
+  padding: 0 14px;
+  border: 1px solid var(--chip-line);
+  border-radius: 14px;
+  color: var(--text-secondary);
+}
+
+.search:focus-within {
+  border-color: var(--text-primary);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  border: 0;
+  background: none;
+  outline: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 16px;
+}
+
+.search input::placeholder {
+  color: var(--text-secondary);
+}
+
+.results {
+  margin-top: 4px;
+}
+
+.results li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.results button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  font-size: 16px;
+  text-align: left;
+}
+
+.results button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.results b {
+  min-width: 0;
+  font-weight: 640;
+  overflow-wrap: anywhere;
+}
+
+.results span {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.results .quietLine {
+  padding: 12px 2px;
+  border: 0;
+  color: var(--text-body);
+  font-size: 15px;
+}
+
+/* ── 떡 ── */
+.cake {
+  position: relative;
+  height: 140px;
+  margin-top: 12px;
+}
+
+.cake > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.board {
+  fill: var(--board);
+  stroke: var(--board-line);
+  stroke-width: 1.6;
+}
+
+.grain {
+  fill: none;
+  stroke: var(--board-line);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.ghost {
+  fill: none;
+  stroke: var(--ghost);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+  stroke-linecap: round;
+}
+
+/* 칼은 옆으로 끄는 물건이라 화면 스크롤이 끼어들지 않게 한다. 떡과 도마 위에서는 평소처럼 스크롤된다. */
+.knife {
+  position: absolute;
+  top: 0;
+  width: 44px;
+  height: 132px;
+  margin-left: -22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.book .knife {
+  cursor: ew-resize;
+}
+
+.knife svg {
+  display: block;
+  width: 44px;
+  height: 132px;
+  overflow: visible;
+}
+
+.names {
+  position: relative;
+  height: 50px;
+  margin-top: 6px;
+}
+
+.names li {
+  position: absolute;
+  top: 0;
+  color: var(--text-body);
+  font-size: 14.5px;
+  line-height: 1.35;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.names span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.names b {
+  display: block;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 740;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.answer {
+  margin-top: 10px;
+  color: var(--text-primary);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: -.045em;
+}
+
+.after {
+  color: var(--text-body);
+  font-size: 16px;
+}
+
+.after b {
+  color: var(--text-primary);
+  font-weight: 740;
+}
+
+.after .up {
+  color: var(--color-gain);
+}
+
+.after .down {
+  color: var(--color-loss);
+}
+
+.moves {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 12px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--chip);
+}
+
+.moves button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.moves button[aria-pressed='true'] {
+  background: var(--picked);
+  box-shadow: 0 1px 4px var(--picked-shadow);
+}
+
+.hint {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--chip);
+  color: var(--text-body);
+  font-size: 15px;
+}
+
+/* ── 산 이유 ── */
+.who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.pen {
+  display: block;
+  width: 100%;
+  min-height: 80px;
+  margin-top: 8px;
+  padding: 0 2px;
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: repeating-linear-gradient(transparent 0 38.5px, var(--rule) 38.5px 40px) local;
+  color: var(--hand);
+  caret-color: var(--red-pen);
+  font-size: 22px;
+  line-height: 40px;
+}
+
+.pen::placeholder {
+  color: var(--pen-hint);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  letter-spacing: -.02em;
+}
+
+/* 칸 자체를 많이 둥글리면 마지막 줄의 양 끝이 잘린다. 테두리는 떨어진 만큼 더 둥글게 그려진다. */
+.pen:focus-visible {
+  outline: 2px solid var(--pen-focus);
+  outline-offset: 5px;
+  border-radius: 3px;
+}
+
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 12px;
+}
+
+.text {
+  min-height: 44px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  font-weight: 660;
+  text-decoration: underline;
+  text-decoration-color: var(--title-marker);
+  text-decoration-thickness: .5em;
+  text-underline-offset: -.18em;
+  text-decoration-skip-ink: none;
+}
+
+/* ── 달력 ── */
+.month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.month b {
+  font-size: 21px;
+  font-weight: 740;
+  letter-spacing: -.03em;
+}
+
+.month button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+}
+
+.month button:disabled {
+  opacity: .3;
+  cursor: default;
+}
+
+.cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-top: 4px;
+}
+
+.cal > span {
+  padding-bottom: 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+
+.cal > i {
+  border-top: 1px solid var(--rule);
+}
+
+.cal button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  min-height: 58px;
+  padding: 7px 0 4px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: none;
+  font-size: 16px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal .rest {
+  color: var(--text-secondary);
+}
+
+.cal em {
+  color: var(--day-tag);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 640;
+  line-height: 1.25;
+  letter-spacing: -.05em;
+  white-space: nowrap;
+}
+
+.cal .rest em {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.cal svg {
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 54px;
+  height: calc(100% + 1px);
+  margin-left: -27px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.over {
+  margin-top: 10px;
+  color: var(--red-pen);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.marks {
+  margin-top: 10px;
+}
+
+.marks li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.marks b {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.marks p {
+  color: var(--text-body);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.marks button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -13px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+}
+
+/* ── 도장과 남기기 ── */
+.finish {
+  display: grid;
+  grid-template-columns: 1fr 124px;
+  gap: 4px 14px;
+  align-items: center;
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--rule);
+}
+
+.finish strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 740;
+  line-height: 1.5;
+  letter-spacing: -.04em;
+}
+
+.finish span {
+  color: var(--text-body);
+  font-size: 15px;
+}
+
+.seal {
+  width: 124px;
+  height: 124px;
+}
+
+.seal svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.acts {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.go {
+  min-height: 54px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--brand-highlight);
+  font-size: 16.5px;
+  font-weight: 740;
+}
+
+.acts .go {
+  color: var(--text-on-highlight);
+}
+
+.go:disabled {
+  cursor: progress;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.quiet {
+  display: grid;
+  place-items: center;
+  min-height: 50px;
+  padding: 0 10px;
+  border: 1px solid var(--chip-line);
+  border-radius: 14px;
+  background: none;
+  font-size: 15px;
+  font-weight: 640;
+  text-decoration: none;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 15.5px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.toggle i {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  border-radius: 99px;
+  background: var(--switch-off);
+  transition: background .2s;
+}
+
+.toggle i::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  transition: transform .2s;
+}
+
+.toggle[aria-checked='true'] i {
+  background: var(--switch-on);
+}
+
+.toggle[aria-checked='true'] i::after {
+  transform: translateX(18px);
+}
+
+.tell {
+  color: var(--text-body);
+  font-size: 15px;
+}
+
+.tell:empty {
+  display: none;
+}
+
+.picture {
+  width: min(360px, 100%);
+  aspect-ratio: 4 / 5;
+  margin: 4px auto 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #DCE7CC;
+  box-shadow: 0 12px 26px -16px rgba(40, 45, 20, .55);
+}
+
+.picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.picture figcaption {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  padding: 24px;
+  color: #191F28;
+  text-align: center;
+}
+
+.fold {
+  justify-self: center;
+}
+
+@media (min-width: 900px) {
+  .book {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: min(1120px, calc(100% - 64px));
+    margin: 40px auto 48px;
+    overflow: hidden;
+    border: 1px solid var(--paper-edge);
+    border-radius: 22px;
+    box-shadow: 0 18px 44px -26px var(--book-shadow);
+  }
+
+  .leaf {
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 40px 46px;
+  }
+
+  /* 두 쪽이 만나는 가운데의 그늘. */
+  .leaf:first-child {
+    background: linear-gradient(90deg, transparent calc(100% - 46px), var(--fold-left));
+  }
+
+  .leaf + .leaf {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 40px;
+    background: linear-gradient(90deg, var(--fold-right), transparent 52px);
+  }
+
+  .leaf + .leaf .part:first-child {
+    margin-top: 0;
+  }
+
+  .end {
+    margin-top: auto;
+  }
+
+  .title {
+    font-size: 34px;
+  }
+
+  .part h2 {
+    font-size: 22px;
+  }
+
+  .answer {
+    font-size: 21px;
+  }
+
+  .month b {
+    font-size: 24px;
+  }
+
+  .cal button {
+    min-height: 76px;
+    padding-top: 12px;
+  }
+
+  .cal svg {
+    height: 64px;
+  }
+
+  /* 펼친 공책에서는 그림을 왼쪽 쪽 위에 사진처럼 얹는다. */
+  .picture {
+    position: absolute;
+    bottom: 34px;
+    left: calc(25% - 180px);
+    margin: 0;
+    rotate: -1.6deg;
+    box-shadow: 0 22px 44px -14px rgba(40, 45, 20, .6);
+  }
+}
+
+/* 적어 둔 장이 있으면, 브라우저가 읽어 올 때까지 빈 장을 보이지 않는다(page.tsx의 스크립트). 오래 걸리면 그냥 보인다. */
+:global(html[data-new-year]) .book:not([data-ready]) .leaf > * {
+  animation: wait 3s step-end;
+}
+
+@keyframes wait {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle i,
+  .toggle i::after {
+    transition: none;
+  }
+}

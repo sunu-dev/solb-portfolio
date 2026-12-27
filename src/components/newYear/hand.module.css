@@ -1,0 +1,15 @@
+/* 적은 글의 손글씨. Single Day(OFL 1.1, src/fonts/hand/LICENSE)를 scripts/build-hand-font.py로 묶은 파일이다.
+   이 이름을 쓰는 글자가 화면에 있을 때만 받는다. */
+@font-face {
+  font-family: 'Joobi Hand';
+  src: url('../../fonts/hand/joobi-hand.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+.hand {
+  font-family: 'Joobi Hand', var(--font-ui);
+  font-weight: 400;
+  letter-spacing: 0;
+  word-break: keep-all;
+}

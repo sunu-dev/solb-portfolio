@@ -1,0 +1,158 @@
+/* 새해 첫 장의 종이와 떡 색. 화면(/new-year)과 홈의 카드가 이 묶음을 함께 쓴다. */
+.paper {
+  --paper: #FFFDF6;
+  --paper-edge: #EADFC8;
+  --rule: #DCE3EA;
+  --hand: #26324F;
+  --red-pen: #D4304A;
+  --chip: #F3EFE4;
+  --chip-line: #DDD4C0;
+  --chip-on: #30291A;
+  --chip-on-text: #FFFBF0;
+  --picked: #FFFFFF;
+  --picked-shadow: rgba(60, 45, 10, .16);
+  --pen-hint: #6F7985;
+  --pen-focus: #B58512;
+  --switch-off: #CFC8B8;
+  --switch-on: #30291A;
+  --day-tag: #7A5A12;
+  --book-shadow: rgba(70, 50, 10, .45);
+  --fold-left: rgba(120, 95, 40, .1);
+  --fold-right: rgba(120, 95, 40, .13);
+  --ink: #2B2A26;
+  --board: #EBD3AC;
+  --board-line: #D3B482;
+  --board-text: #5A4320;
+  --steel: #F4F7FA;
+  --grip: #A5744A;
+  --ghost: #6D5530;
+}
+
+:global(.dark) .paper {
+  --paper: #23211D;
+  --paper-edge: #3B372F;
+  --rule: #45423B;
+  --hand: #DDE4F6;
+  --red-pen: #FF7A89;
+  --chip: #35322B;
+  --chip-line: #575247;
+  --chip-on: #EFE6D2;
+  --chip-on-text: #26221A;
+  --picked: #16140F;
+  --picked-shadow: transparent;
+  --pen-hint: #A6A294;
+  --pen-focus: #F4CD58;
+  --switch-off: #565146;
+  --switch-on: #F4CD58;
+  --day-tag: #F0CF74;
+  --book-shadow: #000000;
+  --fold-left: rgba(0, 0, 0, .35);
+  --fold-right: rgba(0, 0, 0, .42);
+  --ink: #100F0D;
+  --board: #6B5439;
+  --board-line: #846A4A;
+  --board-text: #F0DFC0;
+  --steel: #C9D0D9;
+  --grip: #8E6440;
+  --ghost: #E9D6B4;
+}
+
+.slice {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.shine {
+  stroke: #FFFFFF;
+  stroke-opacity: .5;
+  stroke-linecap: round;
+}
+
+.plank {
+  fill: var(--board);
+  stroke: var(--board-line);
+  stroke-width: 1.5;
+}
+
+.arrows {
+  fill: none;
+  stroke: var(--ghost);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.blade {
+  fill: var(--steel);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.grip {
+  fill: var(--grip);
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+
+.rivets {
+  stroke: var(--ink);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+
+.loop {
+  fill: none;
+  stroke: var(--red-pen);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+}
+
+.drawing {
+  animation: draw .42s cubic-bezier(.45, .1, .4, 1) both;
+}
+
+.spot {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 2.4;
+  stroke-dasharray: 6 7;
+  stroke-linecap: round;
+}
+
+/* 도장은 currentColor로 그린다. */
+.stamp {
+  color: var(--red-pen);
+}
+
+.hit {
+  animation: hit .34s cubic-bezier(.2, 1.5, .5, 1) both;
+}
+
+.dot {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border: 1.4px solid var(--dot-line, var(--ink));
+  border-radius: 50%;
+}
+
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes hit {
+  from { transform: scale(1.7) rotate(6deg); opacity: 0; }
+  60% { opacity: 1; }
+  to { transform: none; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawing,
+  .hit {
+    animation: none;
+  }
+}

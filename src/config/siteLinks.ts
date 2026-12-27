@@ -40,6 +40,7 @@ export const HOME_LINKS: SiteLink[] = [
   { label: '올해 주식 일정', href: '/calendar' },
   { label: '주식 용어 사전', href: '/words' },
   { label: '주식 계산기', href: '/calculators' },
+  { label: '2027 새해 첫 장', href: '/new-year' },
   { label: '이용 도움말', href: '/help' },
 ];
 
@@ -49,6 +50,7 @@ export const SITE_LINKS: { title: string; links: SiteLink[] }[] = [
   { title: '주식 계산기', links: CALCULATOR_LINKS },
   { title: '주비', links: [
     { label: '주비 소개', href: '/about' },
+    { label: '2027 새해 첫 장', href: '/new-year' },
     { label: '이용 도움말', href: '/help' },
     { label: '공지사항', href: '/notices' },
     { label: '이용약관', href: '/terms' },

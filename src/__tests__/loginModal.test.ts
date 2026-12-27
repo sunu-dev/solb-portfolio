@@ -53,6 +53,13 @@ describe('로그인 화면 기본 상태', () => {
     expect(html).toContain('카카오로 가입하기');
     expect(html).toContain('이미 회원이신가요?');
   });
+  it('다른 화면에서 하던 일을 이어 하려고 열렸으면 일반 안내 대신 그 일을 말한다 (2026-12-28)', () => {
+    const purpose = '로그인하면 적은 이유를 종목 메모에 넣을지 물어봐요.';
+    const html = renderToStaticMarkup(createElement(LoginModal, { isOpen: true, onClose: vi.fn(), onKakaoLogin: vi.fn(async () => true), purpose }));
+    expect(html).toContain(purpose);
+    expect(html).not.toContain('가입한 카카오 계정으로 이어서 이용해요.');
+    expect(render()).toContain('가입한 카카오 계정으로 이어서 이용해요.');
+  });
   it('카카오 인증이 취소되어 돌아오면 재시도와 둘러보기 경로를 안내한다', () => {
     const html = render(true, 'cancelled');
     expect(html).toContain('카카오 로그인이 취소됐어요.');

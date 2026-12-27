@@ -52,6 +52,23 @@ describe('selectBuyReasonRecall', () => {
     expect(recall).toMatchObject({ kind: 'note', symbol: '005930.KS' });
   });
 
+  it('크게 오른 날에도 적어 둔 이유를 보여 주고, 오르든 내리든 가장 크게 움직인 종목이 먼저다', () => {
+    const investing = [
+      { symbol: '005930.KS', shares: 10, notes: [note('a', '2026-03-04T01:00:00Z')] },
+      { symbol: '000660.KS', shares: 3, notes: [note('b', '2026-04-04T01:00:00Z')] },
+    ];
+    expect(selectBuyReasonRecall({ investing, quotes: { '005930.KS': krQuote(5) }, now: NOW })).toBeNull();
+    expect(selectBuyReasonRecall({ investing, quotes: { '005930.KS': krQuote(5.01) }, now: NOW })).toMatchObject({ kind: 'note', symbol: '005930.KS', changePercent: 5.01 });
+    expect(selectBuyReasonRecall({ investing, quotes: { '005930.KS': krQuote(9), '000660.KS': krQuote(-7) }, now: NOW })?.symbol).toBe('005930.KS');
+    expect(selectBuyReasonRecall({ investing, quotes: { '005930.KS': krQuote(6), '000660.KS': krQuote(-7) }, now: NOW })?.symbol).toBe('000660.KS');
+  });
+
+  it('메모가 없는 종목이 오른 날에는 메모를 권하지 않고, 내린 종목이 있으면 그 종목에만 권한다', () => {
+    const investing = [{ symbol: '005930.KS', shares: 10 }, { symbol: '000660.KS', shares: 3 }];
+    expect(selectBuyReasonRecall({ investing, quotes: { '005930.KS': krQuote(12) }, now: NOW })).toBeNull();
+    expect(selectBuyReasonRecall({ investing, quotes: { '005930.KS': krQuote(12), '000660.KS': krQuote(-6) }, now: NOW })).toMatchObject({ kind: 'noNote', symbol: '000660.KS' });
+  });
+
   it('샘플(demo)·수량 0·관심 종목은 고르지 않는다', () => {
     const quotes = { '005930.KS': krQuote(-9) };
     expect(selectBuyReasonRecall({ investing: [{ symbol: '005930.KS', shares: 10, demo: true, notes: [note('a', '2026-03-04T01:00:00Z')] }], quotes, now: NOW })).toBeNull();

@@ -7,7 +7,7 @@ import { woffCharacters } from './woffCharacters';
 const CSS_ROLES = [
   'src/components/ui/AppUI.module.css', 'src/components/portfolio/Dashboard.module.css', 'src/components/portfolio/PortfolioEmptyState.module.css',
   'src/components/insights/ReportOverview.module.css', 'src/components/common/SettingsPanel.module.css', 'src/components/auth/InviteGate.module.css',
-  'src/components/news/NewsSection.module.css', 'src/components/analysis/AnalysisSection.module.css',
+  'src/components/news/NewsSection.module.css', 'src/components/analysis/AnalysisSection.module.css', 'src/components/newYear/diary.module.css',
 ];
 
 describe('page title face', () => {

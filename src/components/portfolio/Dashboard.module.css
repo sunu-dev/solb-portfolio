@@ -28,3 +28,6 @@
  .toolbar { gap:8px; }
 }
 @media(max-width:359px) { .assetValue { font-size:30px; } }
+/* 새해 카드. 카드가 없는 날에는 자리도 없다. */
+.newYear { margin-top:16px; }
+.newYear:empty { display:none; }

@@ -1,0 +1,10 @@
+/* 공책 아래의 공유 단추와 자주 묻는 질문. 휴대폰에서는 종이와 이어지지 않게 위를 띄운다. */
+.after {
+  padding-top: 20px;
+}
+
+@media (min-width: 900px) {
+  .after {
+    padding-top: 0;
+  }
+}
