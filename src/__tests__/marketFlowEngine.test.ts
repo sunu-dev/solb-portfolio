@@ -48,6 +48,14 @@ describe('evidence-led market flow engine', () => {
     const [brief] = buildMarketFlowBriefs([move('^GSPC', -1, late), move('^IXIC', -2, late), move('XLK', -6, early)], runs, now);
     expect(brief.breadth?.available).toBe(0);
   });
+  it('uses the real closing time on a half day (2026-12-24 closed at 13:00 in New York)', () => {
+    const halfDay = Date.parse('2026-12-27T13:00:00Z');
+    const pair = (first: string, second: string) => buildMarketFlowBriefs([move('^GSPC', .71, first), move('^IXIC', .63, second), move('XLK', .4, '2026-12-24T18:00:00Z')], runs, halfDay);
+    const [brief] = pair('2026-12-24T18:41:06Z', '2026-12-24T22:15:59Z'); // 13:41과 17:15, 둘 다 마감 뒤에 찍힌 같은 날의 마지막 값
+    expect(brief).toMatchObject({ sessionDate: '2026-12-24', headline: '미국 주요 지수가 함께 올랐어요' });
+    expect(brief.breadth?.available).toBe(1);
+    expect(pair('2026-12-24T16:00:00Z', '2026-12-24T18:41:06Z')).toEqual([]); // 11시와 마감 뒤는 여전히 섞지 않는다
+  });
   it('ignores previous-session company crashes when explaining the current session', () => {
     const [brief] = buildMarketFlowBriefs([...selloff(), move('GOOGL', -12.6, '2026-10-29T20:00:00Z')], runs, now);
     expect(brief.companies.some(item => item.symbol === 'GOOGL')).toBe(false);

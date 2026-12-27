@@ -157,7 +157,8 @@ export function quoteWatchEvent(target: WatchTarget, chart: WatchChart, now: num
     sources: [{ label: 'Yahoo Finance · 시세 기준', url: `https://finance.yahoo.com/quote/${encodeURIComponent(target.symbol)}/`, at: asOf }],
     status: 'observed', priority: notable ? Math.min(70, 25 + Math.abs(quote.dp) * 4 + (target.kind === 'index' ? 10 : 0)) : 0,
     asOf, fingerprint: `${date}:${notable}:${Math.round((target.kind === 'yield' ? delta * 10 : quote.dp) * 2)}`,
-    measure: { symbol: target.symbol, change: target.kind === 'yield' ? delta : quote.dp, unit: target.kind === 'yield' ? '%포인트' : '%', date },
+    measure: { symbol: target.symbol, change: target.kind === 'yield' ? delta : quote.dp, unit: target.kind === 'yield' ? '%포인트' : '%', date,
+      ...(target.kind === 'index' ? { price: quote.c, previousClose: quote.pc } : {}) },
   };
 }
 

@@ -62,7 +62,8 @@ export interface WatchEvent {
   history: WatchRevision[];
   sidecar?: SidecarNotice;
   relatedSymbols?: string[];
-  measure?: { symbol: string; change: number; unit: '%' | '%포인트'; date: string };
+  /** price·previousClose: 지수의 전날 종가를 야후가 빠뜨린 날에 쓴다(recordedClose.ts). */
+  measure?: { symbol: string; change: number; unit: '%' | '%포인트'; date: string; price?: number; previousClose?: number };
   lastNotableAt?: string;
 }
 export interface WatchCoverage {
@@ -127,9 +128,11 @@ export const PUBLIC_WATCH_HISTORY = 5;
 /** CDN cache for /api/market-watch. The feed only changes on the collector schedule (minutes), and with s-maxage=30
  * almost every visit was a CDN MISS (2026-12-12: p95 13.7s, two 503s). Cache 5 minutes and serve stale up to 10 more
  * minutes while revalidating — only when there is something to show. An empty feed (no collector runs or no events)
- * stays no-store so it can never be pinned at the edge (project rule: empty API responses are no-store). */
-export function marketWatchCacheControl(feed: Pick<WatchFeed, 'runs' | 'events'>): string {
-  return feed.runs.length > 0 && feed.events.length > 0 ? 'public, s-maxage=300, stale-while-revalidate=600' : 'no-store';
+ * stays no-store so it can never be pinned at the edge (project rule: empty API responses are no-store).
+ * `partial`: an extra (policy cards, company explanations) came too late and was left out, so ask again soon. */
+export function marketWatchCacheControl(feed: Pick<WatchFeed, 'runs' | 'events'>, partial = false): string {
+  if (!feed.runs.length || !feed.events.length) return 'no-store';
+  return partial ? 'public, s-maxage=30, stale-while-revalidate=60' : 'public, s-maxage=300, stale-while-revalidate=600';
 }
 export function publicWatchEvent(event: WatchEvent): Omit<WatchEvent, 'fingerprint'> {
   const { fingerprint: _fingerprint, ...presented } = presentWatchEvent(event);

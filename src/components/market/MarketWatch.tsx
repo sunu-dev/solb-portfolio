@@ -61,8 +61,8 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
       <h2 id={titleId}>지금 시장에서 알아둘 일</h2>
       {!compact && <button type="button" className={styles.iconButton} aria-label="시장 소식 다시 불러오기" onClick={retry} disabled={loading}><RefreshCw size={17} aria-hidden="true" /></button>}
     </header>
-    {!data && loading && <p className={styles.message} role="status">시장 소식과 확인된 공시를 불러오고 있어요…</p>}
-    {error && <p className={styles.message} role="status">{error}{data ? ' 마지막으로 불러온 기록을 보여드려요.' : ''} <button type="button" onClick={retry}>다시 불러오기</button></p>}
+    {!data && loading && !error && <p className={styles.message} role="status">시장 소식과 확인된 공시를 불러오고 있어요…</p>}
+    {error && <p className={styles.message} role="status">{error}{data ? ' 마지막으로 불러온 기록을 보여드려요.' : ''} <button type="button" onClick={retry} disabled={loading}>{loading ? '불러오는 중…' : '다시 불러오기'}</button></p>}
     {data && state !== 'ready' && <p className={styles.message} role="status">{
       state === 'stale' ? '정기 갱신이 늦어지고 있어요. 아래 내용은 마지막 확인 기록이에요.'
         : state === 'partial' ? '일부 자료를 확인 중이에요. 확인된 소식부터 보여드려요.'
@@ -70,6 +70,9 @@ export default function MarketWatch({ compact = false, onNavigate }: { compact?:
     }</p>}
     {shownBriefs.map(brief => <MarketFlowBriefing key={brief.id} brief={brief} holdings={holdings} sample={sample} compact={compact} />)}
     {data?.briefs && data.briefs.length === 0 && <p className={styles.message} role="status">같은 거래일의 주요 지수 자료가 충분하지 않아 시장 전체 흐름은 아직 묶어 설명하지 못했어요. 확인된 개별 소식부터 보여드려요.</p>}
+    {!!data?.briefs?.length && !shownBriefs.length && (filter === 'kr' || filter === 'us') && <p className={styles.message} role="status">{filter === 'us'
+      ? '미국 시장 요약은 아직 없어요. S&P 500과 나스닥 종합의 등락을 같은 시각으로 확인한 뒤에 만들어요.'
+      : '한국 시장 요약은 아직 없어요. 코스피와 코스닥의 등락을 같은 시각으로 확인한 뒤에 만들어요.'} 그동안 확인된 소식부터 보여드려요.</p>}
     {data && !compact && <div className={styles.filters} role="group" aria-label="시장 소식 범위">
       {filters.map(item => <button type="button" key={item.id} aria-pressed={filter === item.id}
         onClick={() => { setFilter(item.id); setShowAll(false); }}>{item.label}</button>)}

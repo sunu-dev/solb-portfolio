@@ -1,8 +1,13 @@
 import { after, NextResponse } from 'next/server';
 import { boundedFetch } from '@/lib/boundedFetch';
-import { completeYahooQuote, type YahooQuote } from '@/utils/yahooQuote';
+import { buildYahooQuote, completeYahooQuote, type YahooQuote } from '@/utils/yahooQuote';
 import { defineRoute, POLICIES } from '@/lib/apiRoute';
 import { logServerApi } from '@/lib/serverLogger';
+import { createCoalescedRead } from '@/lib/coalescedRead';
+import type { WatchEvent } from '@/lib/marketWatch';
+import { watchDay } from '@/lib/marketWatchAnalysis';
+import { recordedPreviousClose } from '@/lib/recordedClose';
+import { requireServiceClient } from '@/lib/supabaseServer';
 import {
   getYahooSymbolCandidates,
   isKoreanStockSymbol,
@@ -27,6 +32,16 @@ interface QuoteResult {
   t: number;
 }
 
+/** 시장 소식이 10분마다 적어 두는 네 지수의 마지막 값(marketWatchCollector.ts). */
+const RECORDED_INDEXES = new Map([['^KS11', 'kr'], ['^KQ11', 'kr'], ['^GSPC', 'us'], ['^IXIC', 'us']] as const);
+const recordedRead = createCoalescedRead<Map<string, WatchEvent>>(60_000);
+const readRecorded = () => recordedRead.read(0, async () => {
+  const { data, error } = await requireServiceClient().from('market_watch_events').select('payload')
+    .in('id', [...RECORDED_INDEXES.keys()].map(symbol => `quote:${symbol}`)).abortSignal(AbortSignal.timeout(1_500));
+  if (error) throw new Error(error.message);
+  return new Map((data ?? []).map(row => row.payload as WatchEvent).flatMap(event => event.measure ? [[event.measure.symbol, event]] : []));
+});
+
 async function fetchFromYahoo(symbol: string): Promise<YahooQuote | null> {
   const yahooSymbol = YAHOO_INDEX_MAP[symbol] || symbol;
   try {
@@ -37,8 +52,13 @@ async function fetchFromYahoo(symbol: string): Promise<YahooQuote | null> {
     const result = data?.chart?.result?.[0];
     if (!result) return null;
 
-    return await completeYahooQuote(yahooSymbol, result,
+    const quote = await completeYahooQuote(yahooSymbol, result,
       url => boundedFetch(url, 2500, response => response.json(), { headers: { 'User-Agent': YAHOO_UA } }));
+    const market = RECORDED_INDEXES.get(yahooSymbol as '^KS11');
+    if (!quote || quote.pc !== null || !quote.t || !market) return quote;
+    // 야후가 전날 종가를 빠뜨렸다. 우리가 전날 마감 뒤에 적어 둔 값이 있으면 쓰고, 없으면 '전일 대비 미확인'으로 둔다.
+    const previousClose = await readRecorded().then(rows => recordedPreviousClose(rows.get(yahooSymbol), watchDay(quote.t * 1000, market)), () => null);
+    return previousClose === null ? quote : buildYahooQuote({ ...result, meta: { ...result.meta, previousClose } }, true);
   } catch { return null; }
 }
 

@@ -1,6 +1,7 @@
 import { WATCH_TARGETS } from '@/config/marketWatch';
 import type { WatchEvent, WatchRun } from './marketWatch';
 import { VERIFIED_MARKET_FLOW_EVIDENCE } from './marketFlowEvidence';
+import { afterClose } from './recordedClose';
 
 export interface MarketFlowEvidence {
   id: string; market: 'kr' | 'us'; sessionDate: string; availableAfter: string;
@@ -36,17 +37,11 @@ function sessionDay(at: number, market: 'kr' | 'us'): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: market === 'us' ? 'America/New_York' : 'Asia/Seoul',
     year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 }
-function comparableTime(left: string, right: string, market: 'kr' | 'us'): boolean {
-  if (Math.abs(Date.parse(left) - Date.parse(right)) <= 45 * 60000) return true;
-  const minutes = (value: string) => {
-    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: market === 'us' ? 'America/New_York' : 'Asia/Seoul',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value));
-    return Number(parts.find(part => part.type === 'hour')?.value) * 60 + Number(parts.find(part => part.type === 'minute')?.value);
-  };
+/** Two prices of the same session (`date`). */
+function comparableTime(left: string, right: string, market: 'kr' | 'us', date: string): boolean {
   // Regular-market fields can get a late vendor timestamp after the close.
   // This exception never licenses mixing a morning value with an afternoon one.
-  const close = market === 'us' ? 16 * 60 : 15 * 60 + 30;
-  return minutes(left) >= close && minutes(right) >= close;
+  return Math.abs(Date.parse(left) - Date.parse(right)) <= 45 * 60000 || (afterClose(left, market, date) && afterClose(right, market, date));
 }
 
 /** Public observations only. Holdings, amounts and account IDs are deliberately
@@ -78,10 +73,10 @@ export function buildMarketFlowBriefs(events: WatchEvent[], runs: WatchRun[], no
     const indexEvents = symbols.map(symbol => bySymbol.get(symbol));
     // A missing or differently dated second index cannot support a broad claim.
     if (indexEvents.some(event => !event) || indexEvents[0]!.measure!.date !== indexEvents[1]!.measure!.date
-      || !comparableTime(indexEvents[0]!.asOf, indexEvents[1]!.asOf, market)) continue;
+      || !comparableTime(indexEvents[0]!.asOf, indexEvents[1]!.asOf, market, indexEvents[0]!.measure!.date)) continue;
     const sessionDate = indexEvents[0]!.measure!.date;
     const comparable = [...bySymbol.values()].filter(event => event.measure!.date === sessionDate
-      && comparableTime(event.asOf, indexEvents[0]!.asOf, market));
+      && comparableTime(event.asOf, indexEvents[0]!.asOf, market, sessionDate));
     const toMeasure = (event: WatchEvent): FlowMeasure => ({ symbol: event.measure!.symbol,
       label: targets.get(event.measure!.symbol)!.label, change: event.measure!.change, asOf: event.asOf,
       sourceUrl: event.sources.find(source => safeUrl(source.url))!.url });

@@ -1,4 +1,5 @@
 import { createCoalescedRead } from './coalescedRead';
+import { secondTry } from './secondTry';
 import { randomUUID } from 'node:crypto';
 import { requireServiceClient } from './supabaseServer';
 import { collectMarketWatch } from './marketWatchCollector';
@@ -15,25 +16,32 @@ export async function readMarketWatch(now = Date.now()): Promise<WatchFeed> {
 }
 async function loadMarketWatch(now: number): Promise<WatchFeed> {
   const db = requireServiceClient();
-  // A stalled storage read once held a request for 67 minutes (2026-12-08); give up and let the route answer 503.
-  const signal = AbortSignal.timeout(15_000);
-  const [events, runs] = await Promise.all([
-    db.from('market_watch_events').select('payload').gte('last_observed_at', new Date(now - 30 * 86400000).toISOString()).order('last_observed_at', { ascending: false }).limit(500).abortSignal(signal),
-    db.from('market_watch_runs').select('scope,last_run,last_error').abortSignal(signal),
-  ]);
-  if (events.error || runs.error) throw new Error('Market watch storage unavailable');
+  const [events, runs] = await secondTry(async () => {
+    // A stalled storage read once held a request for 67 minutes (2026-12-08); give up and let the route answer 503.
+    const signal = AbortSignal.timeout(9_000);
+    const rows = await Promise.all([
+      db.from('market_watch_events').select('payload').gte('last_observed_at', new Date(now - 30 * 86400000).toISOString()).order('last_observed_at', { ascending: false }).limit(500).abortSignal(signal),
+      db.from('market_watch_runs').select('scope,last_run,last_error').abortSignal(signal),
+    ]);
+    const failed = rows[0].error ?? rows[1].error;
+    if (failed) throw new Error(`Market watch storage unavailable: ${failed.message}`);
+    return rows;
+  }, 3_000, reason => console.error('[market-watch] reading storage again:', reason));
   // Earlier collector versions stored copy with particle errors ('일시 제한를'); fix what is served, not the rows.
   const observed = (events.data ?? []).map(row => repairStoredWatchEvent(row.payload as WatchEvent));
   const observedRuns = (runs.data ?? []).flatMap(row => row.last_run ? [{ ...(row.last_run as WatchRun),
       ...(row.last_error ? { failed: true } : {}),
       warnings: [...((row.last_run as WatchRun).warnings ?? []), ...(row.last_error ? ['최근 갱신을 완료하지 못해 마지막 확인 기록을 보여드려요.'] : [])],
     }] : []);
-  return {
-    events: sortWatchEvents(observed, now), runs: observedRuns, servedAt: new Date(now).toISOString(),
-    // Include quiet observations in the denominator; the display list omits
-    // them and would otherwise exaggerate the breadth of market declines.
-    briefs: buildMarketFlowBriefs(observed, observedRuns, now),
-  };
+  // Include quiet observations in the denominator; the display list omits
+  // them and would otherwise exaggerate the breadth of market declines.
+  const briefs = buildMarketFlowBriefs(observed, observedRuns, now);
+  // 요약이 빠진 시장은 그때 저장돼 있던 두 지수의 시각을 남긴다. 12월 27일에 미국 요약이 빠진 까닭을 확인할 길이 없었다.
+  for (const [market, ...symbols] of [['kr', '^KS11', '^KQ11'], ['us', '^GSPC', '^IXIC']]) {
+    if (briefs.some(brief => brief.market === market)) continue;
+    console.warn(`[market-watch] no ${market} summary:`, symbols.map(symbol => `${symbol} ${observed.find(event => event.id === `quote:${symbol}`)?.asOf ?? 'none'}`).join(', '));
+  }
+  return { events: sortWatchEvents(observed, now), runs: observedRuns, servedAt: new Date(now).toISOString(), briefs };
 }
 
 /** Scheduled collection only. Public readers never trigger source calls, generation, or writes. */

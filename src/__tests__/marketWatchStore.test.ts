@@ -17,6 +17,21 @@ describe('shared publication store', () => {
     expect(feed.runs[0].warnings[0]).toContain('마지막 확인 기록');
     expect(feed.runs[0].failed).toBe(true);
   });
+  it('reads the storage again when the first read fails, and says why when both do', async () => {
+    vi.resetModules();
+    const { readMarketWatch: fresh } = await import('@/lib/marketWatchStore');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const events = vi.fn().mockResolvedValueOnce({ data: null, error: { message: 'socket closed' } }).mockResolvedValue({ data: [], error: null });
+    mocks.from.mockImplementation((table: string) => ({ select: () => table === 'market_watch_events'
+      ? { gte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: () => ({ abortSignal: events }) }
+      : settled({ data: [{ scope: 'market', last_run: { scope: 'market', checkedAt: '2026-10-15T03:00:00Z', coverage: [], warnings: [] } }], error: null }) }));
+    expect((await fresh()).runs).toHaveLength(1);
+    expect(events).toHaveBeenCalledTimes(2);
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('again'), 'Market watch storage unavailable: socket closed');
+    events.mockResolvedValue({ data: null, error: { message: 'down' } });
+    await expect(fresh(Date.now() + 60_000)).rejects.toMatchObject({ errors: [{ message: 'Market watch storage unavailable: down' }, { message: 'Market watch storage unavailable: down' }] });
+    logged.mockRestore();
+  });
   it('does not start a second collection when another instance holds the lease', async () => {
     mocks.rpc.mockResolvedValue({ data: false, error: null });
     expect(await refreshMarketWatch('market')).toMatchObject({ skipped: true });

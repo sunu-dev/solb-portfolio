@@ -3,6 +3,7 @@ import { SECTORS, SECTOR_COMPANY_EVIDENCE, type SectorDefinition } from '@/lib/s
 import { ECON_EXPLAIN, recentResults } from '@/lib/economicEvents';
 import { getEconomicFeed, readEconomicSchedule } from '@/lib/economicFeed';
 import { yahooIntradayChartUrl, yahooIntradayPreviousClose } from '@/utils/yahooQuote';
+import { recordedPreviousClose } from './recordedClose';
 import { krxWatchEvents, parseWatchRss, quoteWatchEvent, sectorRotationEvent, watchDay, type RssItem, type WatchChart } from './marketWatchAnalysis';
 import type { WatchCandidate, WatchCoverage, WatchEvent, WatchScope } from './marketWatch';
 import { enrichSidecar } from './marketWatchSidecarDocument';
@@ -148,7 +149,7 @@ async function readExchange(now: number, request: Request): Promise<RssItem[]> {
   if (now - builtAt > 30 * 60000 && !isKrxClosedDay(new Date(now))) throw new Error('Stale exchange feed');
   return parseWatchRss(xml, now);
 }
-async function readQuote(target: WatchTarget, now: number, request: Request): Promise<WatchCandidate> {
+async function readQuote(target: WatchTarget, now: number, request: Request, recorded?: WatchEvent): Promise<WatchCandidate> {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(target.symbol)}`;
   const daily = await (await read(`${url}?range=3mo&interval=1d`, request)).json() as { chart?: { result?: WatchChart[] } };
   const chart = daily.chart?.result?.[0];
@@ -163,6 +164,12 @@ async function readQuote(target: WatchTarget, now: number, request: Request): Pr
       const current = intraday.chart?.result?.[0]?.meta;
       candidate = quoteWatchEvent(target, { ...chart, meta: { ...chart.meta, ...current, previousClose } }, now);
     }
+  }
+  // 두 응답에 모두 없으면 우리가 전날 마감 뒤에 적어 둔 값을 쓴다. 코스닥이 이렇게 비면 한국 시장 요약까지 빠졌다(2026-12-24).
+  const quotedAt = chart?.meta?.regularMarketTime;
+  if (!candidate && chart && quotedAt && target.kind === 'index') {
+    const previousClose = recordedPreviousClose(recorded, watchDay(quotedAt * 1000, target.market));
+    if (previousClose !== null) candidate = quoteWatchEvent(target, { ...chart, meta: { ...chart.meta, previousClose } }, now);
   }
   if (!candidate) throw new Error('Missing dated quote or previous close');
   return candidate;
@@ -194,7 +201,7 @@ export async function collectMarketWatch(scope: WatchScope, now = Date.now(), re
   }
 
   const [quotes, notices, economics, news] = await Promise.all([
-    mapLimited(WATCH_TARGETS, target => readQuote(target, now, request)),
+    mapLimited(WATCH_TARGETS, target => readQuote(target, now, request, previous?.get(`quote:${target.symbol}`))),
     readExchange(now, request).then(items => {
       if (items.length >= 3000) warnings.push('거래소 RSS의 최대 조회 건수에 도달했어요. 앞선 공시가 누락됐을 수 있어요.');
       return Promise.all(krxWatchEvents(items, now).map(candidate => enrichSidecar(candidate, now, request, previous?.get(candidate.id))));
