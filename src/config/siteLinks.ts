@@ -28,17 +28,25 @@ export const WORD_LINKS: SiteLink[] = [
   { label: '레버리지 뜻', href: '/words/leverage' },
 ];
 
+export const CALCULATOR_LINKS: SiteLink[] = [
+  { label: '주식 계산기', href: '/calculators' },
+  { label: '물타기 계산기', href: '/calculators/average-price' },
+  { label: '주식 수익률 계산기', href: '/calculators/return' },
+];
+
 /** 홈 맨 아래. 앱 화면이라 큰 갈래만 둔다. */
 export const HOME_LINKS: SiteLink[] = [
   { label: '주비 서비스 소개', href: '/about' },
   { label: '올해 주식 일정', href: '/calendar' },
   { label: '주식 용어 사전', href: '/words' },
+  { label: '주식 계산기', href: '/calculators' },
   { label: '이용 도움말', href: '/help' },
 ];
 
 export const SITE_LINKS: { title: string; links: SiteLink[] }[] = [
   { title: '주식 일정', links: CALENDAR_LINKS },
   { title: '주식 용어', links: WORD_LINKS },
+  { title: '주식 계산기', links: CALCULATOR_LINKS },
   { title: '주비', links: [
     { label: '주비 소개', href: '/about' },
     { label: '이용 도움말', href: '/help' },

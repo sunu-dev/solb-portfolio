@@ -5,6 +5,10 @@ import { RELEASE_SLUGS, type ReleaseSlug } from '@/lib/publicCalendar';
 import { RELEASE_COPY } from '@/lib/publicCalendarCopy';
 import { loadReleaseDates, loadYearPage } from '@/lib/publicCalendarData';
 import { closureDays } from '@/lib/publicClosures';
+import { priceText, sharesText } from '@/lib/calculators/amounts';
+import { AVERAGE_EXAMPLE } from '@/lib/calculators/average';
+import { AVERAGE_PATH, HUB_PATH, RETURN_PATH } from '@/lib/calculators/copy';
+import { RETURN_EXAMPLE } from '@/lib/calculators/returns';
 import { wordPage } from '@/lib/words';
 import { dayOf, kstDate, type KstDate } from '@/utils/kstDate';
 
@@ -13,7 +17,8 @@ export interface ShareCell { main: string; sub?: string }
 export type ShareImage =
   | { kind: 'word'; name: string; summary: string }
   | { kind: 'grid'; title: string; note: string; columns: 2 | 3 | 4; cells: ShareCell[] }
-  | { kind: 'times'; title: string; note: string; rows: { label: string; time: string }[] };
+  | { kind: 'times'; title: string; note: string; rows: { label: string; time: string }[] }
+  | { kind: 'question'; title: string; note: string; facts: string; question: string };
 
 const dayCell = (day: KstDate): ShareCell => ({ main: `${day.month}월 ${day.day}일`, sub: day.weekday });
 
@@ -51,6 +56,19 @@ async function calendar(): Promise<ShareImage> {
 
 const main = (sessions: { from: number; to: number; main?: boolean }[]) => sessions.find(session => session.main)!;
 
+/** 계산기는 답 대신 물음을 보여 준다. 숫자는 화면을 열었을 때 적혀 있는 예시와 같다. */
+function calculator(path: string): ShareImage | null {
+  const price = (value: number) => priceText(value, 'krw'), note = '숫자만 적으면 바로 계산해요', average = AVERAGE_EXAMPLE.krw, gain = RETURN_EXAMPLE.krw;
+  if (path === AVERAGE_PATH) {
+    return {
+      kind: 'question', title: '물타기 계산기', note, question: '평균은 얼마일까요?',
+      facts: `${price(average.bought)}에 ${sharesText(average.owned)}, ${price(average.price)}에 ${sharesText(average.more)} 더 사면`,
+    };
+  }
+  if (path === RETURN_PATH) return { kind: 'question', title: '주식 수익률 계산기', note, question: '몇 퍼센트일까요?', facts: `${price(gain.bought)}에 산 주식이 지금 ${price(gain.price)}` };
+  return path === HUB_PATH ? { kind: 'question', title: '주식 계산기', note, question: '내 주식은 지금 몇 %?', facts: '더 사면 평단가는 얼마일까요?' } : null;
+}
+
 export async function shareImage(path: string): Promise<ShareImage | null> {
   const [area, slug] = path.split('/').filter(Boolean);
   if (area === 'words') {
@@ -63,6 +81,7 @@ export async function shareImage(path: string): Promise<ShareImage | null> {
     const word = wordPage(slug);
     return word ? { kind: 'word', name: word.name, summary: word.summary } : null;
   }
+  if (area === 'calculators') return calculator(path);
   if (area !== 'calendar') return null;
   if (!slug) return calendar();
   const releaseSlug = RELEASE_SLUGS.find(name => name === slug);
@@ -94,4 +113,5 @@ export async function shareImage(path: string): Promise<ShareImage | null> {
 /** 그림에 들어가는 글자 전부. 글꼴 파일에 빠진 글자가 없는지 시험에서 본다. */
 export const shareImageText = (image: ShareImage): string => image.kind === 'word' ? image.name + image.summary
   : image.kind === 'grid' ? image.title + image.note + image.cells.map(cell => cell.main + (cell.sub ?? '')).join('')
-    : image.title + image.note + image.rows.map(row => row.label + row.time).join('');
+    : image.kind === 'question' ? image.title + image.note + image.facts + image.question
+      : image.title + image.note + image.rows.map(row => row.label + row.time).join('');

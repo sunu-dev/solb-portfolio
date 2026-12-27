@@ -9,7 +9,7 @@ import styles from './PublicPage.module.css';
 export interface Crumb { name: string; path: string }
 
 /**
- * 검색이나 공유 링크로 바로 들어오는 화면의 틀(주식 일정·용어 사전). 소개 화면(/about)과 같은 모양을 쓴다.
+ * 검색이나 공유 링크로 바로 들어오는 화면의 틀(주식 일정·용어 사전·계산기). 소개 화면(/about)과 같은 모양을 쓴다.
  * 본문은 서버가 만든 HTML에 모두 들어 있어야 한다. 검색 엔진은 화면을 그린 뒤에 불러오는 글을 읽지 못할 때가 많다.
  */
 export default function PublicPage({ trail, children }: { trail: Crumb[]; children: ReactNode }) {
@@ -27,6 +27,7 @@ export default function PublicPage({ trail, children }: { trail: Crumb[]; childr
           <nav aria-label="주요 화면" className={styles.headerNav}>
             <Link href="/calendar" prefetch={false} className={styles.navLink}>주식 일정</Link>
             <Link href="/words" prefetch={false} className={styles.navLink}>용어 사전</Link>
+            <Link href="/calculators" prefetch={false} className={styles.navLink}>계산기</Link>
             <Link href="/about" prefetch={false} className={styles.navLink}>주비 소개</Link>
             <Link href="/?view=insights" prefetch={false} className={styles.headerAction}>주비 열기 <ArrowRight size={16} aria-hidden="true" /></Link>
           </nav>

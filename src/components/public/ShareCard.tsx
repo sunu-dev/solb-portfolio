@@ -57,6 +57,19 @@ function Content({ image }: { image: ShareImage }) {
       </div>
     );
   }
+  if (image.kind === 'question') {
+    const size = fitSize(image.question, INNER, 128);
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+        <div style={{ fontSize: 44, letterSpacing: '-0.03em' }}>{image.title}</div>
+        <div style={{ marginTop: 44, fontSize: fitSize(image.facts, INNER, 60), letterSpacing: '-0.03em', color: BODY }}>{image.facts}</div>
+        <div style={{ display: 'flex', position: 'relative', marginTop: 14 }}>
+          <div style={{ position: 'absolute', left: -10, right: -10, bottom: size * .16, height: size * .36, borderRadius: 10, background: MARKER }} />
+          <div style={{ fontSize: size, lineHeight: 1.25, letterSpacing: '-0.04em' }}>{image.question}</div>
+        </div>
+      </div>
+    );
+  }
   if (image.kind === 'times') {
     const tall = image.rows.length < 3;
     return (

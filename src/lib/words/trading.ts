@@ -332,6 +332,7 @@ export const TRADING_WORDS: WordPage[] = [
       { question: '자동으로 팔리게 할 수 있나요?', answer: '증권사 앱의 조건 주문이나 한국거래소의 스톱지정가 주문을 쓸 수 있어요. 정한 가격에 닿으면 주문이 나가는 것이지, 그 가격에 꼭 팔리는 것은 아니에요.' },
       { question: '손절하면 손해가 확정되나요?', answer: '네. 팔기 전의 손실은 가격에 따라 계속 바뀌는 숫자이고, 팔면 그 금액으로 정해져요. 그렇다고 팔지 않으면 손실이 없는 것은 아니에요. 지금 가진 값은 이미 줄어 있어요.' },
     ],
+    seeAlso: [{ label: '주식 수익률 계산기', href: '/calculators/return' }, { label: '물타기 계산기', href: '/calculators/average-price' }],
     ask: '손절 기준을 정할 때 무엇을 봐요?',
     sources: [
       { label: '미국 증권거래위원회 투자자 안내 · 스톱 주문', url: `${SEC}/stop-order` },

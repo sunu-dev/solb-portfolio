@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { askedWord } from '@/components/public/WordFinder';
 import { FINANCIAL_TERMS, financialTerm } from '@/lib/financialTerms';
-import { CALENDAR_PATHS, WORD_PATHS } from '@/lib/publicPaths';
+import { CALCULATOR_PATHS, CALENDAR_PATHS, WORD_PATHS } from '@/lib/publicPaths';
 import { PLAIN_WORDS, WORD_PAGES, WORDS_CHECKED, WORDS_CHECKED_ON, wordDescription, wordExample, wordMeaning, wordPage } from '@/lib/words';
 import { candles, chartPanels, spreadLabels } from '@/lib/words/chartPicture';
 
@@ -38,7 +38,7 @@ describe('공개 용어 사전', () => {
   });
 
   it('견줄 말과 함께 볼 화면은 실제로 있는 주소다', () => {
-    const known = new Set([...CALENDAR_PATHS, ...WORD_PATHS]);
+    const known = new Set([...CALENDAR_PATHS, ...WORD_PATHS, ...CALCULATOR_PATHS]);
     for (const word of WORD_PAGES) {
       for (const other of word.compare) if (other.slug) { expect(wordPage(other.slug), `${word.slug} → ${other.slug}`).toBeDefined(); expect(other.slug).not.toBe(word.slug); }
       for (const link of word.seeAlso ?? []) expect(known.has(link.href), `${word.slug} → ${link.href}`).toBe(true);

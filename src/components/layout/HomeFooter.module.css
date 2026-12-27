@@ -2,5 +2,7 @@
 .footer ul { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 22px; margin: 0; padding: 0; list-style: none; }
 .footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-body); font-weight: 600; text-decoration: none; }
 .footer p { margin: 4px 0 0; }
+/* 휴대폰에서는 셋과 둘로 나눈다. 폭을 그대로 두면 넷과 하나로 갈린다. */
+@media (max-width: 479px) { .footer ul { max-width: 320px; margin-inline: auto; } }
 @media (hover: hover) { .footer a:hover { text-decoration: underline; text-underline-offset: 4px; } }
 @media (min-width: 768px) { .footer { padding-bottom: 28px; } }
