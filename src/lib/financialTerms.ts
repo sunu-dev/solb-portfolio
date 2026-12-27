@@ -25,6 +25,8 @@ const LAW_SHORT_SALE='https://www.law.go.kr/법령/자본시장과금융투자�
 const RULE_REFIXING='https://www.law.go.kr/행정규칙/증권의발행및공시등에관한규정/제5-23조';
 const DART_URL='https://dart.fss.or.kr/';
 const KRX_URL='https://www.krx.co.kr/';
+const KRX_FAIR_DISCLOSURE='https://regulation.krx.co.kr/contents/RGL/02/02010203/RGL02010203.jsp';
+const KCMI_ANALYSTS='https://www.kcmi.re.kr/report/report_view?report_no=2266';
 const LAW_SECURITIES='https://www.law.go.kr/법령/자본시장과금융투자업에관한법률/제4조';
 const LAW_CLASS_SHARES='https://www.law.go.kr/법령/상법/제344조';
 // A chapter about a concept is not necessarily a definition of every word in it.
@@ -198,6 +200,19 @@ export const FINANCIAL_TERMS:FinancialTerm[]=[
     meaning:'회사가 투자자가 알아야 할 정보(실적, 증자, 사채 발행, 계약, 소송 등)를 정해진 방식으로 공개하는 거예요. 한국은 금융감독원 전자공시시스템(DART)에서, 미국은 SEC 사이트에서 볼 수 있어요.',
     example:'회사가 전환사채를 발행하기로 하면 금액, 전환가격, 조정 조건을 공시로 알려요.',
     source:DART_URL,related:['paid-in-increase','convertible-bond']},
+  // 같은 이익도 누가 언제 말했는지에 따라 숫자가 다르다(2026-12-27 초보자들이 가장 많이 찾은 주제). 뜻은 거래소 공정공시 안내와 실제 공시 문구, 자본시장연구원 보고서로 확인했다.
+  {id:'article-numbers',title:'기사 속 숫자 · 누가 언제 말한 숫자인지 구분하기',aliases:['기사 속 숫자','숫자의 출처'],
+    meaning:'같은 회사의 같은 해 이익도 누가 언제 말했는지에 따라 숫자가 달라요. 회사가 앞날을 내다본 전망(가이던스), 증권사들의 예상을 평균 낸 값(컨센서스), 회사가 먼저 계산해 알린 숫자(잠정실적), 회계법인이 살펴본 보고서의 숫자(확정실적)로 나눠 봐요.',
+    example:'시험에 빗대면 목표 점수, 선생님들의 예상 점수, 가채점 점수, 성적표 점수와 비슷해요. 기사에 "예상보다 10억원 많았다"고 나오면 어느 두 숫자를 견준 말인지 봐요. "업계에 따르면"처럼 누가 말했는지 알기 어려운 숫자는 회사 공시에도 있는지 확인해요.',
+    source:KRX_FAIR_DISCLOSURE,related:['consensus','preliminary-results','concept:가이던스','disclosure']},
+  {id:'consensus',title:'컨센서스 · 증권사 예상을 평균 낸 숫자',aliases:['컨센서스','시장 예상치','시장 전망치'],
+    meaning:'여러 증권사의 분석가가 내놓은 실적 예상을 평균 낸 숫자예요. 회사가 한 약속도, 확인된 실적도 아니에요. 실적이 나오면 이 숫자와 견줘서 예상보다 좋았는지 나빴는지 말해요. 분석가들이 예상을 고치면 함께 바뀌어요.',
+    example:'증권사 세 곳이 영업이익을 100억원, 110억원, 120억원으로 예상했다면 컨센서스는 110억원이에요. 발표한 이익이 지난해보다 늘었어도 110억원보다 적으면 기사에는 "예상을 밑돌았다"고 나와요.',
+    source:KCMI_ANALYSTS,related:['article-numbers','concept:가이던스','preliminary-results']},
+  {id:'preliminary-results',title:'잠정실적 · 회사가 먼저 계산해 알린 실적',aliases:['잠정실적','잠정 실적','확정실적','확정 실적'],
+    meaning:'분기나 한 해가 끝난 뒤, 회계법인이 다 살펴보기 전에 회사가 먼저 계산해 알린 매출과 이익이에요. 나중에 나오는 보고서의 숫자(확정실적)와 조금 다를 수 있고, 공시에도 그렇게 적혀 있어요.',
+    example:'1월에 잠정실적으로 영업이익 120억원을 알린 회사가, 3월에 낸 사업보고서에는 118억원으로 적을 수 있어요.',
+    source:KRX_FAIR_DISCLOSURE,related:['article-numbers','disclosure','consensus']},
   {id:'ex-dividend',title:'배당락 · 배당 받을 권리가 빠진 날',aliases:['배당락','배당기준일'],
     meaning:'배당을 받을 주주가 정해진 뒤 그 권리가 없는 상태로 거래가 시작되는 걸 말해요. 이날 주가는 이론적으로 배당만큼 낮아질 수 있어요. 한국 주식은 결제에 2영업일이 걸려서, 배당기준일 2영업일 전까지 사야 주주가 돼요.',
     example:'한 주당 500원을 주는 주식이 1만원이었다면, 배당락일에는 다른 변화가 없다는 가정에서 9,500원 근처에서 시작할 수 있어요.',

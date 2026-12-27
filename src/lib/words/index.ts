@@ -51,7 +51,7 @@ export interface PlainWord { id: string; name: string; summary: string; meaning:
 const PLAIN: [id: string, link?: SiteLink][] = [
   ['stock'], ['stock-price'], ['index'], ['benchmark:S&P 500'], ['benchmark:나스닥100'], ['benchmark:러셀2000'], ['nyse'], ['return'], ['weight'], ['fund'], ['benchmark'],
   ['concept:분산투자'], ['adjusted-price'], ['chart-turns'], ['interest'], ['fed'], ['fomc', { label: 'FOMC 일정 보기', href: '/calendar/fomc' }],
-  ['cpi', { label: '미국 CPI 발표일 보기', href: '/calendar/us-cpi' }], ['concept:물가'], ['concept:수주잔고'], ['concept:설비 투자'], ['concept:영업활동 현금흐름'],
+  ['cpi', { label: '미국 CPI 발표일 보기', href: '/calendar/us-cpi' }], ['concept:물가'], ['article-numbers'], ['consensus'], ['preliminary-results'], ['concept:수주잔고'], ['concept:설비 투자'], ['concept:영업활동 현금흐름'],
   ['concept:차입금'], ['concept:희석'], ['asset:commodity-futures'], ['asset:inflation-bond'], ['asset:mortgage-bond'], ['asset:clo'],
 ];
 export const PLAIN_WORDS: PlainWord[] = PLAIN.flatMap(([id, link]) => {
