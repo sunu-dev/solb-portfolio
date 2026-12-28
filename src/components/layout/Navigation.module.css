@@ -6,8 +6,10 @@
 .item:hover { color:var(--text-primary);background:var(--bg-subtle); }
 .item[aria-current='page'] { color:var(--text-primary);font-weight:700; }
 .item[aria-current='page']::after { content:'';position:absolute;bottom:4px;left:14px;right:14px;height:3px;border-radius:3px;background:var(--brand-highlight); }
-.actions { display:flex;align-items:center;gap:4px;margin-left:auto; }
-.action { display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border:0;border-radius:8px;background:transparent;color:var(--text-body);cursor:pointer; }
+.actions { display:flex;align-items:center;gap:4px;min-width:0;margin-left:auto; }
+/* 로그인·계정 단추는 밀려나지 않는다(2026-12-28). 좁은 화면에서는 '더보기' 메뉴에도 있는 도움말·다크 모드 단추를 숨기고,
+   글자를 크게 쓰는 휴대폰처럼 그래도 모자라면 아이콘 단추의 폭을 조금씩 줄인다. 단추를 더하면 headerFit.test.tsx가 넘치는 폭을 알려 준다. */
+.action { display:grid;place-items:center;width:44px;min-width:32px;height:44px;border:0;border-radius:8px;background:transparent;color:var(--text-body);cursor:pointer; }
 .action:hover { background:var(--bg-subtle); }
 .notification { position:relative; }
 .count { position:absolute;top:2px;right:0;min-width:16px;padding:1px 4px;border-radius:12px;background:var(--color-danger);color:var(--text-inverse);font-size:10px;font-weight:700;line-height:16px;text-align:center; }
@@ -31,6 +33,8 @@
 @media(min-width:1024px) { .bottom { display:none; } }
 @media(max-width:1199px) { .inner { gap:12px;padding-inline:24px; } .item { padding-inline:10px; } .search { min-width:140px; } }
 @media(max-width:1023px) { .desktop,.guestSettings { display:none; } .inner { padding-inline:20px; } }
-@media(max-width:767px) { .inner { gap:8px;padding-inline:16px; } .search { min-width:44px;width:44px;padding:10px;justify-content:center;border:0;background:transparent; } .search span,.search kbd { display:none; } .popover { position:fixed;left:12px;right:12px;top:calc(var(--app-header-height) + 6px);width:auto; } .login { margin-left:0; } }
-@media(max-width:390px) { .help { display:none; } .inner { gap:0;padding-inline:12px; } .actions { gap:0; } }
+@media(max-width:767px) { .inner { gap:8px;padding-inline:16px; } .search { min-width:44px;width:44px;margin-left:0;padding:10px;justify-content:center;border:0;background:transparent; } .search span,.search kbd { display:none; } .popover { position:fixed;left:12px;right:12px;top:calc(var(--app-header-height) + 6px);width:auto; } .login { margin-left:0; } }
+@media(max-width:427px) { .help { display:none; } }
+@media(max-width:390px) { .inner { gap:0;padding-inline:12px; } .actions { gap:0; } }
+@media(max-width:359px) { .theme { display:none; } }
 @media(prefers-reduced-motion:no-preference) { .item,.action,.search,.bottomIcon { transition:background 150ms ease,color 150ms ease; } }

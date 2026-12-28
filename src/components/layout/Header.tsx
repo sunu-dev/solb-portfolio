@@ -102,7 +102,7 @@ export default function Header({ user, onLoginClick, onSignOut }: HeaderProps) {
         {/* Every tab reaches the dictionary here; it used to sit only beside the 내 투자 title (2026-12-09). */}
         <button type="button" data-slot="dictionary-trigger" className={styles.action} aria-label="내 주식사전" title="내 주식사전"
           aria-haspopup="dialog" onClick={() => openStockDictionary()}><BookOpen size={18} aria-hidden="true" /></button>
-        <button type="button" onClick={toggleDarkMode} className={styles.action}
+        <button type="button" onClick={toggleDarkMode} className={`${styles.action} ${styles.theme}`}
           aria-label={darkMode ? '라이트 모드로 전환' : '다크 모드로 전환'} title={darkMode ? '라이트 모드' : '다크 모드'}>
           {darkMode ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </button>

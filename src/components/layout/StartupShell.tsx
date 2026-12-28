@@ -31,7 +31,7 @@ export default function StartupShell({ slow = false, newYear = false }: { slow?:
           </nav>
           <div className={nav.actions} aria-hidden="true">
             <span className={nav.action}><BookOpen size={18} /></span>
-            <span className={nav.action}><Moon size={18} className={styles.moon} /><Sun size={18} className={styles.sun} /></span>
+            <span className={`${nav.action} ${nav.theme}`}><Moon size={18} className={styles.moon} /><Sun size={18} className={styles.sun} /></span>
             <span className={`${nav.action} ${nav.help}`}><HelpCircle size={18} /></span>
             <span className={`${nav.action} ${nav.notification}`}><Bell size={18} /></span>
             <span className={nav.searchWrap}><span className={nav.search}><Search size={18} /><span>종목 검색</span><kbd>/</kbd></span></span>
