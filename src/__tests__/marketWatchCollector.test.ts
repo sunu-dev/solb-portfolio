@@ -159,6 +159,37 @@ describe('scheduled market source collection', () => {
     expect(queries.some(query => query.includes('양자컴퓨팅'))).toBe(true);
     expect(queries.some(query => query.includes('양자내성암호'))).toBe(true);
     expect(result.candidates).toEqual([]); // successful empty searches are not fabricated stories
+    expect(result.newsTrouble).toEqual({ searches: SECTORS.length, failed: [], recovered: [] });
+  });
+  it('says why a news search failed and which ones answered when asked again, but not in the warnings people see', async () => {
+    const refused = (wait: string) => new Response('', { status: 429, headers: { 'Retry-After': wait } });
+    const late = () => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError'); };
+    const cut = () => { throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }) }); };
+    const ok = () => new Response(feed());
+    // 산업 목록의 앞에서부터 하나씩: 첫 번째 물음과 두 번째 물음에 하는 답
+    const answers: (() => Response)[][] = [[() => refused('0'), () => refused('0')], [() => refused('0'), ok], [() => refused('60')], [late, ok], [cut, late],
+      [() => new Response('<html>unusual traffic</html>')], [() => new Response('', { status: 403 })], [() => new Response('', { status: 503 }), ok]];
+    const asked = new Map<string, number>();
+    const source = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input), again = asked.has(url);
+      if (!again) asked.set(url, asked.size);
+      return (answers[asked.get(url)!]?.[again ? 1 : 0] ?? ok)();
+    });
+    const result = await collectMarketWatch('industries', now, source);
+    const name = (index: number) => SECTORS[index].name;
+    expect(result.newsTrouble).toEqual({ searches: SECTORS.length,
+      failed: [`${name(0)} Source returned 429 / Source returned 429`, `${name(2)} Source returned 429, Retry-After 60`,
+        `${name(4)} fetch failed (ECONNRESET) / The operation was aborted due to timeout`, `${name(5)} Invalid RSS response`, `${name(6)} Source returned 403`],
+      recovered: [`${name(1)} Source returned 429`, `${name(3)} The operation was aborted due to timeout`, `${name(7)} Source returned 503`] });
+    expect(result.coverage[0].available).toBe(SECTORS.length - 5);
+    expect(result.warnings).toEqual([`산업 소식 검색 미완료: ${[0, 2, 4, 5, 6].map(name).join(' · ')}`]);
+  });
+  it('names the market search that failed', async () => {
+    const base = request(feed());
+    const result = await collectMarketWatch('market', now, vi.fn(async (input: RequestInfo | URL) =>
+      decodeURIComponent(String(input)).includes('코스피 OR') ? new Response('', { status: 403 }) : base(input)));
+    expect(result.newsTrouble).toEqual({ searches: 2, failed: ['한국 시장 Source returned 403'], recovered: [] });
+    expect(result.warnings).toEqual(['일부 시장 기사 검색을 완료하지 못했어요.']);
   });
   it('never upgrades a newspaper headline about a possible halt into a confirmed exchange measure', async () => {
     const news = `<item><title>코스피 서킷브레이커 발동 임박 - 신문사</title><link>https://news.google.com/articles/example</link><pubDate>${new Date(now).toUTCString()}</pubDate><source>신문사</source></item>`;

@@ -4,6 +4,7 @@ import { ECON_EXPLAIN, recentResults } from '@/lib/economicEvents';
 import { getEconomicFeed, readEconomicSchedule } from '@/lib/economicFeed';
 import { yahooIntradayChartUrl, yahooIntradayPreviousClose } from '@/utils/yahooQuote';
 import { recordedPreviousClose } from './recordedClose';
+import { failureReason } from './secondTry';
 import { krxWatchEvents, parseWatchRss, quoteWatchEvent, sectorRotationEvent, watchDay, type RssItem, type WatchChart } from './marketWatchAnalysis';
 import type { WatchCandidate, WatchCoverage, WatchEvent, WatchScope } from './marketWatch';
 import { enrichSidecar } from './marketWatchSidecarDocument';
@@ -15,29 +16,31 @@ const headers = {
   'User-Agent': 'Mozilla/5.0',
   Accept: 'application/rss+xml, application/json, text/xml', 'Cache-Control': 'no-cache',
 };
-async function read(url: string, request: Request, requestHeaders: Record<string, string> = headers, allowForbidden = false): Promise<Response> {
+/** onSecond: 첫 물음이 실패해 다시 물을 때 그 까닭을 알린다. */
+async function read(url: string, request: Request, requestHeaders: Record<string, string> = headers, allowForbidden = false, onSecond?: (reason: string) => void): Promise<Response> {
   for (let attempt = 0; attempt < 2; attempt++) {
     let response: Response;
     try {
       response = await request(url, { cache: 'no-store', headers: requestHeaders, signal: AbortSignal.timeout(7000) });
-    } catch (error) { if (attempt === 1) throw error; else continue; }
+    } catch (error) { if (attempt === 1) throw error; onSecond?.(failureReason(error)); continue; }
     if (response.ok || allowForbidden && response.status === 403) return response;
     if (attempt === 0 && response.status === 429) {
       const retryAfter = response.headers.get('Retry-After');
       const seconds = retryAfter && /^\d+(?:\.\d+)?$/.test(retryAfter) ? Number(retryAfter)
         : retryAfter ? (Date.parse(retryAfter) - Date.now()) / 1000 : 1;
       // A longer provider cooldown belongs to the next scheduled scan, not a burst retry.
-      if (!Number.isFinite(seconds) || seconds > 2) throw new Error('Source returned 429');
+      if (!Number.isFinite(seconds) || seconds > 2) throw new Error(`Source returned 429, Retry-After ${retryAfter}`);
+      onSecond?.('Source returned 429');
       await delay(Math.max(0, seconds) * 1000);
       continue;
     }
-    if (attempt === 0 && response.status >= 500) continue;
+    if (attempt === 0 && response.status >= 500) { onSecond?.(`Source returned ${response.status}`); continue; }
     throw new Error(`Source returned ${response.status}`);
   }
   throw new Error('Source unavailable');
 }
-async function rss(url: string, now: number, request: Request) {
-  const xml = await (await read(url, request)).text();
+async function rss(url: string, now: number, request: Request, onSecond?: (reason: string) => void) {
+  const xml = await (await read(url, request, headers, false, onSecond)).text();
   if (xml.length > 4_000_000) throw new Error('RSS too large');
   return parseWatchRss(xml, now);
 }
@@ -111,7 +114,18 @@ function newsEvent(id: string, label: string, articles: RssItem[], now: number, 
   };
 }
 
-export interface WatchCollection { candidates: WatchCandidate[]; coverage: WatchCoverage[]; warnings: string[] }
+/** 구글 기사 검색이 왜 실패했나. warnings는 화면에 나오므로 거기에는 넣지 않는다. recovered는 첫 물음만 실패하고 다시 물어 받은 검색이다. */
+export interface NewsTrouble { searches: number; failed: string[]; recovered: string[] }
+function troubleIn(names: string[], results: PromiseSettledResult<unknown>[], firstTry: ReadonlyMap<string, string>): NewsTrouble {
+  const trouble: NewsTrouble = { searches: names.length, failed: [], recovered: [] };
+  results.forEach((result, index) => {
+    const name = names[index], first = firstTry.get(name);
+    if (result.status === 'rejected') trouble.failed.push(`${name} ${first ? `${first} / ` : ''}${failureReason(result.reason)}`);
+    else if (first) trouble.recovered.push(`${name} ${first}`);
+  });
+  return trouble;
+}
+export interface WatchCollection { candidates: WatchCandidate[]; coverage: WatchCoverage[]; warnings: string[]; newsTrouble: NewsTrouble }
 async function readExchange(now: number, request: Request): Promise<RssItem[]> {
   const url = new URL(KRX_RSS_URL);
   url.searchParams.set('_checked', String(Math.floor(now / 60000)));
@@ -189,17 +203,21 @@ export async function probeWatchSources(now = Date.now()) {
 export async function collectMarketWatch(scope: WatchScope, now = Date.now(), request: Request = fetch, previous?: ReadonlyMap<string, WatchEvent>): Promise<WatchCollection> {
   const checkedAt = new Date(now).toISOString();
   const candidates: WatchCandidate[] = []; const coverage: WatchCoverage[] = []; const warnings: string[] = [];
+  const firstTry = new Map<string, string>();
+  const searchNews = (name: string, query: string) => rss(newsUrl(query), now, request, reason => { firstTry.set(name, reason); });
   if (scope === 'industries') {
     const results = await mapLimited(SECTORS, async sector => newsEvent(sector.id, sector.name,
-      await rss(newsUrl(industryQuery(sector)), now, request), now, sector));
+      await searchNews(sector.name, industryQuery(sector)), now, sector));
     results.forEach(result => { if (result.status === 'fulfilled' && result.value) candidates.push(result.value); });
     const available = results.filter(result => result.status === 'fulfilled').length;
     coverage.push({ id: 'industry-news', label: '산업별 기사 검색', available, total: SECTORS.length, checkedAt, selected: candidates.length });
     const failed = SECTORS.filter((_, index) => results[index].status === 'rejected').map(sector => sector.name);
     if (failed.length) warnings.push(`산업 소식 검색 미완료: ${failed.join(' · ')}`);
-    return { candidates: candidates.map(withRelatedSymbols), coverage, warnings };
+    return { candidates: candidates.map(withRelatedSymbols), coverage, warnings, newsTrouble: troubleIn(SECTORS.map(sector => sector.name), results, firstTry) };
   }
 
+  const markets = [{ id: 'kr', label: '한국 시장', query: '(코스피 OR 코스닥 OR 한국 증시)' },
+    { id: 'us', label: '미국 시장·정책', query: '(미국 증시 OR 연준 OR 관세)' }];
   const [quotes, notices, economics, news] = await Promise.all([
     mapLimited(WATCH_TARGETS, target => readQuote(target, now, request, previous?.get(`quote:${target.symbol}`))),
     readExchange(now, request).then(items => {
@@ -210,9 +228,7 @@ export async function collectMarketWatch(scope: WatchScope, now = Date.now(), re
       return { ok: false as const, value: [] };
     }),
     getEconomicFeed().then(value => ({ ok: true as const, value })).catch(() => ({ ok: false as const })),
-    mapLimited([{ id: 'kr', label: '한국 시장', query: '(코스피 OR 코스닥 OR 한국 증시)' },
-      { id: 'us', label: '미국 시장·정책', query: '(미국 증시 OR 연준 OR 관세)' }], async item => newsEvent(item.id, item.label,
-      await rss(newsUrl(item.query), now, request), now)),
+    mapLimited(markets, async item => newsEvent(item.id, item.label, await searchNews(item.label, item.query), now)),
   ]);
   quotes.forEach(result => { if (result.status === 'fulfilled') candidates.push(result.value); });
   const rotation = sectorRotationEvent(candidates);
@@ -242,5 +258,5 @@ export async function collectMarketWatch(scope: WatchScope, now = Date.now(), re
   news.forEach(result => { if (result.status === 'fulfilled' && result.value) candidates.push(result.value); });
   coverage.push({ id: 'market-news', label: '한국·미국 시장 기사 검색', available: news.filter(result => result.status === 'fulfilled').length, total: 2, checkedAt, selected: news.filter(result => result.status === 'fulfilled' && result.value).length });
   if (news.some(result => result.status === 'rejected')) warnings.push('일부 시장 기사 검색을 완료하지 못했어요.');
-  return { candidates: candidates.map(withRelatedSymbols), coverage, warnings };
+  return { candidates: candidates.map(withRelatedSymbols), coverage, warnings, newsTrouble: troubleIn(markets.map(item => item.label), news, firstTry) };
 }

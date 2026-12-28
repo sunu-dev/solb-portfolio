@@ -2,10 +2,11 @@ import { createCoalescedRead } from './coalescedRead';
 import { secondTry } from './secondTry';
 import { randomUUID } from 'node:crypto';
 import { requireServiceClient } from './supabaseServer';
-import { collectMarketWatch } from './marketWatchCollector';
+import { collectMarketWatch, type NewsTrouble } from './marketWatchCollector';
 import { noticeHistory, repairStoredWatchEvent } from './marketWatchAnalysis';
 import { trackWatchSources } from './watchSourceHealth';
 import { sendCronAlert } from './cronAlert';
+import { logServerApi } from './serverLogger';
 import { buildMarketFlowBriefs } from './marketFlowEngine';
 import { mergeWatchEvent, sortWatchEvents, type WatchEvent, type WatchFeed, type WatchRun, type WatchScope } from './marketWatch';
 
@@ -44,6 +45,13 @@ async function loadMarketWatch(now: number): Promise<WatchFeed> {
   return { events: sortWatchEvents(observed, now), runs: observedRuns, servedAt: new Date(now).toISOString(), briefs };
 }
 
+/** 구글이 거절했는지(답 번호) 늦었는지(timeout)를 서버 기록과 api_logs에 남긴다. 다시 물어 받은 것도 적어, 거절된 뒤 곧바로 다시 물으면 되는지 볼 수 있게 한다. */
+async function recordNewsTrouble(scope: WatchScope, { searches, failed, recovered }: NewsTrouble) {
+  if (failed.length) console[failed.length === searches ? 'error' : 'warn'](`[news] ${scope} ${failed.length} of ${searches} searches failed:`, failed.join(' | '));
+  if (recovered.length) console.warn(`[news] ${scope} ${recovered.length} of ${searches} answered when asked again:`, recovered.join(' | '));
+  if (failed.length || recovered.length) await logServerApi('cron_news', { scope, searches, why: failed, recovered });
+}
+
 /** Scheduled collection only. Public readers never trigger source calls, generation, or writes. */
 export async function refreshMarketWatch(scope: WatchScope) {
   const db = requireServiceClient(); const owner = randomUUID();
@@ -58,6 +66,7 @@ export async function refreshMarketWatch(scope: WatchScope) {
     const old = new Map((previous.data ?? []).map(row => [row.id as string, row.payload as WatchEvent]));
     const now = Date.now(); const checkedAt = new Date(now).toISOString();
     const collection = await collectMarketWatch(scope, now, fetch, old);
+    await recordNewsTrouble(scope, collection.newsTrouble);
     if (!collection.coverage.some(item => item.available > 0)) throw new Error('All market watch sources unavailable');
     // A candidate outside that window is still an old event: read its row by id, or it would be
     // merged as new (firstSeenAt and history reset) and rewritten (2026-12-09 audit).
@@ -87,7 +96,8 @@ export async function refreshMarketWatch(scope: WatchScope) {
     publicRead.clear();
     if (published.error || published.data !== true) throw new Error('Could not publish market watch');
     if (health.alerts.length) await sendCronAlert({ jobName: `market-watch-${scope}`, stage: 'source-degraded',
-      error: 'Sources have remained partially unavailable for at least 30 minutes', context: { sources: health.alerts } });
+      error: 'Sources have remained partially unavailable for at least 30 minutes',
+      context: { sources: health.alerts, ...(collection.newsTrouble.failed.length ? { failedSearches: collection.newsTrouble.failed } : {}) } });
     return { skipped: false, count: events.length, ...run };
   } catch (error) {
     await db.rpc('publish_market_watch', { p_scope: scope, p_owner: owner, p_events: [], p_run: null, p_error: 'collection_failed' });

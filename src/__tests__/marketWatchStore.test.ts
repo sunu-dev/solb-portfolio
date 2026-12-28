@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), collect: vi.fn(), response: undefined as unknown }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), collect: vi.fn(), record: vi.fn(), alert: vi.fn() }));
 vi.mock('@/lib/supabaseServer', () => ({ requireServiceClient: () => ({ rpc: mocks.rpc, from: mocks.from }) }));
-vi.mock('@/lib/cronAlert', () => ({ sendCronAlert: vi.fn() }));
+vi.mock('@/lib/cronAlert', () => ({ sendCronAlert: mocks.alert }));
+vi.mock('@/lib/serverLogger', () => ({ logServerApi: mocks.record }));
 vi.mock('@/lib/marketWatchCollector', () => ({ collectMarketWatch: mocks.collect }));
 import { readMarketWatch, refreshMarketWatch } from '@/lib/marketWatchStore';
 
+const quiet = { searches: 42, failed: [], recovered: [] };
 const settled = (value: unknown) => Object.assign(Promise.resolve(value), { abortSignal: () => Promise.resolve(value) });
 beforeEach(() => { vi.clearAllMocks(); });
 describe('shared publication store', () => {
@@ -40,7 +42,7 @@ describe('shared publication store', () => {
   it('preserves prior publication and releases its lease on total source failure', async () => {
     mocks.rpc.mockResolvedValue({ data: true, error: null });
     mocks.from.mockReturnValue({ select: () => ({ eq: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }), maybeSingle: () => Promise.resolve({ data: null, error: null }) }) }) });
-    mocks.collect.mockResolvedValue({ candidates: [], coverage: [{ id: 'krx', available: 0, total: 1 }], warnings: ['failed'] });
+    mocks.collect.mockResolvedValue({ candidates: [], coverage: [{ id: 'krx', available: 0, total: 1 }], warnings: ['failed'], newsTrouble: quiet });
     await expect(refreshMarketWatch('market')).rejects.toThrow('All market watch sources unavailable');
     expect(mocks.rpc.mock.calls[1][0]).toBe('publish_market_watch');
     expect(mocks.rpc.mock.calls[1][1]).toMatchObject({ p_error: 'collection_failed', p_events: [], p_run: null });
@@ -48,7 +50,7 @@ describe('shared publication store', () => {
   it('publishes source coverage and events together, without holding-level data', async () => {
     mocks.rpc.mockResolvedValue({ data: true, error: null });
     mocks.from.mockReturnValue({ select: () => ({ eq: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }), maybeSingle: () => Promise.resolve({ data: null, error: null }) }) }) });
-    mocks.collect.mockResolvedValue({ candidates: [], coverage: [{ id: 'industry-news', available: 42, total: 42 }], warnings: [] });
+    mocks.collect.mockResolvedValue({ candidates: [], coverage: [{ id: 'industry-news', available: 42, total: 42 }], warnings: [], newsTrouble: quiet });
     const result = await refreshMarketWatch('industries');
     expect(result).toMatchObject({ skipped: false, count: 0 });
     expect(mocks.rpc.mock.calls[1][1]).toMatchObject({ p_scope: 'industries', p_events: [], p_run: { coverage: [{ available: 42, total: 42 }] } });
@@ -62,11 +64,47 @@ describe('shared publication store', () => {
       in: byId,
       maybeSingle: () => Promise.resolve({ data: null, error: null }),
     }) }) });
-    mocks.collect.mockResolvedValue({ candidates: [{ ...prior, priority: 1, kind: 'news' }], coverage: [{ id: 'industry-news', available: 1, total: 1 }], warnings: [] });
+    mocks.collect.mockResolvedValue({ candidates: [{ ...prior, priority: 1, kind: 'news' }], coverage: [{ id: 'industry-news', available: 1, total: 1 }], warnings: [], newsTrouble: quiet });
     await refreshMarketWatch('industries');
     expect(byId).toHaveBeenCalledWith('id', ['old-event']);
     const published = mocks.rpc.mock.calls.find(call => call[0] === 'publish_market_watch')![1] as { p_events: { firstSeenAt?: string }[] };
     expect(published.p_events[0].firstSeenAt).toBe('2026-11-01T00:00:00.000Z');
+  });
+  describe('기사 검색이 실패한 까닭', () => {
+    const run = async (scope: 'market' | 'industries', available: number, newsTrouble: object, prior: object | null = null) => {
+      const spy = { warn: vi.spyOn(console, 'warn').mockImplementation(() => {}), error: vi.spyOn(console, 'error').mockImplementation(() => {}) };
+      mocks.rpc.mockResolvedValue({ data: true, error: null });
+      mocks.from.mockReturnValue({ select: () => ({ eq: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }), maybeSingle: () => Promise.resolve({ data: prior && { last_run: prior }, error: null }) }) }) });
+      mocks.collect.mockResolvedValue({ candidates: [], coverage: [{ id: 'industry-news', available, total: 42 }], warnings: ['산업 소식 검색 미완료: 통신·미디어'], newsTrouble });
+      const done = await refreshMarketWatch(scope).catch((error: Error) => error);
+      const lines = { warn: spy.warn.mock.calls, error: spy.error.mock.calls }; spy.warn.mockRestore(); spy.error.mockRestore();
+      return { done, lines, published: mocks.rpc.mock.calls.find(call => call[0] === 'publish_market_watch')![1] };
+    };
+    const failed = ['통신·미디어 Source returned 429 / Source returned 429'], recovered = ['에너지 Source returned 503'];
+    it('서버 기록과 api_logs에 남기고, 모두에게 보이는 자료에는 넣지 않는다', async () => {
+      const { done, lines, published } = await run('industries', 41, { searches: 42, failed, recovered });
+      expect(lines).toEqual({ error: [], warn: [['[news] industries 1 of 42 searches failed:', failed[0]], ['[news] industries 1 of 42 answered when asked again:', recovered[0]]] });
+      expect(mocks.record.mock.calls).toEqual([['cron_news', { scope: 'industries', searches: 42, why: failed, recovered }]]);
+      expect(Object.keys((published as { p_run: object }).p_run).sort()).toEqual(['checkedAt', 'coverage', 'scope', 'warnings']);
+      expect(JSON.stringify([done, published])).not.toContain('429');
+      expect(mocks.alert).not.toHaveBeenCalled();
+    });
+    it('모두 찾았으면 아무것도 남기지 않는다', async () => {
+      const { lines } = await run('industries', 42, quiet);
+      expect(lines).toEqual({ error: [], warn: [] }); expect(mocks.record).not.toHaveBeenCalled();
+    });
+    it('하나도 받지 못해 멈출 때도 까닭은 남는다', async () => {
+      const both = ['한국 시장 fetch failed (ENOTFOUND)', '미국 시장·정책 fetch failed (ENOTFOUND)'];
+      const { done, lines } = await run('market', 0, { searches: 2, failed: both, recovered: [] });
+      expect(done).toMatchObject({ message: 'All market watch sources unavailable' });
+      expect(lines).toEqual({ warn: [], error: [['[news] market 2 of 2 searches failed:', both.join(' | ')]] });
+      expect(mocks.record).toHaveBeenCalledExactlyOnceWith('cron_news', { scope: 'market', searches: 2, why: both, recovered: [] });
+    });
+    it('30분 넘게 이어져 알림을 보낼 때는 까닭도 함께 보낸다', async () => {
+      const prior = { coverage: [{ id: 'industry-news', available: 41, total: 42, failureSince: new Date(Date.now() - 7_200_000).toISOString() }] };
+      await run('industries', 41, { searches: 42, failed, recovered: [] }, prior);
+      expect(mocks.alert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ stage: 'source-degraded', context: { sources: ['industry-news'], failedSearches: failed } }));
+    });
   });
 });
 
@@ -83,7 +121,7 @@ it('shares public reads, isolates consumer mutations, and invalidates after publ
   expect(second.runs[0].warnings).toEqual([]);
   expect(events.limit).toHaveBeenCalledTimes(1);
   mocks.rpc.mockResolvedValue({ data: true, error: null });
-  mocks.collect.mockResolvedValue({ candidates: [], coverage: [{ id: 'industry-news', available: 1, total: 1 }], warnings: [] });
+  mocks.collect.mockResolvedValue({ candidates: [], coverage: [{ id: 'industry-news', available: 1, total: 1 }], warnings: [], newsTrouble: quiet });
   await store.refreshMarketWatch('industries');
   await store.readMarketWatch(now);
   // One initial read, one collection read, one read after invalidation.
