@@ -57,6 +57,18 @@
   display: none;
 }
 
+/* 가장 좁은 휴대폰에서는 그림을 줄인다. 그대로 두면 제목이 '첫 / 장'으로 끊기고 카드의 말마다 높이가 달라진다. */
+@media (max-width: 345px) {
+  .start {
+    grid-template-columns: minmax(0, 1fr) 108px;
+  }
+
+  .start .short {
+    width: 100%;
+    height: auto;
+  }
+}
+
 /* 넓은 화면에서는 떡을 길게 놓아 글과 그림 사이가 비지 않게 한다. */
 @media (min-width: 760px) {
   .start {

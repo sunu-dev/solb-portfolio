@@ -34,7 +34,7 @@ export function dayText({ kind, label }: Pick<NewYearDay, 'kind' | 'label'>): Da
 export const isRestDay = ({ kind }: Pick<NewYearDay, 'kind'>) => kind === 'off' || kind === 'both' || kind === 'seol';
 export const DAY_KINDS = Object.keys(TEXT) as DayKind[];
 /** 아무 일정이 없는 날에 친 동그라미. */
-export const PLAIN_DAY = { note: '이 장을 다시 펼쳐 볼 날이에요', today: '이 장을 다시 펼쳐 보기로 한 날이에요' };
+export const PLAIN_DAY = { note: '새해 첫 장을 다시 보는 날이에요', today: '새해 첫 장을 다시 펼쳐 보세요' };
 
 /** 동그라미 친 날 홈에서 하는 말. 발표는 시각이 지나도 숫자를 확인하기 전까지는 나왔다고 하지 않는다. */
 export const circledLine = (events: readonly NewYearDay[], now: number) => events.length ? events.map(event => {

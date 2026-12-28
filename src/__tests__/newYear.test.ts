@@ -7,13 +7,14 @@ import { NEW_YEAR_FAQS, NEW_YEAR_PAGE, cakeAnswer, comesBack, forgotHint, knifeL
 import { DAY_KINDS, PLAIN_DAY, circledLine, dayText, isRestDay, type NewYearDay } from '@/lib/newYear/days';
 import { newYearDays } from '@/lib/newYear/daysData';
 import { icsHref, newYearIcs, readMarkedDays } from '@/lib/newYear/ics';
-import { BLANK_PAGE, NEW_YEAR_HINT, answerKeep, askToKeep, clearNewYearPage, hasStarted, homeCard, isNewYearSaved, isNewYearSeason, newYearKey, parseNewYearPage, readNewYearPage, updateNewYearPage, writtenReasons, type NewYearPage } from '@/lib/newYear/store';
+import { BLANK_PAGE, NEW_YEAR_HINT, answerKeep, askToKeep, clearNewYearPage, homeCard, isNewYearSaved, isNewYearSeason, newYearKey, nextStep, parseNewYearPage, readNewYearPage, updateNewYearPage, writtenReasons, type NewYearPage, type Step } from '@/lib/newYear/store';
 import { EXAMPLE_PICKS } from '@/lib/stockPicks';
 
 const SEC = { symbol: '005930.KS', name: '삼성전자' }, NVDA = { symbol: 'NVDA', name: '엔비디아' }, AAPL = { symbol: 'AAPL', name: '애플' }, HMC = { symbol: '005380.KS', name: '현대차' };
 const cut = (...list: [Pick<Piece, 'symbol' | 'name'>, number][]): Piece[] => list.map(([stock, pct], rice) => ({ ...stock, pct, rice }));
 const sum = (pieces: readonly Piece[]) => pieces.reduce((total, piece) => total + piece.pct, 0);
 const shares = (pieces: readonly Piece[]) => pieces.map(piece => `${piece.name} ${piece.pct}`);
+const STEPS: Step[] = ['cake', 'reason', 'day', 'stamp'];
 const say = (pieces: Piece[], move: Move = 0) => { const a = cakeAnswer(pieces, move)!; return `${a.head} ${a.when} ${a.total}${a.amount} ${a.then}`; };
 
 describe('떡 썰기', () => {
@@ -119,9 +120,9 @@ describe('떡 아래의 문장', () => {
     expect(stampDate('2026-12-28')).toBe('2026. 12. 28');
   });
   it('동그라미 친 날 가운데 아직 오지 않은 첫날을 말한다', () => {
-    expect(comesBack(['2027-02-07', '2027-01-13'], '2026-12-28')).toBe('1월 13일 수요일에 주비를 열면 이 장이 다시 나와요.');
-    expect(comesBack(['2027-02-07', '2027-01-13'], '2027-01-13')).toBe('2월 7일 일요일에 주비를 열면 이 장이 다시 나와요.');
-    expect(comesBack(['2027-01-13'], '2027-03-01')).toBe('다음 새해에는 이 장 옆에 새 장을 펼쳐요.');
+    expect(comesBack(['2027-02-07', '2027-01-13'], '2026-12-28')).toBe('1월 13일 수요일에 주비를 열면 다시 보여 드릴게요.');
+    expect(comesBack(['2027-02-07', '2027-01-13'], '2027-01-13')).toBe('2월 7일 일요일에 주비를 열면 다시 보여 드릴게요.');
+    expect(comesBack(['2027-01-13'], '2027-03-01')).toBe('적은 내용은 언제든 고칠 수 있어요.');
   });
   it('예시 종목에는 모두 무엇을 하는 회사인지 한 줄이 있다', () => {
     for (const { symbol, name } of EXAMPLE_PICKS) expect(forgotHint(symbol), name).toMatch(/회사예요\. 떠오르지 않으면/);
@@ -182,14 +183,14 @@ describe('동그라미 친 날', () => {
     expect(file.replaceAll('\r\n', '')).not.toMatch(/[\r\n]/);
     for (const line of file.split('\r\n')) expect(new TextEncoder().encode(line).length, line).toBeLessThanOrEqual(75);
     const lines = file.replaceAll('\r\n ', '').split('\r\n'), blocks = lines.join('\n').split('BEGIN:VEVENT').slice(1);
-    expect(lines.filter(line => line.startsWith('SUMMARY:'))).toEqual(['SUMMARY:미국 물가 발표', 'SUMMARY:설날', 'SUMMARY:새해에 적은 장 다시 펼치기']);
+    expect(lines.filter(line => line.startsWith('SUMMARY:'))).toEqual(['SUMMARY:미국 물가 발표', 'SUMMARY:설날', 'SUMMARY:새해 첫 장 다시 보기']);
     // 한국 시각 밤 10시 30분은 UTC 13시 30분이다.
     expect(blocks[0]).toContain('DTSTART:20270113T133000Z\nDTEND:20270113T140000Z');
     expect(blocks[0]).toContain('TRIGGER:-PT10M');
     expect(blocks[1]).toContain('DTSTART;VALUE=DATE:20270207\nDTEND;VALUE=DATE:20270208\nTRANSP:TRANSPARENT');
     expect(blocks[1]).toContain('TRIGGER:PT9H');
     expect(blocks[2]).toContain('DTSTART;VALUE=DATE:20270302\nDTEND;VALUE=DATE:20270303');
-    expect(blocks[0]).toContain('DESCRIPTION:미국 물가가 1년 전보다 얼마나 올랐는지 나와요.\\n새해에 적은 장 펼치기: https://joobi.kr/new-year');
+    expect(blocks[0]).toContain('DESCRIPTION:미국 물가가 1년 전보다 얼마나 올랐는지 나와요.\\n새해 첫 장 보기: https://joobi.kr/new-year');
     const ids = lines.filter(line => line.startsWith('UID:'));
     expect(new Set(ids).size).toBe(ids.length);
     for (const [open, close] of [['BEGIN:VEVENT', 'END:VEVENT'], ['BEGIN:VALARM', 'END:VALARM']]) expect(lines.filter(line => line === open).length).toBe(lines.filter(line => line === close).length);
@@ -260,12 +261,10 @@ describe('이 브라우저에 남는 장', () => {
     const storage = box();
     clearNewYearPage(storage);
     expect(readNewYearPage(storage)).toEqual(BLANK_PAGE);
-    expect(hasStarted(readNewYearPage(storage))).toBe(false);
     updateNewYearPage(page => ({ ...page, pieces: cut([SEC, 60], [NVDA, 40]), reasons: { [SEC.symbol]: { text: '매일 쓰는 폰이라서', from: ['회사·제품'] } }, marks: ['2027-01-13'], stamped: '2026-12-28' }), storage);
     expect(isNewYearSaved()).toBe(true);
     const raw = storage.map.get(newYearKey())!;
     expect(parseNewYearPage(raw)).toEqual(readNewYearPage(storage));
-    expect(hasStarted(readNewYearPage(storage))).toBe(true);
     clearNewYearPage(storage);
     expect(storage.map.size).toBe(0);
     expect(readNewYearPage(storage)).toEqual(BLANK_PAGE);
@@ -334,10 +333,26 @@ describe('이 브라우저에 남는 장', () => {
     expect(homeCard(marked, at('2027-07-06T23:50:00'))).toBeNull();
     expect(homeCard({ ...marked, stamped: null }, at('2027-07-07T12:00:00'))).toBe('day');
   });
-  it('시작 카드의 말은 처음 온 사람, 종목을 담아 둔 사람, 적다 만 사람에게 다르다', () => {
-    expect(new Set([startLine(false, false), startLine(false, true), startLine(true, false)]).size).toBe(3);
-    expect(startLine(true, true)).toBe(startLine(true, false));
-    expect(startLine(false, true)).toContain('계좌대로');
+  it('하다 만 사람에게 남은 일 가운데 첫 번째를 고른다', () => {
+    const pieces = cut([SEC, 60], [NVDA, 40]), marks = ['2027-01-13'], why = (symbol: string, text: string, from: string[] = []) => ({ [symbol]: { text, from } });
+    const step = (page: Partial<NewYearPage>) => nextStep({ ...BLANK_PAGE, ...page });
+    expect(step({})).toBeNull();
+    expect(step({ marks })).toBe('cake');
+    expect(step({ pieces })).toBe('reason');
+    expect(step({ pieces, marks })).toBe('reason');
+    // 빈칸만 적었거나 떡에서 뺀 종목의 이유만 남았으면 아직 적지 않은 것이다.
+    expect(step({ pieces, reasons: why('NVDA', '  ') })).toBe('reason');
+    expect(step({ pieces, reasons: why('AAPL', '매일 쓰는 폰이라서') })).toBe('reason');
+    // 한 종목만 적어도, 글 없이 고르기만 해도 다음으로 넘어간다.
+    expect(step({ pieces, reasons: why('NVDA', 'AI 하면 다들 이 회사 얘기를 해서') })).toBe('day');
+    expect(step({ pieces, reasons: why('NVDA', '', ['뉴스']) })).toBe('day');
+    expect(step({ pieces, reasons: why('NVDA', '', ['뉴스']), marks })).toBe('stamp');
+  });
+  it('시작 카드의 말은 처음 온 사람, 종목을 담아 둔 사람, 하다 만 사람에게 모두 다르다', () => {
+    const lines = [startLine(null, false), startLine(null, true), ...STEPS.map(step => startLine(step, false))];
+    expect(new Set(lines).size).toBe(6);
+    // 하다 만 사람에게는 계좌에 종목이 있든 없든 남은 일을 말한다. 누르기만 한 사람도 있으므로 적은 것이 있다고 하지 않는다.
+    for (const step of STEPS) { expect(startLine(step, true)).toBe(startLine(step, false)); expect(startLine(step, true)).not.toMatch(/적던|적은|이어서/); }
   });
   it('홈의 새해 카드는 1월까지만 건다', () => {
     expect(isNewYearSeason(Date.parse('2026-12-28T09:00:00+09:00'))).toBe(true);
@@ -351,10 +366,15 @@ describe('새해 첫 장의 말', () => {
   const said = [
     ...Object.values(NEW_YEAR_PAGE).flatMap(value => typeof value === 'string' ? [value] : [value.title, ...value.lead]), ...NEW_YEAR_FAQS.flatMap(item => [item.question, item.answer]),
     ...DAY_KINDS.flatMap(kind => { const { name, note, today, past } = dayText({ kind }); return [name, note, today, past ?? '']; }), ...Object.values(PLAIN_DAY),
-    ...EXAMPLE_PICKS.map(pick => forgotHint(pick.symbol)), startLine(false, false), startLine(false, true), startLine(true, false), comesBack([], '2027-01-01'),
+    ...EXAMPLE_PICKS.map(pick => forgotHint(pick.symbol)), startLine(null, false), startLine(null, true), ...STEPS.map(step => startLine(step, false)), comesBack([], '2027-01-01'), comesBack(['2027-01-13'], '2027-01-01'),
     ...([-1, 0, 1] as const).flatMap(move => [cut([SEC, 100]), cut([SEC, 45], [NVDA, 55]), cut([SEC, 50], [NVDA, 50])].map(pieces => say(pieces, move))),
   ].join('\n');
   it('사고팔라는 말, 앞날을 짐작하는 말, 잘잘못을 따지는 말이 없다', () => {
     for (const word of ['매수', '매도', '팔아', '팔면', '사세요', '사야', '추천', '목표가', '손절', '익절', '물타기', '저점', '반등', '기회', '비중', '위험', '안전', '분산', '전망', '예상', '확률', '버티', '견디', '축하', '괜찮아요', '때문에', '덕분에', '알려 드려', '알림']) expect(said, word).not.toContain(word);
+  });
+  it("'장'은 '첫 장'으로만 쓴다. 따로 떼어 쓰면 주식 시장의 장으로 읽힌다", () => {
+    const alone = [...said.matchAll(/(\S+)\s장(?=[을이은에도과으의]|[\s.,]|$)/gm)];
+    expect(alone.length).toBeGreaterThan(2);
+    expect(alone.filter(([, before]) => before !== '첫').map(([text]) => text)).toEqual([]);
   });
 });

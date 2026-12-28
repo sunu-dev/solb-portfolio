@@ -32,11 +32,11 @@ function fold(line: string): string {
 
 export function newYearIcs(marks: readonly string[], days: readonly NewYearDay[], now: number): string {
   const event = (date: string, day?: NewYearDay) => {
-    const name = day ? dayText(day).name : '새해에 적은 장 다시 펼치기', note = day ? dayText(day).note : PLAIN_DAY.note, at = day?.at ? Date.parse(day.at) : null;
+    const name = day ? dayText(day).name : '새해 첫 장 다시 보기', note = day ? dayText(day).note : PLAIN_DAY.note, at = day?.at ? Date.parse(day.at) : null;
     return [
       'BEGIN:VEVENT', `UID:${date}-${day?.kind ?? 'page'}@joobi.kr`, `DTSTAMP:${stamp(now)}`,
       ...(at === null ? [`DTSTART;VALUE=DATE:${date.replaceAll('-', '')}`, `DTEND;VALUE=DATE:${addDays(date, 1).replaceAll('-', '')}`, 'TRANSP:TRANSPARENT'] : [`DTSTART:${stamp(at)}`, `DTEND:${stamp(at + 30 * 60000)}`]),
-      `SUMMARY:${escape(name)}`, `DESCRIPTION:${escape(`${note}.\n새해에 적은 장 펼치기: ${PAGE}`)}`, `URL:${PAGE}`,
+      `SUMMARY:${escape(name)}`, `DESCRIPTION:${escape(`${note}.\n새해 첫 장 보기: ${PAGE}`)}`, `URL:${PAGE}`,
       // 하루 종일 일정은 그날 아침 9시, 시각이 있는 일정은 10분 전에 알린다.
       'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escape(name)}`, `TRIGGER:${at === null ? 'PT9H' : '-PT10M'}`, 'END:VALARM', 'END:VEVENT',
     ];

@@ -26,8 +26,14 @@ export interface NewYearPage {
   keep: boolean;
 }
 export const BLANK_PAGE: NewYearPage = { pieces: [], reasons: {}, marks: [], stamped: null, keep: false };
-/** 한 가지라도 적었는가. */
-export const hasStarted = (page: NewYearPage) => page.pieces.length > 0 || page.marks.length > 0 || page.stamped !== null;
+/** 하다 만 사람에게 남은 일 가운데 첫 번째. 아무것도 하지 않았으면 null이다. */
+export type Step = 'cake' | 'reason' | 'day' | 'stamp';
+export function nextStep({ pieces, reasons, marks }: NewYearPage): Step | null {
+  if (!pieces.length) return marks.length ? 'cake' : null;
+  // '뉴스'처럼 고르기만 하고 글은 적지 않은 것도 답한 것으로 본다.
+  if (!pieces.some(({ symbol }) => reasons[symbol]?.text.trim() || reasons[symbol]?.from.length)) return 'reason';
+  return marks.length ? 'stamp' : 'day';
+}
 
 /** 지금 떡에 있는 종목 가운데 글을 적은 것. 긴 조각부터. */
 export const writtenReasons = ({ pieces, reasons }: NewYearPage) => pieces

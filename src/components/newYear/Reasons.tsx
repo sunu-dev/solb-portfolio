@@ -27,7 +27,7 @@ function ReasonBox({ piece, reason, focus, onEdit }: { piece: Piece; reason: Rea
 
   return <div className={styles.reason}>
     <div className={styles.who}><Dot rice={piece.rice} />{name}</div>
-    <textarea ref={box} rows={2} autoComplete="off" maxLength={REASON_LENGTH} className={`${hand.hand} ${styles.pen}`} aria-label={reasonLabel(name)} placeholder="내 말로 한 줄이면 충분해요"
+    <textarea ref={box} rows={2} autoComplete="off" maxLength={REASON_LENGTH} className={`${hand.hand} ${styles.pen}`} aria-label={reasonLabel(name)} placeholder="한 줄이면 충분해요"
       value={reason.text} onChange={event => { const text = event.target.value.slice(0, REASON_LENGTH); onEdit(); write(symbol, old => ({ ...old, text })); }} />
     <div className={styles.chips} role="group" aria-label={`${name}${eulReul(name)} 사게 된 시작`}>
       {[...STARTS, FORGOT].map(start => <button key={start} type="button" className={styles.chip} aria-pressed={reason.from.includes(start)} onClick={() => toggle(start)}>{start}</button>)}

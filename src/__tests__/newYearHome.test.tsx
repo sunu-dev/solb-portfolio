@@ -81,14 +81,15 @@ describe('홈의 새해 카드', () => {
   it('처음 온 사람에게는 썰지 않은 떡, 종목을 담아 둔 사람에게는 계좌대로 썬 떡이 나온다', () => {
     const fresh = card({ now: DECEMBER }), holder = card({ now: DECEMBER, pieces: mine });
     expect(fresh).toContain('href="/new-year"');
-    expect(fresh).toContain(startLine(false, false));
-    expect(holder).toContain(startLine(false, true));
+    expect(fresh).toContain(startLine(null, false));
+    expect(holder).toContain(startLine(null, true));
     // 폭이 다른 그림이 둘이다(좁은 화면과 넓은 화면).
     expect([bodies(fresh), bodies(holder)]).toEqual([2, 4]);
     // 계좌의 몫은 주소에 적지 않는다.
     expect(holder).not.toMatch(/href="[^"]*(?:NVDA|60)/);
     m.page = { ...BLANK_PAGE, pieces: mine.slice(0, 1).map(piece => ({ ...piece, pct: 100 })) };
-    expect(card({ now: DECEMBER, pieces: mine })).toContain(startLine(true, false));
+    // 카드를 누르기만 하고 돌아온 사람이다. 떡은 썰려 있고 적은 것은 없다.
+    expect(card({ now: DECEMBER, pieces: mine })).toContain(startLine('reason', true));
     expect(bodies(card({ now: DECEMBER, pieces: mine }))).toBe(2);
   });
   it('도장을 찍었거나 2월이 되면 카드가 없다', () => {
@@ -102,20 +103,24 @@ describe('홈의 새해 카드', () => {
     expect(day).toContain('오늘은 동그라미 친 날이에요');
     expect(day).toContain('밤 10시 30분에 미국 물가가 나와요.');
     expect(bodies(day)).toBe(2);
-    expect(card({ now: at('2027-03-02T08:00:00') })).toContain('이 장을 다시 펼쳐 보기로 한 날이에요.');
+    expect(day).toContain('새해에 썬 떡');
+    expect(card({ now: at('2027-03-02T08:00:00') })).toContain('새해 첫 장을 다시 펼쳐 보세요.');
     m.feed = {};
     const waiting = card({ now: at('2027-01-13T08:00:00') });
     expect(waiting).toContain('오늘은 동그라미 친 날이에요');
     expect(waiting).not.toMatch(/미국 물가|다시 펼쳐/);
     // 일정을 못 받으면 우리가 아는 쉬는 날은 말하고, 발표는 지어내지 않는다.
     m.feed = { error: '일정을 불러오지 못했어요.' };
-    expect(card({ now: at('2027-01-13T08:00:00') })).toContain('이 장을 다시 펼쳐 보기로 한 날이에요.');
+    expect(card({ now: at('2027-01-13T08:00:00') })).toContain('새해 첫 장을 다시 펼쳐 보세요.');
+    // 떡을 썰지 않고 동그라미만 친 사람에게 썬 떡이라고 하지 않는다.
+    m.page = { ...BLANK_PAGE, marks: ['2027-01-13'] };
+    expect(card({ now: at('2027-01-13T08:00:00') })).not.toContain('썬 떡');
   });
   it('준비되는 동안의 자리는 시작 카드와 같은 모양이라 카드가 와도 아래가 밀리지 않는다', () => {
     const inside = (html: string) => html.replace(/^<[^>]+>/, '').replace(/<\/\w+>$/, '');
     expect(inside(renderToStaticMarkup(<NewYearCardPlace />))).toBe(inside(card({ now: DECEMBER })));
-    expect(renderToStaticMarkup(<StartupShell newYear />)).toContain(startLine(false, false));
-    expect(renderToStaticMarkup(<StartupShell />)).not.toContain(startLine(false, false));
+    expect(renderToStaticMarkup(<StartupShell newYear />)).toContain(startLine(null, false));
+    expect(renderToStaticMarkup(<StartupShell />)).not.toContain(startLine(null, false));
     // 도장을 찍은 브라우저에는 카드가 없으므로 자리도 없어야 한다.
     expect(readFileSync('src/components/newYear/home.module.css', 'utf8')).toMatch(/:global\(html\[data-new-year='stamped'\]\) \.place \{\s*display: none;/);
   });

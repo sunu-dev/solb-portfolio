@@ -63,7 +63,7 @@ export default function Keepsake({ page, days }: { page: NewYearPage; days: read
     <div className={styles.finish}>
       <p aria-live="polite">
         <strong>{stamped ? '2027년 첫 장을 채웠어요' : '다 했으면 도장을 찍어요'}</strong>
-        <span>{stamped ? comesBack(marks, today) : '빈칸이 있어도 돼요. 언제든 다시 펼쳐 고칠 수 있어요.'}</span>
+        <span>{stamped ? comesBack(marks, today) : <><span className={styles.line}>빈칸이 있어도 돼요.</span> <span className={styles.line}>찍은 뒤에도 고칠 수 있어요.</span></>}</span>
       </p>
       <div className={styles.seal}>{stamped ? <Stamp day={stamped} fresh={fresh} label={`${stampDate(stamped)}에 찍은 도장`} /> : <StampSpot />}</div>
     </div>
