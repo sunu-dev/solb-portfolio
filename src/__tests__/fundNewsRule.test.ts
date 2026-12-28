@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import snapshot from '../../public/stock-catalog.json';
 const state = vi.hoisted(() => ({ market: vi.fn(), companies: vi.fn(), policies: vi.fn() }));
+vi.mock('next/server', async importOriginal => ({ ...await importOriginal<typeof import('next/server')>(), after: (task: () => unknown) => { void task(); } }));
 vi.mock('@/lib/serverLogger', () => ({ logServerApi: vi.fn() }));
 vi.mock('@/lib/marketWatchStore', () => ({ readMarketWatch: state.market }));
 vi.mock('@/lib/marketCause/companyPublication', () => ({ readCompanyExplanations: state.companies }));

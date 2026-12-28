@@ -11,7 +11,7 @@ import ShortPriceHistory from './ShortPriceHistory';
 import StockDetailIntroduction from './StockDetailIntroduction';
 import { StockReadingProvider } from './StockReading';
 import { useCandleData } from '@/hooks/useStockData';
-import { fetchCompanyNews, type NewsFetchResult, type NewsGap } from '@/lib/newsFeed';
+import { fetchCompanyNews, fetchCompanyNewsPatiently, type NewsFetchResult, type NewsGap } from '@/lib/newsFeed';
 import { useAnalysisQuota } from '@/hooks/useAnalysisQuota';
 import { useNow } from '@/hooks/useNow';
 import { useStockContext } from '@/hooks/useStockContext';
@@ -357,7 +357,7 @@ export default function AnalysisPanel({ owner = 'guest' }: { owner?: string }) {
   useEffect(() => {
     if (!symbol) return;
     let active = true;
-    fetchCompanyNews(symbol, undefined, newsRequest > 0).then(result => {
+    fetchCompanyNewsPatiently(symbol, newsRequest > 0, () => active).then(result => {
       if (active) { setTickerNews(pageNews(result.items, owner, symbol)); setNewsState({symbol,status:result.status,gap:result.gap}); }
     });
     return () => { active = false; };

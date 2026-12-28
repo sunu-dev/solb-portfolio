@@ -72,8 +72,11 @@ function xmlText(value: string): string {
     }).trim();
 }
 
+/** 구글이 답은 했지만 기사 목록이 아니다(429 같은 거절, 막는 쪽). 답이 늦거나 연결이 끊긴 것과 달리 한동안 이어지고, 곧바로 다시 물으면 더 막힌다. */
+export class NewsRefused extends Error {}
+
 export function parseFeed(xml: string): NewsItem[] {
-  if (!/<rss[\s>]/i.test(xml) || !/<channel[\s>]/i.test(xml) || !/<\/channel\s*>/i.test(xml) || !/<\/rss\s*>/i.test(xml)) throw Error('Invalid news feed');
+  if (!/<rss[\s>]/i.test(xml) || !/<channel[\s>]/i.test(xml) || !/<\/channel\s*>/i.test(xml) || !/<\/rss\s*>/i.test(xml)) throw new NewsRefused('Invalid news feed');
   return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item\s*>/gi)].flatMap(([, item]) => {
     const tag = (name: string) => xmlText(item.match(new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)<\\/${name}\\s*>`, 'i'))?.[1] || '');
     const rawTitle = tag('title');
@@ -87,6 +90,6 @@ export function parseFeed(xml: string): NewsItem[] {
 }
 export async function loadFeed(url: string, timeout: number) {
   const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(timeout), cache: 'no-store' });
-  if (!response.ok) throw Error('News provider unavailable');
+  if (!response.ok) throw new NewsRefused(`News provider answered ${response.status}`);
   return parseFeed(await response.text());
 }

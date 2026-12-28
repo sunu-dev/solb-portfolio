@@ -1,8 +1,10 @@
-import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {afterAll,afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {memoryDataCache} from './helpers/memoryDataCache';
 import {NextRequest} from 'next/server';
+vi.mock('next/server', async importOriginal => ({ ...await importOriginal<typeof import('next/server')>(), after: (task: () => unknown) => { void task(); } }));
 vi.mock('@/lib/serverLogger',()=>({logServerApi:vi.fn()}));
 import {GET} from '@/app/api/news/route';
+import {logServerApi} from '@/lib/serverLogger';
 const feed=(body='')=>new Response(`<rss><channel>${body}</channel></rss>`);
 const item=(title:string,date:string,source='Source')=>`<item><title>${title} - ${source}</title><link>https://example.com/${title}</link><pubDate>${date}</pubDate><source>${source}</source></item>`;
 let request:ReturnType<typeof vi.fn>;
@@ -20,18 +22,50 @@ describe('news provider failures',()=>{
  });
  it('distinguishes valid empty feeds from a network failure',async()=>{
   request.mockResolvedValueOnce(feed());expect((await load()).status).toBe(200);
-  request.mockRejectedValueOnce(Error('offline'));expect((await load()).status).toBe(502);
+  request.mockRejectedValueOnce(Error('offline'));expect((await load()).status).toBe(504);
  });
  it('uses the Korean regional fallback before reporting failure',async()=>{
   request.mockRejectedValueOnce(Error('blocked')).mockResolvedValueOnce(feed(item('기사',new Date().toUTCString())));
   const result=await load('q=삼성전자');expect(result.status).toBe(200);expect((await result.json()).items).toHaveLength(1);expect(request).toHaveBeenCalledTimes(2);
  });
  it('reports an error if both regions fail',async()=>{
-  request.mockRejectedValue(Error('offline'));expect((await load('q=삼성전자')).status).toBe(502);
+  request.mockRejectedValue(Error('offline'));expect((await load('q=삼성전자')).status).toBe(504);
  });
  it('filters future or invalid dates and respects short time windows',async()=>{
   request.mockResolvedValue(feed(item('now',new Date().toUTCString())+item('old',new Date(Date.now()-2*3600000).toUTCString())+item('future',new Date(Date.now()+86400000).toUTCString())));
   const response=await load('q=Microsoft&locale=en&maxHours=1');expect((await response.json()).items.map((row:{title:string})=>row.title)).toEqual(['now']);
+ });
+ describe('실패한 까닭을 남긴다',()=>{
+  const timeout=()=>new DOMException('The operation was aborted due to timeout','TimeoutError');
+  const why=['ko-KR News provider answered 429','en-US The operation was aborted due to timeout'];
+  const spy={error:vi.spyOn(console,'error'),warn:vi.spyOn(console,'warn')};
+  beforeEach(()=>{for(const log of Object.values(spy))log.mockReset();vi.mocked(logServerApi).mockReset();});
+  afterAll(()=>{for(const log of Object.values(spy))log.mockRestore();});
+  it('보일 기사가 하나도 없으면 답·DB 기록·서버 로그 모두에 구글의 답 번호와 시간 초과를 구분해 적는다',async()=>{
+   request.mockResolvedValueOnce(new Response('',{status:429})).mockRejectedValueOnce(timeout());
+   const response=await load('symbol=MU&maxHours=168');expect(response.status).toBe(502);
+   expect((await response.json())._meta.attempts).toEqual([{locale:'ko-KR',status:'unavailable',count:0,reason:'News provider answered 429'},{locale:'en-US',status:'unavailable',count:0,reason:'The operation was aborted due to timeout'}]);
+   expect(logServerApi).toHaveBeenCalledExactlyOnceWith('api_news',expect.objectContaining({refused:true,kept:false,why}));
+   expect(spy.error).toHaveBeenCalledExactlyOnceWith('[news] MU failed:',why.join(' / '));expect(spy.warn).not.toHaveBeenCalled();
+  });
+  it('한쪽 검색만 실패하면 기사를 보이고 경고로만 적는다. 사람이 적은 검색어는 서버 로그에 남기지 않는다',async()=>{
+   request.mockResolvedValueOnce(new Response('',{status:429})).mockResolvedValueOnce(feed(item('기사',new Date().toUTCString())));
+   expect((await load('q=비밀 검색어')).status).toBe(200);
+   expect(logServerApi).toHaveBeenCalledExactlyOnceWith('api_news',expect.objectContaining({refused:true,why:[why[0]]}));
+   expect(spy.warn).toHaveBeenCalledExactlyOnceWith('[news] search partly failed:',why[0]);expect(spy.error).not.toHaveBeenCalled();
+  });
+  it('거절된 검색이 하나라도 있으면 502, 모두 답이 오지 않은 것이면 504로 알려 브라우저가 다시 물을지 정하게 한다',async()=>{
+   const refusal=()=>new Response('',{status:429}),page=()=>new Response('<html>unusual traffic</html>'),offline=()=>new TypeError('fetch failed');
+   for(const [first,second,status] of [[refusal(),refusal(),502],[page(),timeout(),502],[timeout(),refusal(),502],[timeout(),timeout(),504],[offline(),feed(),504]] as const){
+    request.mockReset();for(const answer of [first,second])if(answer instanceof Response)request.mockResolvedValueOnce(answer);else request.mockRejectedValueOnce(answer);
+    const response=await load('symbol=MU&maxHours=168');expect([response.status,response.headers.get('cache-control'),request.mock.calls.length]).toEqual([status,'no-store',2]);
+   }
+  });
+  it('실패가 없으면 아무것도 적지 않는다',async()=>{
+   request.mockImplementation(async()=>feed(item('기사',new Date().toUTCString())));
+   const response=await load();expect((await response.json())._meta.attempts[0]).toEqual({locale:'en-US',status:'ok',count:1});
+   expect(vi.mocked(logServerApi).mock.calls[0][1]).not.toHaveProperty('why');expect(spy.error).not.toHaveBeenCalled();expect(spy.warn).not.toHaveBeenCalled();
+  });
  });
  it.each(['NaN','-1','0','721'])('rejects invalid window %s without querying a provider',async hours=>{
   expect((await load(`q=Microsoft&maxHours=${hours}`)).status).toBe(400);expect(request).not.toHaveBeenCalled();
@@ -54,7 +88,7 @@ describe('company feed window and identity', () => {
  it('never reports no news when an empty search is followed by an unavailable fallback', async () => {
   request.mockResolvedValueOnce(feed()).mockRejectedValueOnce(Error('timeout'));
   const response = await load('symbol=166480.KQ&maxHours=168');
-  expect(response.status).toBe(502);
+  expect(response.status).toBe(504);
   expect(response.headers.get('cache-control')).toBe('no-store');
   expect((await response.json())._meta).toMatchObject({status:'unavailable',attempts:[{status:'empty'},{status:'unavailable'}]});
  });

@@ -3,6 +3,7 @@ import { byNewsRank, newsRank } from '@/lib/newsRank';
 
 /** 구글이 검색을 거절해 새 기사를 다 확인하지 못했다. keptAt이 있으면 그때 찾아 둔 기사로 채웠다. */
 export interface NewsGap { keptAt?: number }
+/** 못 받은 까닭. server는 서버가 안 된다고 답한 것(구글의 거절도 여기), timeout은 답이 제때 오지 않은 것, network는 연결이 끊긴 것이다. */
 export type NewsFetchResult = { items: NewsItem[]; gap?: NewsGap } & (
   | { status: 'ok' | 'empty' }
   | { status: 'error'; reason: 'network' | 'server' | 'timeout' });
@@ -32,6 +33,21 @@ export function companyNewsQuery(symbol: string, name?: string): NewsQuery {
 
 export async function fetchCompanyNews(symbol: string, name?: string, force = false): Promise<NewsFetchResult> {
   return (await newsClient.load(companyNewsQuery(symbol, name), force)).result;
+}
+
+/** 첫 물음과 두 번째 물음 사이의 가장 짧은 간격. 답이 늦어 이미 이만큼 지났으면 더 쉬지 않고 묻는다. */
+export const NEWS_LATE_PAUSE_MS = 2_000;
+/**
+ * 종목 화면이 뉴스를 받을 때 쓴다. 답이 늦거나 연결이 끊겨 못 받았으면 실패를 알리기 전에 조용히 한 번 더 묻는다.
+ * 구글이 거절했으면(server) 묻지 않는다. 거절은 한동안 이어진다(12/25에 한 컴퓨터에서 429를 받고 15분 뒤에 다시 물어도 429였다).
+ * stillOpen이 거짓이면 화면을 떠난 것이라 묻지 않는다.
+ */
+export async function fetchCompanyNewsPatiently(symbol: string, force: boolean, stillOpen: () => boolean): Promise<NewsFetchResult> {
+  const asked = Date.now();
+  const first = await fetchCompanyNews(symbol, undefined, force);
+  if (first.status !== 'error' || first.reason === 'server') return first;
+  await new Promise(resolve => setTimeout(resolve, asked + NEWS_LATE_PAUSE_MS - Date.now()));
+  return stillOpen() ? fetchCompanyNews(symbol, undefined, force) : first;
 }
 
 /** A company may be held in several accounts, but only needs one news request. */
@@ -74,7 +90,7 @@ export function createNewsClient(request: typeof fetch = fetch, now: () => numbe
         params.set('locale', query.locale || 'ko');
         if (query.maxHours) params.set('maxHours', String(query.maxHours));
         const response = await request(`/api/news?${params}`, { signal: controller.signal });
-        if (!response.ok) result = { status: 'error', items: [], reason: 'server' };
+        if (!response.ok) result = { status: 'error', items: [], reason: response.status === 504 ? 'timeout' : 'server' };
         else {
           const data = await response.json();
           const items = Array.isArray(data.items) ? data.items.filter(isNewsItem) : [];

@@ -177,8 +177,8 @@ function ReturnVisit({
       {newsStatus === "loading" ? (
         <p role="status">최근 소식을 확인하고 있어요…</p>
       ) : newsStatus === "error" ? (
-        <div><p role="status">
-          뉴스를 가져오지 못했어요. 새 소식이 없는 것으로 판단하지 않아요.
+        <div className={styles.gap}><p role="status">
+          뉴스를 가져오지 못했어요. 새 소식이 없다는 뜻은 아니에요.
         </p>{onRetryNews && <button type="button" onClick={onRetryNews}>뉴스 다시 불러오기</button>}</div>
       ) : (
         <>

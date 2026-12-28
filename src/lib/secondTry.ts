@@ -21,5 +21,8 @@ export function secondTry<T>(read: () => Promise<T>, patienceMs: number, onSecon
 /** 서버 기록에 남길 실패 이유. 두 번 다 실패했으면 둘 다 적는다. */
 export function failureReason(error: unknown): string {
   if (error instanceof AggregateError) return error.errors.map(failureReason).join(' / ');
-  return (error instanceof Error ? error.message : String(error)).slice(0, 200);
+  if (!(error instanceof Error)) return String(error).slice(0, 200);
+  // 연결이 안 되면 fetch는 'fetch failed'라고만 하고 까닭은 cause에 둔다.
+  const cause = error.cause instanceof Error ? ` (${(error.cause as Error & { code?: string }).code ?? error.cause.message})` : '';
+  return (error.message + cause).slice(0, 200);
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +27,7 @@ import StockVisitSummary from '@/components/analysis/StockVisitSummary';
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(now); });
 afterEach(() => { vi.useRealTimers(); visit.stocks = {}; });
 const items = [{ title: '삼성전자, 평택 공장 착공', link: 'https://example.com/a', source: '매체', description: '', pubDate: new Date(now - 5 * hour).toISOString() }];
-const brief = (newsGap?: NewsGap) => renderToStaticMarkup(createElement(StockReturnBrief, { owner: 'guest', symbol: '005930.KS', items, newsStatus: 'ok', newsGap, price: 0, currency: 'KRW', onLearn: () => {}, onRetryNews: () => {} }));
+const brief = (newsGap?: NewsGap, news: { items: typeof items; newsStatus: 'ok' | 'empty' | 'error' } = { items, newsStatus: 'ok' }) => renderToStaticMarkup(createElement(StockReturnBrief, { owner: 'guest', symbol: '005930.KS', ...news, newsGap, price: 0, currency: 'KRW', onLearn: () => {}, onRetryNews: () => {} }));
 const keptAt = now - 3 * hour;
 
 describe('종목 화면의 최근 소식', () => {
@@ -39,6 +40,17 @@ describe('종목 화면의 최근 소식', () => {
   it('채울 기사가 없었으면 다 확인하지 못했다고만 알리고, 다 확인했으면 아무 말도 덧붙이지 않는다', () => {
     expect(brief({})).toContain('지금은 새 기사를 다 확인하지 못했어요.</p>');
     expect(brief()).not.toMatch(/다 확인하지 못했어요|뉴스 다시 불러오기/);
+  });
+  it('다시 불러오기는 뉴스를 받지 못했을 때도, 기사가 없을 때도 글이 아니라 누를 수 있는 단추로 보인다', () => {
+    const css = readFileSync('src/components/analysis/StockReturnBrief.module.css', 'utf8');
+    const pressable = [...css.matchAll(/^([^{}\n]+)\{ min-height:44px;/gm)].flatMap(rule => rule[1].split(',').map(part => part.trim()));
+    const boxes = ([[brief(undefined, { items: [], newsStatus: 'error' }), '뉴스를 가져오지 못했어요. 새 소식이 없다는 뜻은 아니에요.'], [brief(undefined, { items: [], newsStatus: 'empty' }), '확인된 새 기사가 아직 없어요'], [brief({}), '다 확인하지 못했어요']] as const).map(([html, words]) => {
+      const [before, after] = html.split('뉴스 다시 불러오기');
+      expect(after).toBeDefined(); expect(before.replace(/\s+/g, ' ')).toContain(words);
+      return before.match(/[\s\S]*class="_?(gap|empty)[_"]/)?.[1];
+    });
+    expect(boxes).toEqual(['gap', 'empty', 'gap']);
+    for (const box of boxes) expect(pressable).toContain(`.${box} button`);
   });
 
   const saved = (gap?: NewsGap, viewedAt?: number) => {

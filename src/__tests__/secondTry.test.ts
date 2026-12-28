@@ -34,6 +34,11 @@ it('uses a slow first answer that beats the second', async () => {
   await vi.advanceTimersByTimeAsync(3_200);
   expect(await result).toBe('first');
 });
+it('names the cause that fetch hides behind "fetch failed"', () => {
+  expect(failureReason(new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) }))).toBe('fetch failed (ENOTFOUND)');
+  expect(failureReason(new TypeError('fetch failed', { cause: new Error('other side closed') }))).toBe('fetch failed (other side closed)');
+  expect(failureReason('closed')).toBe('closed');
+});
 it('fails only when both fail, with both reasons', async () => {
   const read = vi.fn().mockImplementationOnce(() => fails(10, 'one')).mockImplementationOnce(() => fails(10, 'two'));
   const result = secondTry(read, 3_000).then(() => 'none', failureReason);

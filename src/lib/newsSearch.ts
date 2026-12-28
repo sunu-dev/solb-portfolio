@@ -2,8 +2,9 @@ import { companyNewsRule, type CompanyNewsRule } from '@/lib/companyNewsRule';
 import { keepNews, keptNews, type KeptNews } from '@/lib/newsKept';
 import { needsSecondSearch, withSecondSearch, type NewsMarks } from '@/lib/newsRank';
 import { leadStories } from '@/lib/newsStories';
+import { failureReason } from '@/lib/secondTry';
 import { getStoredIndustry } from '@/lib/storedIndustry';
-import { loadFeed, type NewsItem } from '@/lib/serverNewsFeed';
+import { loadFeed, NewsRefused, type NewsItem } from '@/lib/serverNewsFeed';
 
 /**
  * 뉴스 검색 — /api/news와 소개 화면의 종목 한눈 보기(/api/stock-glance)가 같은 규칙으로 기사를 찾는다.
@@ -12,7 +13,10 @@ import { loadFeed, type NewsItem } from '@/lib/serverNewsFeed';
  * 미국 회사의 우리말 기사가 다섯 건이 안 되면 영어로 찾아 모자란 자리를 채운다.
  * 구글이 거절하면 이틀 안에 같은 검색으로 찾아 둔 기사(newsKept)를 쓰고, 그것도 없으면 빈 결과로 보이지 않게 예외를 던진다.
  */
-export type NewsAttempt = { locale: string; status: 'ok' | 'empty' | 'kept' | 'unavailable'; count: number };
+/** reason: 이 검색이 실패한 까닭. 구글이 거절했는지(답 번호) 늦었는지(timeout)를 여기서만 알 수 있어 답과 기록에 함께 남긴다. */
+export type NewsAttempt = { locale: string; status: 'ok' | 'empty' | 'kept' | 'unavailable'; count: number; reason?: string };
+/** 실패한 검색과 까닭. 예: 'ko-KR News provider answered 429' */
+export const failedSearches = (attempts: NewsAttempt[]) => attempts.flatMap(({ locale, reason }) => reason ? [`${locale} ${reason}`] : []);
 type Story = NewsItem & NewsMarks;
 export interface NewsSearchRequest { query?: string; symbol?: string; topic?: string; isEn?: boolean; maxHours: number; /** 기사 다섯 건을 보이는 화면. 한 건만 보이는 카드는 하나라도 있으면 더 찾지 않는다. */ fillPage?: boolean }
 export interface NewsSearchResult {
@@ -24,7 +28,8 @@ export interface NewsSearchResult {
 }
 
 export class NewsProviderUnavailable extends Error {
-  constructor(readonly attempts: NewsAttempt[]) { super('News provider unavailable'); }
+  /** refused: 구글이 거절한 검색이 있다. 거짓이면 모두 답이 늦거나 연결이 끊긴 것이다. */
+  constructor(readonly attempts: NewsAttempt[], readonly refused: boolean) { super('News provider unavailable'); }
 }
 
 function recentItems(items: NewsItem[], maxHours: number): NewsItem[] {
@@ -59,12 +64,14 @@ export async function searchNews(request: NewsSearchRequest): Promise<NewsSearch
     return (request.fillPage ? leadStories(found, rule.names) : found).slice(0, 15);
   };
   const attempts: NewsAttempt[] = [], keptLists: KeptNews<Story>[] = [];
+  let refused = false;
   const find = async (feedPath: string, locale: 'ko-KR' | 'ko-US' | 'en-US', timeout: number): Promise<{ live?: Story[]; kept?: Story[] }> => {
     const [language, region] = locale.split('-');
     const url = `https://news.google.com/rss/${feedPath}hl=${language}&gl=${region}&ceid=${region}:${language}`;
     // 같은 주소로 찾아도 종목·기간·화면에 따라 고르는 기사가 다르다.
     const search = JSON.stringify([url, symbol, maxHours, request.fillPage]);
-    const feed = await loadFeed(url, timeout).catch(() => undefined);
+    let reason: string | undefined;
+    const feed = await loadFeed(url, timeout).catch((error: unknown) => { reason = failureReason(error); refused ||= error instanceof NewsRefused; return undefined; });
     if (feed) {
       const live = select(feed);
       attempts.push({ locale, status: live.length ? 'ok' : 'empty', count: live.length });
@@ -73,7 +80,7 @@ export async function searchNews(request: NewsSearchRequest): Promise<NewsSearch
     }
     const last = await keptNews<Story>(search);
     const kept = last?.items.filter(item => topic || inWindow(item)) ?? [];
-    attempts.push({ locale, status: kept.length ? 'kept' : 'unavailable', count: kept.length });
+    attempts.push({ locale, status: kept.length ? 'kept' : 'unavailable', count: kept.length, reason });
     if (!last || !kept.length) return {};
     keptLists.push({ at: last.at, items: kept });
     return { kept };
@@ -90,7 +97,10 @@ export async function searchNews(request: NewsSearchRequest): Promise<NewsSearch
   const recent = lists.reduce<Story[]>((page, list) => list ? withSecondSearch(page, list) : page, []).slice(0, 15);
   // An empty primary response followed by an outage is an incomplete search,
   // not evidence that the company had no news. Never cache that as empty.
-  if (!recent.length && attempts.some(attempt => attempt.status === 'unavailable')) throw new NewsProviderUnavailable(attempts);
+  const unanswered = !recent.length && attempts.some(attempt => attempt.status === 'unavailable'), failed = failedSearches(attempts);
+  // 검색어는 사람이 적은 것일 수 있어 남기지 않는다.
+  if (failed.length) console[unanswered ? 'error' : 'warn'](`[news] ${symbol ?? (topic ? 'topic' : 'search')} ${unanswered ? 'failed' : 'partly failed'}:`, failed.join(' / '));
+  if (unanswered) throw new NewsProviderUnavailable(attempts, refused);
   const used = keptLists.filter(({ items }) => items.some(item => recent.includes(item)));
   // 첫 검색이 거절됐어도 다른 지역의 우리말 검색만으로 다섯 자리가 찼으면 다 확인한 것으로 본다.
   const replaced = !english && !needsSecondSearch(second.live ?? [], true);
