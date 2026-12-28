@@ -29,7 +29,7 @@ export default function PortfolioEmptyState({ title, suggestions, onSearch, onRe
     <header className={styles.intro}>
       <div><h1>{onReport ? '내 투자' : title}</h1>
         {/* 첫 화면에서 주비가 무엇을 해주는지 말한다(2026-12-02 초보자 점검: '종목 모아보기'로만 보였다). */}
-        <p className={styles.eyebrow}>{onReport ? '시장의 변화가 내 종목에 어떻게 닿는지 쉬운 말로 챙겨드려요.' : '관심 있는 회사와 보유 종목을 모아보세요.'}</p>
+        <p className={styles.eyebrow}>{onReport ? '시장과 내 종목 소식을 쉬운 말로 알려드려요.' : '관심 있는 회사와 보유 종목을 모아보세요.'}</p>
       </div>
     </header>
     <div className={styles.newYear}><NewYearHomeCard now={now} /></div>

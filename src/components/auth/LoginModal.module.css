@@ -32,6 +32,7 @@
 .intro h1 { margin: 14px 0 15px; font-size: clamp(32px, 3.1vw, 40px); line-height: 1.18; letter-spacing: -.055em; font-weight: 700; }
 .formHeading h2:focus { outline: none; }
 .intro p { margin: 0; color: #5c6268; font-size: 15px; line-height: 1.7; letter-spacing: -.02em; word-break: keep-all; }
+.intro p span { display: block; text-wrap: balance; }
 .illustration {
   width: 100%;
   min-height: 158px;
@@ -82,7 +83,6 @@
   .intro h1 { margin: 7px 0 5px; font-size: 29px; }
   .intro h1 br { display: none; }
   .intro p { font-size: 12px; line-height: 1.5; }
-  .intro p br { display: none; }
   .illustration, .brandCaption { display: none; }
   .formPane { position: static; padding: 21px 25px 20px; overflow: visible; }
   .card .close { top: 13px; right: 13px; color: #222527; background: #fff8e8; }

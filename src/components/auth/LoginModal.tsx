@@ -111,10 +111,10 @@ export default function LoginModal({ isOpen, onClose, onKakaoLogin, returnError,
           <div className={styles.intro}>
             <span className={styles.eyebrow}>내 투자를 이해하는 시간</span>
             <h1>내 주식,<br />{' '}오늘은 어때요?</h1>
-            <p>가격과 소식을 한곳에서 확인해요.<br />{' '}시장의 변화가 내 투자에 닿는 길도 함께 살펴봐요.</p>
+            <p><span>가격과 소식을 한곳에서 확인해요.</span>{' '}<span>금리 발표가 나오면 내 종목에서 살펴볼 점도 짚어드려요.</span></p>
           </div>
           <div className={styles.illustration} aria-hidden="true" />
-          <p className={styles.brandCaption}>시장 이야기에서 내 투자까지, 주비가 함께 읽어요.</p>
+          <p className={styles.brandCaption}>로그인하면 휴대폰에서도 내 종목을 볼 수 있어요.</p>
         </div>
         <div className={styles.formPane}>
           <button type="button" className={styles.close} onClick={onClose} aria-label={mode === 'login' ? '로그인 닫기' : '회원가입 닫기'}><X size={21} aria-hidden="true" /></button>

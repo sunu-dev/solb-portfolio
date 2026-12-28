@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import StartupShell from '@/components/layout/StartupShell';
+import PortfolioEmptyState from '@/components/portfolio/PortfolioEmptyState';
 import { HOME_LINKS } from '@/config/siteLinks';
 
 // 2026-12-14: 서버가 보내는 첫 화면이 로딩 화면뿐이라 느린 휴대폰 망에서 5초 가까이 '화면을 불러오고 있어요'만 보였다.
@@ -14,6 +15,13 @@ describe('첫 화면 뼈대', () => {
     expect(html).toContain('어떤 종목을 찾으세요?');
     expect(html).toContain('data-startup-screen'); // AccountAccessStatus(로그인 기록이 있는 브라우저용)
     expect(html).toMatch(/role="status"[^>]*>주비 화면을 불러오고 있어요\./);
+  });
+
+  it('제목 아래 한 줄은 준비된 홈과 같다(다르면 준비되는 순간 아래가 움직인다)', () => {
+    const noop = () => {}, subtitle = (page: string) => page.match(/<h1>내 투자<\/h1>\s*<p[^>]*>([^<]+)<\/p>/)?.[1];
+    const home = renderToStaticMarkup(<PortfolioEmptyState title="" suggestions={[]} onSearch={noop} onRegister={noop} onStock={noop} onSample={noop} onReport={noop} />);
+    expect(subtitle(home)).toBeTruthy();
+    expect(subtitle(html)).toBe(subtitle(home));
   });
 
   it('로그인 확인이 느리면 오류 대신 느리다는 안내와 다시 연결을 먼저 보인다', () => {

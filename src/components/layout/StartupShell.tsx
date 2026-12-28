@@ -48,7 +48,7 @@ export default function StartupShell({ slow = false, newYear = false }: { slow?:
           <p className="sr-only" role="status">주비 화면을 불러오고 있어요.</p>
           <div className={styles.section}><section className={empty.empty} aria-hidden="true">
             <header className={empty.intro}><div><h1>내 투자</h1>
-              <p className={empty.eyebrow}>시장의 변화가 내 종목에 어떻게 닿는지 쉬운 말로 챙겨드려요.</p></div></header>
+              <p className={empty.eyebrow}>시장과 내 종목 소식을 쉬운 말로 알려드려요.</p></div></header>
             {newYear && <div className={empty.newYear}><NewYearCardPlace /></div>}
             {/* 홈과 같은 규칙(.empty button.search)을 받도록 button으로 그리되, 준비 전이라 초점·누름은 받지 않는다. */}
             <button type="button" tabIndex={-1} className={`${appUI.secondaryButton} ${empty.search}`}><Search size={20} strokeWidth={1.8} /><span>어떤 종목을 찾으세요?</span><span className={empty.searchHint}>회사명 · 종목 코드</span></button>
