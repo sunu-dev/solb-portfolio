@@ -132,8 +132,8 @@ export function auditIndustry(visit?: IndustryVisit) {
     };
     walk([], [], [sector.id]);
   }
-  // 산업별 '수요 → 실적' 질문(41개)은 모두 같은 모양이라 공통 이유가 맞는다(2026-12-14 검토). 새 공통 이유만 표시한다.
-  const REVIEWED_SHARED = new Set(['기업의 제품과 고객을 알았다면, 수요와 비용이 실적에 닿는 과정을 봐요.', '수요와 비용이 실적에 닿는 과정을 봐요.']);
+  // 산업별 '수요 → 실적' 질문(41개)에는 이유 문장 하나를 함께 붙인다. 문장을 바꾸면 41개 본문과 다시 맞춰 읽는다(2026-12-28 검토). 새 공통 이유만 표시한다.
+  const REVIEWED_SHARED = new Set(['매출과 이익이 무엇에 따라 달라지는지 봐요.']);
   for (const [reason, titles] of reasonTargets) if (titles.size >= 4 && !REVIEWED_SHARED.has(reason)) f.add('여러 질문에 똑같이 붙은 이유 문장', `${reason} (${titles.size}개 질문)`, '');
   return { f, header: `시작점 ${symbols.length}곳 · 깊이 ${MAX_DEPTH} · 펼친 경로 ${paths}개 · 화면 ${screens}개` };
 }

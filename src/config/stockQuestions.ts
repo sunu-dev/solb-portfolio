@@ -124,7 +124,7 @@ const COMPANY_QUESTIONS = [
   {
     id: "rates",
     mentor: "value",
-    question: "금리 변화가 이 회사에 어떻게 닿나요?",
+    question: "금리는 이 회사에 어떤 영향을 주나요?",
     description: "이자 비용·고객 수요·주가 평가",
     focus:
       "금리에서 기업으로 전달되는 경로와 반대 효과를 설명하고 직접 노출은 미확인으로 구분하세요.",

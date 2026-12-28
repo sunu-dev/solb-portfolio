@@ -125,7 +125,7 @@ export const EXPLORATION_TOPICS: ExplorationTopic[] = [
     steps: [
       { title: 'GPU는 많은 계산을 처리해요', body: '엔비디아의 데이터센터 제품은 AI 계산을 맡아요. 제품뿐 아니라 시스템과 소프트웨어도 함께 살펴봐야 해요.' },
       { title: '메모리는 계산에 쓸 데이터를 공급해요', body: 'SK하이닉스·마이크론·삼성전자의 메모리 사업은 계산하는 칩과 역할이 달라요. 같은 서버 투자와 연결돼도 제품 가격과 경쟁 구도는 다를 수 있어요.' },
-      { title: '같은 뉴스라도 실적에 닿는 경로가 달라요', body: 'AI 서버 투자 계획이 발표되면 연산 제품의 주문과 메모리의 수요·가격을 각각 확인해요. 공급 계약과 실제 출하 시점도 봐야 해요.' },
+      { title: '같은 뉴스라도 회사마다 확인할 것이 달라요', body: 'AI 서버 투자 계획이 발표되면 연산 제품의 주문과 메모리의 수요·가격을 각각 확인해요. 공급 계약과 실제 출하 시점도 봐야 해요.' },
     ], watch: '엔비디아의 데이터센터 매출과 메모리 회사의 제품별 수요 설명을 함께 봐요.',
     condition: '사업 관계를 설명하는 것이며 특정 회사 간 현재 계약 규모를 확인한 자료는 아니에요.',
     related: ['hbm', 'ai', 'compare'], companies: ['NVDA', '000660.KS', 'MU'], sources: [businessSources[0], hynixSource, micronSource] },
@@ -186,7 +186,7 @@ export function explorationFollowupReason(current:ExplorationId|undefined, next:
   // 산업 회사 목록으로 넘어가는 이유를 그 산업 소개 첫 문장으로 쓰면 '왜 넘어가는지'가 드러나지 않는다(2026-12-14 AI 전수 읽기).
   if(/^sector:[^:]+$/.test(next)) { const target = sectorById(next.slice('sector:'.length) as SectorId); if (target) return `${target.name} 분야의 대표 기업이 각각 무엇을 하는지 봐요.`; }
   // 산업 첫 화면은 회사 목록이라 '제품과 고객을 알았다면'도 앞 화면을 단정한다(2026-12-14 AI 전수 읽기). 앞머리 없이 쓴다.
-  if(next.endsWith(':driver')) return '수요와 비용이 실적에 닿는 과정을 봐요.';
+  if(next.endsWith(':driver')) return '매출과 이익이 무엇에 따라 달라지는지 봐요.';
   return explorationTopic(next).summary.split(/(?<=요\.)\s/)[0];
 }
 export function stockExploration(symbol: string, profile?: SectorProfile): ExplorationId[] {

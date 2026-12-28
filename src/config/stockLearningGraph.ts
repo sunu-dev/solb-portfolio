@@ -17,7 +17,7 @@ export const LEARNING_LINKS: Record<string, readonly [string, string][]> = {
   ],
   valuation: [
     ["earnings", "가격과 비교할 이익은 어떤 숫자인가"],
-    ["rates", "미래 이익을 평가할 때 금리가 닿는 경로"],
+    ["rates", "미래 이익을 평가할 때 금리도 함께 보기"],
     ["cycle", "호황기의 이익만 보면 놓치는 것"],
   ],
   debt: [
@@ -41,7 +41,7 @@ export const LEARNING_LINKS: Record<string, readonly [string, string][]> = {
     ["customers", "주문을 주는 고객 한 곳에 집중된다면"],
   ],
   margins: [
-    ["inputs", "원자재가 남는 돈에 닿는 경로"],
+    ["inputs", "원가가 오르는 이유 가운데 하나"],
     ["fx", "매출과 비용의 통화가 다르다면"],
     ["earnings", "이익률과 이익 금액을 함께 읽기"],
   ],
@@ -56,7 +56,7 @@ export const LEARNING_LINKS: Record<string, readonly [string, string][]> = {
     ["inflation", "금리 결정을 볼 때 물가를 함께 읽는 이유"],
   ],
   fx: [
-    ["margins", "통화별 매출과 비용이 이익에 닿는 과정"],
+    ["margins", "환율 때문에 매출과 비용이 함께 달라졌다면"],
     ["inputs", "수입 원자재 비용까지 함께 보기"],
     ["debt", "외화로 빌린 돈을 갚는다면"],
   ],
@@ -77,7 +77,7 @@ export const LEARNING_LINKS: Record<string, readonly [string, string][]> = {
   ],
   regulation: [
     ["evidence", "제안과 확정 규정을 구분하는 자료"],
-    ["capex", "정책 조건이 공장 투자에 닿는 과정"],
+    ["capex", "정책 조건에 맞춰 공장을 새로 짓는다면"],
     ["margins", "관세와 규제가 비용으로 이어지는 경로"],
   ],
   cycle: [
