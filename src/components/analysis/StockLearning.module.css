@@ -49,7 +49,8 @@
 .topics {
   margin-top: 14px;
 }
-.card button {
+/* 글 속 용어 단추(FinancialText)는 빼서 제 점선 밑줄을 지킨다. :where는 우선순위를 올리지 않는다. */
+.card button:where(:not([data-financial-term])) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -109,7 +110,7 @@
   background: var(--pill-active-bg);
   font-weight: 700;
 }
-.card button:hover {
+.card button:where(:not([data-financial-term])):hover {
   border-color: var(--text-secondary);
 }
 .card button:focus-visible,
@@ -175,7 +176,7 @@
   .card {
     padding: 20px 0;
   }
-  .card button {
+  .card button:where(:not([data-financial-term])) {
     padding-inline: 12px;
   }
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe,it,expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import FinancialText from '@/components/common/FinancialText';
@@ -39,6 +40,17 @@ describe('beginner definitions at the point of confusion',()=>{
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain('data-financial-term="benchmark"');
     expect(html).not.toContain('<dialog');
+  });
+  // 담는 카드가 button 전체에 모양을 주면 글 속 용어가 밑줄이 아니라 큰 상자가 된다(공부 글, 2026-11-10~12-28).
+  it.each([
+    ['src/components/analysis/StockLearning.module.css', '.card button'],
+    ['src/components/explore/ContextExploration.module.css', '.explore button'],
+  ])('%s의 단추 모양은 글 속 용어를 뺀다', (file, broad) => {
+    const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const selectors = [...css.matchAll(/([^{}]+)\{/g)].flatMap(match => match[1].split(',')).map(part => part.trim());
+    const rules = selectors.filter(part => part.startsWith(broad) && !part.endsWith(':focus-visible'));
+    expect(rules.length).toBeGreaterThan(1);
+    expect(rules.filter(part => !part.startsWith(`${broad}:where(:not([data-financial-term]))`))).toEqual([]);
   });
   it('links SOXL prose and answer headings, while keeping question buttons free of nested buttons',()=>{
     const html=renderToStaticMarkup(<FundExploration symbol="SOXL" fund={fundProfile('SOXL')} />);
